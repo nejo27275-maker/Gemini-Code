@@ -326,10 +326,19 @@ o loop do agente:
 - **`src/ui/prompt.js`** — uma única `readline.Interface` por processo,
   compartilhada entre o chat e a confirmação de `run_shell`, para evitar
   duas interfaces competindo pelo mesmo stdin (ver comentário no arquivo).
-- **`src/voice/voice.js`** — fala, reconhecimento de voz e câmera via
-  Termux:API; toda função checa `isTermuxApiAvailable()` primeiro e cai
-  num fallback claro quando o pacote não está instalado.
-- **`src/live/live.js`** — modo "ao vivo" (voz contínua, ver README).
+- **`src/computador.js`** (v0.107.0) — o computador como a pessoa usa (Windows, Mac, Linux; no celular, o que o Termux:API
+  deixa). Junta as ações de `src/pc/tela.js` (print, mouse, teclado, janelas, botões pelo nome) e `src/pc/controles.js`
+  (som, brilho, energia, voz, lixeira...) com o lado de cada sistema: `src/pc/{linux,mac,windows,termux}.js`.
+  `src/pc/sistema.js` acha e roda os programas (sempre por argumentos ou pela entrada, com prazo) e sabe o que instalar;
+  `src/pc/powershell.js` mantém um PowerShell aberto (abrir um a cada clique custa segundos). Cada ação: `conferir` (o que
+  está errado aparece antes da pergunta) → `preparar` (olha o computador, para a pergunta dizer o que vai acontecer) →
+  `rodar`. Quem pergunta é `src/tools/computadorTools.js`; o terminal roda direto por `src/computadorCommands.js`.
+- **`src/voice/voice.js`** — falar, ouvir e a conversa por voz: no celular, pelo Termux:API (`ouvirNoTermux.js`); no
+  computador (v0.107.0), por `src/pc/voz.js` (o sintetizador e o microfone de cada sistema), com `src/pc/fala.js`
+  (percebe quando a pessoa começou e parou) e `src/ditado.js` (a fala em texto: Whisper local ou Gemini).
+  `src/voice/comandos.js` é o `gemini-code voice ...`.
+- **`src/live/live.js`** — a conversa inteira por voz, no celular e no computador.
+- **`src/pc/webcam.js`** (v0.107.0) — a webcam do computador; `src/camera.js` escolhe entre ela e a do celular.
 - **`src/cowork/{client,server}.js`** — o par cliente/servidor do "Gemini
   Cowork": o celular manda instruções pro PC (mesma rede local) e o PC
   roda o agente. **`src/cowork/canalSeguro.js`** (v0.43.0) é o protocolo 2:
@@ -386,7 +395,10 @@ extra). Cobertura atual:
 | `src/agents/runner.js` (`runWorkflowData`) | `runner.test.js` |
 | `src/ui/prompt.js` | `prompt.test.js` |
 | `src/voice/voice.js` | `voice.test.js` |
-| `src/live/live.js` (`pareceComandoDeSaida`, `dividirEmFrases`, `runLive`) | `live.test.js` |
+| `src/live/live.js` (`pareceComandoDeSaida`, `runLive`) | `live.test.js` |
+| voz no computador: o detector de fala, os programas de cada sistema, o microfone e a fala em texto (v0.107.0) | `vozNoComputador.test.js` |
+| voz e webcam na máquina de verdade, com um cabo de som e uma câmera virtuais (v0.107.0; só com `GEMINI_CODE_EXIGIR_SOM`/`_CAMERA`) | `vozDeVerdade.test.js` |
+| a webcam em cada sistema, com programas falsos (v0.107.0) | `webcam.test.js` |
 | `src/cowork/server.js` (`localIps`, `getOrCreateToken`, `handleMessage`) | `cowork-server.test.js` |
 | cowork com WebSocket real (servidor e cliente `ws`): cifra no fio, 4401, HTTP 429/503, mensagem grande, porta ocupada (v0.43.3; pula sem o pacote `ws`) | `coworkWebSocket.test.js` |
 | canal cifrado do cowork, ataques simulados (homem no meio, PC falso, repetição, adulteração, token errado, inundação, prazo), `src/limitador.js` e limites da API de rotinas (v0.43.0) | `coworkCifrado.test.js` |
@@ -433,7 +445,9 @@ extra). Cobertura atual:
 | criar site/app, servidor local (fuga de pasta, 400), compras e iFood, skill com descrição em bloco YAML (v0.46.0) | `criadorCompras.test.js` |
 | redes sociais contra um servidor falso que imita cada API: formato dos pedidos, publicação em paralelo, foto, assinatura OAuth 1.0a do X (exemplo oficial), erros sem token, sem seguir redirecionamento, travas contra spam, menções marcadas, ferramenta que sempre pergunta, post agendado (v0.47.0) | `redes.test.js` |
 | celular pela tela com o adb falso: ler (uiautomator), tocar pelo texto/posição, deslizar, segurar, regras (v0.47.0) | `adbTela.test.js` |
-| computador: comandos de Linux X11/Wayland, macOS e Windows; execução com programas falsos; abrir sem rodar comando; ferramenta que pergunta (v0.47.0) | `computador.test.js` |
+| computador: as ações, o que pergunta, a nossa janela, o terminal (v0.107.0) | `computador.test.js` |
+| computador: o que cada sistema roda e como a resposta é lida, com programas falsos (v0.107.0) | `computadorPorSistema.test.js`, `pcSistema.test.js` |
+| computador na máquina de verdade: janelas, cliques, teclado, cópia, print e gravação (v0.107.0; só com `GEMINI_CODE_EXIGIR_PC`) | `computadorDeVerdade.test.js` |
 | desafios: progresso, sequência, calendário, lembrete que se encerra, postar o progresso, ferramenta (v0.47.0) | `desafios.test.js` |
 | sandbox sem órfão no encerrar, marca única por execução, `--at` das rotinas sem adivinhar a data (v0.47.0) | `v047.test.js` |
 | modo site: segurança do servidor (chave, Origin, Host/DNS rebinding, CORS, CSP, tamanhos), conversa em eventos, uma por vez, confirmações na página (expiram em "não"), aliado, e a página num Chromium de verdade (v0.48.0); "Parar" pela página, página fechada e o botão clicado no Chromium (v0.48.1) | `site.test.js` |

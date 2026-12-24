@@ -39,6 +39,8 @@ function pastaNoComando(p = PASTA) {
 
 /** O comando que resolve: as dependências do package.json, na pasta do gemini-code. */
 function comandoQueResolve() {
+  // no Windows, o "cd" não troca de disco e o PowerShell que vem com ele não entende "&&"
+  if (process.platform === 'win32') return `npm install --omit=dev --prefix ${pastaNoComando()}`;
   return `cd ${pastaNoComando()} && npm install --omit=dev`;
 }
 

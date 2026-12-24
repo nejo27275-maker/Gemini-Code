@@ -7,6 +7,7 @@ const path = require('path');
 
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-persistent-'));
 process.env.HOME = tmpHome;
+process.env.USERPROFILE = tmpHome;
 const sessionsMod = require('../src/sessions');
 const checkpointsMod = require('../src/checkpoints');
 const artifactsMod = require('../src/artifacts');

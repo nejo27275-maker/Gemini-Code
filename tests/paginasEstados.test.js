@@ -57,7 +57,7 @@ async function subirSite(t) {
   fs.writeFileSync(path.join(projeto, '.env.example'), 'MONGODB_URI=\nSTRIPE_SECRET_KEY=\n');
   fs.writeFileSync(path.join(projeto, 'src', 'app.js'), 'process.env.MONGODB_URI; process.env.STRIPE_SECRET_KEY;\n');
   const conversar = async (texto, { historico, onText }) => {
-    const final = 'Pronto: a loja responde em `/produtos`.';
+    const final = /submarino/.test(texto) ? 'Não sei dizer.' : 'Pronto: a loja responde em `/produtos`.';
     onText(final);
     return { texto: final, historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: final }] }] };
   };
@@ -87,7 +87,7 @@ async function subirSite(t) {
   });
   // v0.100.0: as outras IAs com uma empresa de mentira (a lista de modelos; nada sai daqui)
   const fetchIas = async (url) => new Response(String(url).startsWith('https://openrouter.ai/') ? JSON.stringify(require('./fixtures/catalogo-das-ias.json')) : JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
-  const s = site.criarServidorSite({ conversar, testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  const s = site.criarServidorSite({ conversar, aprendiz: A.aprendizDeExemplo(path.join(HOME, 'aprendizado')), testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
@@ -133,6 +133,28 @@ const ESTADOS = [
     await ses.esperar('!document.getElementById("texto").disabled');
     await ses.js(`(() => { document.getElementById('texto').value = ${JSON.stringify(`usa o banco ${URI}`)}; document.getElementById('form').requestSubmit(); })()`);
     await ses.esperar('Boolean(document.querySelector("#dlg-segredo[open]"))');
+  }],
+  // v0.107.0: aprender sozinha: o aviso embaixo da resposta e o "posso estudar isso?"; na página, a correção de uma nota
+  ['/chat', 'o que ela aprendeu e o que ela quer estudar', async (ses) => {
+    await ses.esperar('!document.getElementById("texto").disabled');
+    const mandar = (t) => ses.js(`(() => { document.getElementById('texto').value = ${JSON.stringify(t)}; document.getElementById('form').requestSubmit(); })()`);
+    await mandar('prefiro em tópicos curtos, por favor');
+    await ses.esperar('Boolean(document.querySelector(".aprendeu-linha"))');
+    await mandar('como funciona um submarino por dentro?');
+    await ses.esperar('Boolean(document.querySelector(".aprendeu-estudo button"))');
+    // o próximo estado começa sem esta anotação (o aprendizado é um só para todos)
+    await ses.js('[...document.querySelectorAll(".aprendeu-linha button")].find((b) => b.textContent === "Desfazer").click()');
+    await ses.esperar('/Desfiz/.test(document.querySelector(".aprendeu-linha").textContent)');
+  }],
+  ['/aprendizado', 'corrigir uma anotação', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#notas .nota").length >= 5');
+    await ses.js(`(() => { document.querySelector('.como').open = true; [...document.querySelectorAll('#notas .nota button')].find((b) => b.textContent === 'Corrigir').click(); })()`);
+    await ses.esperar('Boolean(document.querySelector("#dlg-editar[open]"))');
+  }],
+  ['/aprendizado', 'esquecer tudo (a pergunta)', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#notas .nota").length >= 5');
+    await ses.js(clicar('#btn-esquecer'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-esquecer[open]"))');
   }],
   ['/plugins', 'ligar um plugin sensível', async (ses) => {
     await ses.esperar('[...document.querySelectorAll(".selo-sensivel")].length > 0');
@@ -385,7 +407,7 @@ const ESTADOS = [
 ];
 const COMBINACOES = [[A.TELAS.celular, 'light'], [A.TELAS.celular, 'dark'], [A.TELAS.computador, 'light'], [A.TELAS.computador, 'dark']];
 
-test('estados das páginas num navegador de verdade: diálogos, resultados, seleção, lance, notas, nós e treino, no celular e no computador, claro e escuro', { skip: pular, timeout: 420000 }, async (t) => {
+for (const [tela, tema] of COMBINACOES) test(`estados das páginas num navegador de verdade (${tela.nome}, ${tema === 'light' ? 'claro' : 'escuro'}): diálogos, resultados, seleção, lance, notas, nós e treino`, { skip: pular, timeout: 420000 }, async (t) => {
   const s = await subirSite(t);
   // uma conversa guardada, para o menu da conversa
   {
@@ -402,26 +424,24 @@ test('estados das páginas num navegador de verdade: diálogos, resultados, sele
     }
   }
   const origem = `http://127.0.0.1:${s.servidor.address().port}`;
-  for (const [tela, tema] of COMBINACOES) {
-    const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
-    await nav.iniciar();
-    try {
-      const ses = A.criarSessao(nav);
-      ses.mouse = (type, x, y, buttons) => nav.enviar('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'mouse' });
-      await ses.emular(tela, tema);
-      for (const [pagina, nome, fazer] of ESTADOS) {
-        // cada estado começa limpo: o treino, a música e o design guardam o que a pessoa fez (a chave da sessão volta
-        // pelo fragmento do endereço)
-        await ses.abrir('about:blank', { espera: 0 });
-        await nav.enviar('Storage.clearDataForOrigin', { origin: origem, storageTypes: 'all' });
-        await ses.abrir(s.endereco(pagina));
-        await fazer(ses, tela);
-        await A.dormir(300);
-        const achados = await ses.problemas();
-        assert.deepEqual(achados, [], `${tela.nome}/${tema} ${pagina} (${nome}):\n  - ${achados.join('\n  - ')}`);
-      }
-    } finally {
-      await nav.fechar();
+  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  try {
+    const ses = A.criarSessao(nav);
+    ses.mouse = (type, x, y, buttons) => nav.enviar('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'mouse' });
+    await ses.emular(tela, tema);
+    for (const [pagina, nome, fazer] of ESTADOS) {
+      // cada estado começa limpo: o treino, a música e o design guardam o que a pessoa fez (a chave da sessão volta
+      // pelo fragmento do endereço)
+      await ses.abrir('about:blank', { espera: 0 });
+      await nav.enviar('Storage.clearDataForOrigin', { origin: origem, storageTypes: 'all' });
+      await ses.abrir(s.endereco(pagina));
+      await fazer(ses, tela);
+      await A.dormir(300);
+      const achados = await ses.problemas();
+      assert.deepEqual(achados, [], `${tela.nome}/${tema} ${pagina} (${nome}):\n  - ${achados.join('\n  - ')}`);
     }
+  } finally {
+    await nav.fechar();
   }
 });

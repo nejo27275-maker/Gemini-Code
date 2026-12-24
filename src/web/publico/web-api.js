@@ -2322,6 +2322,12 @@
           const doSiteNomes = new Set(doSite.map((d) => d.name));
           const ferramentas = daBiblia ? [daBiblia] : doChat.length ? doChat : null;
           const doAparelhoNomes = new Set(doAparelho.map((d) => d.name));
+          // v0.107.0: o que ela já aprendeu e serve a este pedido (web-aprender.js, no chat, no modo voz e no widget). No
+          // modo medicina, com uma chave no meio ou no widget (onde ninguém vê o aviso), ela usa o que sabe e não anota nada
+          const Ap = escrito && sozinha && !biblia ? window.GeminiWebAprender : null;
+          const aprendeAgora = Boolean(Ap) && !achados.length && modo !== 'medicina' && !doWidget;
+          const notas = Ap ? await Ap.preparar(escrito, { conversa: aba.id || '', aprende: aprendeAgora, ferramentas: doAparelho.length > 0 }) : null;
+          if (notas && notas.junto) fala.parts = [...fala.parts.slice(0, -1), { text: texto + notas.junto }];
           let fontesDoTurno = [];
           let consultasDoTurno = [];
           const aoFontes = (fontes, consultas) => {
@@ -2341,6 +2347,7 @@
           const sistemaPara = (comPesquisa) => (design ? SISTEMA_DESIGN : extra ? `${SISTEMA}\n\n${extra}` : daBiblia ? SISTEMA_BIBLIA : ferramentas ? doChatSemContradicao
             : comPesquisa ? `${SISTEMA.replace(SEM_FERRAMENTAS, COM_PESQUISA)}\n\n${NOTA_PESQUISA}` : SISTEMA) +
             (design ? '' : `\n\n${R.regras({ tamanho: aj.tamanho, voz: corpo.voz === true })}`) +
+            (notas && notas.fixo ? `\n\n${notas.fixo}` : '') +
             (figurinhas ? `\n\n${window.BichinhoNucleo.INSTRUCAO_FIGURINHAS}` : '') +
             // as notas das ferramentas antes: a instrução do até terminar e a do modo ficam por último (valem mais)
             (doSite.length ? `\n\n${notaDoSite(doSite)}` : '') +
@@ -2496,6 +2503,7 @@
                 ? { role: 'model', parts: [{ text: resposta || C.AVISO_ERRO }], erro: true }
                 : { role: 'model', parts: [{ text: resposta }] };
             historico = [...turno, doModelo];
+            if (notas) historico = window.GeminiAprender.semNotas(historico); // as anotações servem na hora: não ficam na conversa
             // v0.101.0: as fotos desta mensagem ficam cifradas antes da conversa (que aponta para elas); v0.102.0: e os áudios
             // e os vídeos (o pacote que vai para a IA e, até MAX_ORIGINAL_GUARDADO, o vídeo original, para tocar)
             const guardadosAgora = falasDoTurno.length ? [[FALAS, [...falasDoTurno]]] : [];
@@ -2543,13 +2551,19 @@
           } else {
             // como no celular: no modo até terminar que parou sozinho (repetiu, o teto), o aviso vai junto do fim
             const visivel = [Seg.semMarcaEncerrar(naTela), avisoAte].filter(Boolean).join('\n\n');
+            const aprendendo = Boolean(aprendeAgora && notas.ligado && !r.parado && !Seg.encerrou(resposta));
             enviar({
               tipo: 'resposta', texto: aj.filtro && !design ? Seg.filtrarPalavroes(visivel) : visivel,
               ...(r.parado ? { interrompido: true } : {}),
               ...(ateTerminar && fimAte && !r.parado ? { fim: fimAte } : {}),
               ...(Seg.encerrou(resposta) ? { encerrada: true } : {}),
               ...(gasto ? { uso: { modelo: [...quem].slice(0, 3).join(' + '), ...gasto } } : {}),
+              ...(aprendendo ? { aprendendo: true } : {}), // a página pergunta o que ela aprendeu (/api/aprender/novidades)
             });
+            if (aprendendo) {
+              Ap.depois({ fala: escrito, historico, conversa: guardada ? guardada.id : aba.id || '', ids: notas.ids, sobre: notas.sobre });
+              Ap.estudarDepois({ livre: () => !ocupado && document.visibilityState !== 'hidden' });
+            }
           }
         } catch (e) {
           const msg = e && e.trancado ? 'o app trancou no meio: destranque e mande de novo' : limpo((e && e.message) || e, 300) || 'deu errado';
@@ -2662,6 +2676,15 @@
     return json(200, await B.corrigirTexto(t, signal));
   }
 
+  /** v0.107.0: aprender sozinha (web-aprender.js): só nas páginas que o carregam. Sair da página para o estudo. */
+  async function rotaAprender(acao, corpo, signal) {
+    if (!window.GeminiWebAprender) return json(404, { erro: SO_NO_CELULAR });
+    try { return json(200, await window.GeminiWebAprender.acao(acao, corpo, { sinal: signal })); } catch (e) {
+      if (e && (e.trancado || e.name === 'QuotaExceededError')) throw e;
+      return json((e && e.status) || 500, { erro: limpo((e && e.message) || e, 300) || 'deu errado' });
+    }
+  }
+
   async function rotaChave(corpo) {
     const t = typeof corpo.chave === 'string' ? corpo.chave.trim() : '';
     if (!t) return json(400, { erro: 'cole a chave do Gemini' });
@@ -2700,6 +2723,7 @@
         return json(200, { ok: true });
       }
       if (rota === '/api/chave') return await rotaChave(c);
+      if (rota.startsWith('/api/aprender/')) return await rotaAprender(rota.slice('/api/aprender/'.length), c, signal);
       if (rota === '/api/corrigir') return await rotaCorrigir(c, signal); // v0.105.0: "Corrigir a escrita"
       if (rota === '/api/aovivo/token') return json(200, await B.tokenAoVivo()); // v0.105.0: a voz ao vivo
       if (rota === '/api/confirmar') return rotaConfirmar(c);

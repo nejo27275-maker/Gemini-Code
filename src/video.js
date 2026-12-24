@@ -17,15 +17,10 @@ const AUDIOS = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.wav', '.opus']);
 const MAX_FOTOS = 300;
 const TIMEOUT_MS = 30 * 60 * 1000; // vídeo longo no celular demora
 
-function acharFfmpeg({ env = process.env } = {}) {
-  for (const dir of String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d))) {
-    const p = path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
-    try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* segue */ }
-  }
-  return null;
-}
+const acharFfmpeg = (o = {}) => require('./programas').acharNoPath('ffmpeg', o);
 
-const SEM_FFMPEG = 'precisa do ffmpeg (Termux: pkg install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg).';
+const SEM_FFMPEG = 'precisa do ffmpeg (Termux: pkg install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg; ' +
+  'Windows: winget install -e --id Gyan.FFmpeg).';
 
 function conferirEntrada(arquivo, tipos, rotulo) {
   const { isSecret } = require('./tools/protectedPaths');
@@ -52,7 +47,7 @@ function destinoVideo({ saida, base, sufixo, cwd = process.cwd(), ext = '.mp4' }
 
 function rodar(ffmpeg, args, { timeoutMs = TIMEOUT_MS, execFileFn = execFile } = {}) {
   return new Promise((resolve, reject) => {
-    execFileFn(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFileFn(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (err) {
         const fim = String(stderr || err.message).trim().split('\n').slice(-3).join(' ').slice(0, 400);
         // v0.53.3: o ffmpeg nem abriu (biblioteca faltando: atualização pela metade no Termux)

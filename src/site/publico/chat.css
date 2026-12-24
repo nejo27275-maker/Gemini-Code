@@ -211,6 +211,17 @@ button.link-lateral:hover { background: var(--superficie); }
 .tempo-detalhe { padding: 2px 8px 0; }
 .tempo-detalhe p { margin: 0 0 2px; overflow-wrap: anywhere; }
 .seguir { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+/* v0.107.0: o que ela aprendeu com esta conversa, e o "posso estudar isso?" */
+.aprendeu { margin-top: 10px; display: grid; gap: 6px; font-size: 13.5px; color: var(--texto-2); }
+.aprendeu-linha { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.aprendeu-texto { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.aprendeu-botao { padding: 3px 10px; min-height: 30px; font-size: 13px; color: var(--texto); }
+.aprendeu-linha .aprendeu-botao { padding: 3px 4px; border-color: transparent; background: none; color: var(--acento); text-decoration: underline; text-underline-offset: 3px; }
+.aprendeu-primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.aprendeu-primario:hover:not(:disabled) { background: var(--acento); }
+.aprendeu-estudo { display: grid; gap: 8px; padding: 10px 14px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); color: var(--texto); font-size: 14px; }
+.aprendeu-estudo .fontes { margin: 0; }
+.aprendeu-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .seguir .sugestao { padding: 6px 12px; font-size: 13px; min-height: 32px; }
 .nota-msg { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); font-style: italic; }
 .erro-msg {

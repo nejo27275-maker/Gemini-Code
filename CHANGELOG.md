@@ -1,3 +1,58 @@
+## 0.110.0 — todas as funções já criadas, agora também no site
+
+(em montagem)
+**A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
+
+- **Ela anota sem você pedir:** o que você ensina, do que você gosta, o que você corrigiu, o comando que falhou e o que
+  funcionou, e os passos de um trabalho que deu certo. Na próxima conversa, a anotação que tem a ver vai junto com o pedido.
+  Embaixo da resposta aparece "💡 Aprendi: …", com **Desfazer** e **Ver tudo**.
+- **O que não soube, ela estuda:** lê a Wikipédia, anota e responde a uma prova duas vezes, sem e com as anotações. Só
+  guarda se acertou mais com elas, e mostra as duas notas e a fonte. Pergunta antes; se você preferir, estuda sozinha
+  quando a conversa para (até 3 assuntos por dia).
+- **Ela se corrige:** a anotação que atrapalha perde ponto e para sozinha, com aviso.
+- **Tudo à vista:** a página **"O que eu aprendi"** (menu do chat), `gemini-code aprender` e `/aprender` mostram, corrigem,
+  desfazem, apagam, levam para outro aparelho e desligam. Na versão web e no app, fica cifrado no navegador.
+- **Os limites:** só anota com a prova do que você escreveu ou do comando que deu certo; página, arquivo e e-mail não
+  ensinam nada; senha e documento nunca entram; uma anotação não muda permissão nem regra de segurança. O modelo não é
+  treinado de novo, e isto não é uma AGI. Quanto ela melhora com você, ninguém mediu ainda: os testes usam uma IA de mentira.
+
+**O computador inteiro na mão da IA, com voz: Windows, Mac e Linux** (guia: `docs/CONTROLE.md`)
+
+- **36 ações onde eram 9,** no chat e em `gemini-code computador ajuda`:
+  - ver os botões e campos de uma janela pelo nome, e clicar e preencher por ele; digitar, teclas, arrastar, o print;
+  - abrir, fechar, maximizar e pôr janelas lado a lado; abrir programas pelo nome; gravar a tela e o microfone;
+  - volume, brilho, música, tema, papel de parede, copiar e colar, notificação, lixeira, imprimir, Wi-Fi e Bluetooth;
+  - bloquear, suspender, desligar (com 1 minuto para desistir), e o que está deixando o computador lento.
+- **No Windows e no Mac, quase tudo sem instalar nada.** Antes, o Mac precisava do cliclick. No celular (Termux), o que o
+  Android deixa: volume, brilho, lanterna, vibrar, falar, gravar o som, copiar, notificar, papel de parede e bateria.
+- **Cada pergunta diz o que vai acontecer** ("fechar a janela "Relatório – Word""). Só ler o volume, a bateria, as janelas
+  ou os programas não pergunta mais; desligar, apagar, imprimir e ligar o microfone perguntam sempre. Senha nunca é lida nem
+  escrita, e a janela do próprio gemini-code nunca é tocada.
+- **A conversa por voz (`gemini-code live`, `voice listen`) agora funciona no computador;** era só no celular. Ele percebe
+  quando você parou de falar, começa a responder na primeira frase pronta, Enter corta a fala, e escrever vale como falar.
+  - A sua fala vira texto no Whisper do próprio computador, se houver, ou no Gemini, com a sua chave. A tela diz qual.
+  - `voice testar` diz se a voz e o microfone funcionam; `voice vozes` e `voice usar` escolhem a voz.
+  - No site do computador, o microfone funciona também nos navegadores que não entendem a fala, como o Firefox.
+- **A webcam no Windows, e mais de uma no Mac** (`gemini-code camera foto`, `camera quais`). A foto agora espera a luz
+  acertar: a primeira imagem de uma webcam sai escura.
+- **O gemini-code inteiro no Windows e no Mac:** comandos, programas `.cmd`, "Parar" que encerra tudo o que o comando abriu,
+  e os arquivos protegidos, que podiam ser alcançados com outra grafia do nome (`HOOKS.JSON`, `GEMINI~1`).
+- **Testado em máquinas de verdade** do GitHub (Windows Server 2025, macOS 15, Ubuntu com X11 e com Wayland) a cada versão:
+  a suíte inteira, janelas, cliques, teclado, print, gravação e a voz, comparando o som que sai com o que o microfone ouve.
+  Elas não têm brilho, Wi-Fi, Bluetooth nem bateria: isso ninguém testou ainda num computador de verdade.
+
+**Consertado**
+
+- **O modo VTuber num aparelho sem gráficos 3D (WebGL)** mostrava "Pronto" e o personagem não se mexia. Agora ele diz o que
+  falta antes de pedir a câmera, e troca para o processador quando a placa de vídeo falha.
+- **O print de um site com 3D saía em branco** no computador sem placa de vídeo.
+- **No modo solo,** as IAs que entraram nesta versão também ficam bloqueadas, como o Gemini.
+- **"Criar site": a prévia podia ficar em branco** num aparelho lento ou com a rede falhando. Agora ela abre de novo sozinha.
+- **O navegador do agente podia clicar no botão errado:** o número de cada botão mudava a cada leitura da página. Agora ele é
+  do botão enquanto a página for a mesma.
+- **No Windows, editar dois arquivos vizinhos de uma vez** podia tomar os dois por um só.
+- **Parar uma câmera IP** no Windows deixava o ffmpeg rodando, com a câmera presa.
+
 ## 0.109.0 — o design do app 0.107.0 no site, com as funções dele e as que já estavam no ar
 
 - **O topo do chat é o do app:** o modo (Normal, Medicina, Cyber), quem responde e o tamanho da resposta numa linha só. No

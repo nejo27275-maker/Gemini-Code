@@ -47,14 +47,18 @@ const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes']);
 // v0.105.0: as outras IAs (src/ias.js: só os endereços oficiais fixos da tabela) respondem no chat e no modo voz; a página
 // Chaves confere a chave delas. Nenhuma outra página fala com essas empresas.
 const HOSTS_IAS = [...new Set(Object.values(require('./ias').IAS).map((ia) => new URL(ia.base).origin))].join(' ');
+// v0.107.0: aprender sozinha: o estudo lê a Wikipédia (só os dois endereços fixos do núcleo), no chat e na página dele
+const HOSTS_WIKIPEDIA = Object.values(require('./site/publico/aprender-nucleo').WIKIS).join(' ');
 // v0.105.0: e a ponte do aparelho no 127.0.0.1 (src/ponte.js), para a IA do chat usar as ferramentas de lá com o "sim"
 // no terminal do aparelho
 const PONTE_LOCAL = 'http://127.0.0.1:*';
-const CSP_CHAT = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${PONTE_LOCAL}`);
+const CSP_CHAT = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA} ${PONTE_LOCAL}`);
 const CSP_APP_CHAT = `${CSP_CHAT}; frame-ancestors 'none'`;
 const CSP_CHAVES = CSP_SERVICOS.replace(HOSTS_SERVICOS, `${HOSTS_SERVICOS} ${HOSTS_IAS}`);
 const CSP_APP_CHAVES = `${CSP_CHAVES}; frame-ancestors 'none'`;
 const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
+// v0.107.0: "O que eu aprendi" fala com quem responde no chat (o estudo e a prova) e com a Wikipédia
+const CSP_APRENDIZADO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA}`);
 // v0.107.0: a página que responde o widget do Android (só dentro do APK: src/appWeb.js) fala com quem responde no chat, e
 // com mais ninguém (nem com a ponte do aparelho)
 const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
@@ -63,7 +67,7 @@ const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.go
 const CSP_APARELHO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${PONTE_LOCAL}`);
 const CSP_APP_APARELHO = `${CSP_APARELHO}; frame-ancestors 'none'`;
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -85,6 +89,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'editor.html': 'editor.html', // v0.105.0: o editor de vídeo e áudio (cortar, o som, legendas; o arquivo fica no aparelho)
   'aparelho.html': 'aparelho.html', // v0.105.0: a ponte segura com o gemini-code do aparelho (cada ação aprovada lá)
   'arquivos.html': 'arquivos.html', // v0.106.0: procurar segredos e a engenharia reversa, com o arquivo só no navegador
+  'aprendizado.html': 'aprendizado.html', // v0.107.0: o que a IA aprendeu sozinha com a pessoa
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -98,12 +103,14 @@ const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0
 // v0.108.0: o modelo 3D (model3d-web.js, ~100 KB) não vai numa tag: a página só baixa quando a IA chama o model3d (o
 // service worker já guardou), e a declaração dele vem pronta no ferramentas-web.js (a página abre mais leve)
 const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js']);
+const APRENDER_WEB = Object.freeze(['aprender-nucleo.js', 'web-aprender.js']); // v0.107.0: aprender sozinha
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  'index.html': IAS_WEB, 'chat.html': IAS_WEB, 'voz.html': IAS_WEB, 'arquivos.html': ARQUIVOS_WEB,
-  'widget.html': ['modulos-web.js', 'ias-web.js'], // v0.107.0: só no app do Android (a página que responde o widget)
+  'index.html': [...IAS_WEB, ...APRENDER_WEB], 'chat.html': [...IAS_WEB, ...APRENDER_WEB], 'voz.html': [...IAS_WEB, ...APRENDER_WEB], 'arquivos.html': ARQUIVOS_WEB,
+  'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
+  'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
@@ -402,13 +409,18 @@ A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/
 chat. Ela não aparece mais na tela, nem para o dono. Quem publica este site não vê a chave de ninguém: ele não tem
 servidor, e a conversa vai do navegador direto para o Google (por https).
 
+Ela aprende com você (v0.107.0): a IA anota do que você gosta, o que você ensina e o que deu errado, e usa na próxima
+vez. O que não soube responder, ela pode estudar na Wikipédia (com a fonte) e se testar antes de guardar. Tudo aparece
+em "O que eu aprendi", no menu do chat: dá para corrigir, desfazer, apagar ou desligar, e fica cifrado neste navegador.
+Isso não treina o modelo nem muda as permissões dele: são anotações que ele lê antes de responder.
+
 A Bíblia: esta página só conversa com o Google, então não baixa a Bíblia de outro site. Na página da Bíblia, baixe a
 Bíblia Livre (CC BY 4.0, ebible.org) pelo link e escolha o arquivo baixado; ou importe outra tradução que você tenha o
 direito de usar (USFM, ZIP ou "Livro 1:1 texto").
 
 Criptografado: a chave, as conversas, as fotos e as imagens do chat, os sites criados, os designs, os treinos anotados
-e a Bíblia (o texto importado, o plano de leitura e os favoritos) ficam cifrados (AES-GCM) no
-navegador de quem usa. Com a "senha do app", nada disso abre sem ela, em nenhuma página; o site tranca sozinho depois de
+a Bíblia (o texto importado, o plano de leitura e os favoritos) e o que a IA aprendeu com você ficam cifrados (AES-GCM)
+no navegador de quem usa. Com a "senha do app", nada disso abre sem ela, em nenhuma página; o site tranca sozinho depois de
 15 minutos sem uso. Esqueceu a senha? Não tem como recuperar: só apagando tudo deste navegador. Os cartões do estudo,
 as partidas de xadrez e as músicas ficam no armazenamento comum do navegador, como no celular.
 
@@ -433,6 +445,9 @@ o criador de sites.
 - **Criptografado no seu aparelho:** a chave, as conversas, as fotos e as imagens do chat, os sites, os designs, os
   treinos anotados e a Bíblia importada, com o plano de leitura e os favoritos (AES-GCM). Com a "senha do app", nada disso abre sem ela, em
   nenhuma página.
+- **Aprende com você:** a IA anota o que você ensina, do que você gosta e o que deu errado, e usa na próxima vez. O que
+  não sabe, pode estudar na Wikipédia, com a fonte e uma prova antes de guardar. Tudo fica à vista em "O que eu
+  aprendi", para corrigir, desfazer ou apagar (são anotações que ela lê: o modelo não é treinado).
 - **Funciona sem internet:** o estudo, o xadrez, a música, o treino, o design e a Bíblia (depois de importada) rodam no
   navegador; só a conversa com a IA precisa de rede.
 - **Respeito:** a IA não xinga nem fala palavrão, recusa o que machuca e, se for ofendida de propósito, encerra a
@@ -564,7 +579,7 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
-  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
+  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET,

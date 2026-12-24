@@ -17,7 +17,7 @@ const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-holograma-proj-'
 // entradas recusadas confere que nenhuma "gemini-code-holograma-*" ficou para trás; no /tmp de todos ele pegava a
 // pirâmide do mediaTools.test.js (que roda em paralelo e usa o src/holograma.js) e a sobra de uma rodada interrompida.
 const TMP_PROPRIO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-teste-holo-tmp-'));
-process.env.TMPDIR = TMP_PROPRIO;
+require('./sistemaDoTeste').usarPastaTemporaria(TMP_PROPRIO);
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

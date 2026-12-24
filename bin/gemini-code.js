@@ -8,6 +8,8 @@ const fs = require('fs');
 require('../src/fusoHorario').ajustarFuso();
 // v0.70.0: preferência IPv4 automática no Termux, sem alterar redes de outros sistemas.
 require('../src/redeTermux').ajustarDnsTermux();
+// v0.107.0: no Windows, um programa chamado pelo nome (git, npm, adb) nunca sai da pasta atual (src/pc/sistema.js)
+require('../src/pc/sistema').naoProcurarNaPastaAtual();
 const chalk = require('../src/terminalColors');
 
 const { loadConfig, saveConfig, SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR } = require('../src/config');
@@ -28,7 +30,6 @@ const runOnce = (...a) => require('../src/agent').runOnce(...a);
 const runAgentFile = (...a) => require('../src/agents/runner').runAgentFile(...a);
 const designTools = sobDemanda('../src/tools/designTools');
 const mediaTools = sobDemanda('../src/tools/mediaTools');
-const voice = sobDemanda('../src/voice/voice');
 const runLive = (...a) => require('../src/live/live').runLive(...a);
 const { listSkills } = require('../src/skills/loader');
 const toolsIndex = sobDemanda('../src/tools');
@@ -93,7 +94,7 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
-  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos',
+  voz: 'voice', tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos', aprendizado: 'aprender', learn: 'aprender',
 });
 // v0.102.1: atalho em português sem alterar o significado de `seguranca` sozinho.
 if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-eventos', 'limpar-eventos', 'clear-events'].includes(rest[0])) {
@@ -102,7 +103,7 @@ if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-e
   else if (['apagar-eventos', 'limpar-eventos'].includes(rest[0])) rest[0] = 'clear-events';
 }
 const AJUDA_NO_SUBCOMANDO = new Set([
-  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
+  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'aprender', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'computador', 'config',
   'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'modelos', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
   'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'widget', 'xadrez',
@@ -213,11 +214,13 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code media music "descrição" [pasta] --ia [--trecho] [--wav]   Instrumental com IA (Lyria 3.5 do Google, plano pago; --trecho: 30 s): .mp3 ou .wav
   gemini-code media sound "descrição" [pasta]   Efeito sonoro no aparelho, sem IA e sem crédito (chuva, trovão, sino, alarme...): .wav
 
-  gemini-code voice say "texto"               Fala um texto (Termux:API)
-  gemini-code voice listen                    Ouve o microfone e roda como comando
+  gemini-code voice say "texto"               Fala um texto, com a voz do celular ou do computador [--voz NOME] [--velocidade 1.2] [--salvar fala.wav]
+  gemini-code voice listen                    Ouve você pelo microfone e responde falando [--so-texto]
+  gemini-code voice vozes|usar|velocidade     As vozes deste computador, e qual usar
+  gemini-code voice testar                    Fala uma frase e ouve você: diz se a voz e o microfone funcionam
 
-  gemini-code live                            Conversa AO VIVO por voz (você fala, ele responde falando)
-  gemini-code live --sem-voz                  Igual, mas só em texto (para testar sem áudio)
+  gemini-code live                            Conversa AO VIVO por voz, no celular e no computador (você fala, ele responde falando)
+  gemini-code live --sem-voz                  Ele ouve você, mas responde só por escrito
 
   gemini-code modelos [BUSCA]                 Todos os modelos de resposta das suas chaves (o Gemini e as outras IAs)
   gemini-code modelos normal|ultra [MODELO|auto]   Escolhe quem responde no dia a dia, e quem responde com o Ultra ligado
@@ -288,7 +291,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code redes conectar bluesky           Redes sociais pelas APIs oficiais (Bluesky, Mastodon, Telegram, Discord, Facebook,
   gemini-code redes postar "texto" --em a,b    Instagram, Threads, X): publica em várias ao mesmo tempo (pergunta antes),
   gemini-code redes compartilhar "t" --em whatsapp   abre WhatsApp/LinkedIn/... com o texto pronto, lê menções e agenda posts
-  gemini-code computador status | tela | clicar X Y   Usa o computador como você: print, mouse, teclado e janelas (Linux, Mac, Windows)
+  gemini-code computador [volume 40|abrir APP|tela|janelas|info...]   Usa e controla o computador: som, brilho, apps, janelas, mouse,
+                                               teclado, print, energia... (Windows, Mac, Linux; gemini-code computador ajuda)
   gemini-code adb ui | tocar "Enviar" | deslizar cima  Celular/TV: lê o que está na tela e toca pelo texto do botão
   gemini-code desafio criar "30 dias de caminhada"  Desafios: lembrete diário, marcar o dia, sequência e postar o progresso
   gemini-code futebol treino|semana|carga|prancheta|aliado   O treinador de futebol: treinos, semana até o jogo, carga e prancheta
@@ -297,6 +301,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code estudo [plano|niveis|aliado]     Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor
   gemini-code bichinho [--porta N] [--sem-abrir]   O bichinho companheiro no navegador: o Tuim animado (muda com o assunto,
                                                nunca morre), com o nome que você der; conversa e atende quando você chama pelo nome
+  gemini-code aprender [que FRASE]             O que a IA aprendeu sozinha com você: ver, ensinar, mandar estudar um assunto,
+                                               corrigir, desfazer e apagar (gemini-code aprender ajuda)
   gemini-code conselho "ideia" [--objetivo X]  O Conselho: cinco conselheiros dizem se a ideia é boa de verdade (nota, veredito,
                                                o que mudar e o teste mais barato); --tem, --para, --json (gemini-code conselho ajuda)
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
@@ -424,7 +430,7 @@ async function perguntarConfiancaNoProjeto() {
   console.log(chalk.yellow('Este projeto traz instruções para agentes, que entram no prompt do modelo:'));
   // Nomes de arquivo vêm do repositório (podem trazer ESC, \r...): exibidos sem o terminal interpretar.
   const { paraExibir } = require('../src/ui/textoSeguro');
-  for (const arq of instrucoes) console.log(chalk.yellow(`  ${paraExibir(path.relative(process.cwd(), arq) || arq)}`));
+  for (const arq of instrucoes) console.log(chalk.yellow(`  ${paraExibir(require('../src/caminhos').paraMostrar(arq))}`));
   console.log(chalk.yellow('Instruções de um repositório de terceiros podem mandar o agente fazer coisas que você não pediu.'));
   const linha = String(await ask('Confiar nelas? [s]im / [n]ão — fica salvo para esta pasta: '));
   const r = linha.trim().toLowerCase();
@@ -514,6 +520,18 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     if (chalk.ativo) process.stdout.write(respostaTerminal.SEM_ESTILO); // o negrito aberto não segue
     process.stdout.write(chalk.yellow(`\n(parando a resposta${comandos ? ' e o comando em andamento' : ''} — Ctrl+C de novo para sair)\n`));
   });
+
+  // v0.107.0: ela aprende com a conversa (src/aprender.js): só com a pessoa no terminal, e nunca numa sessão de convidado
+  const quemAprende = require('../src/aprender');
+  const aprendiz = quemAprende.podeAqui() ? quemAprende.criar({ modelName: () => modeloAtual || '' }) : null;
+  let paraDizer = []; // o que ela aprendeu, à espera de a pessoa não estar escrevendo
+  const dizerOQueAprendeu = () => {
+    if (!paraDizer.length || fechado || respostaEmAndamento || (noPrompt && rl.line)) return;
+    const linhas = paraDizer.splice(0);
+    if (noPrompt && process.stdout.isTTY) process.stdout.write('\r\x1b[K'); // a linha do "você> " volta embaixo do aviso
+    imprimirLinhas(linhas);
+    if (noPrompt) rl.prompt(true); else console.log('');
+  };
 
   // v0.107.0: quem começa a escrever já abre a conexão com a IA (src/conexao.js: só a conexão, sem chave nem texto):
   // quando a mensagem vai, ela não espera a rede
@@ -663,6 +681,19 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       } finally {
         respostaEmAndamento = null;
       }
+      console.log('');
+      return ask();
+    }
+    if (/^\/aprender(\s|$)/i.test(cmd)) {
+      // v0.107.0: o que ela aprendeu sozinha: ver, ensinar, mandar estudar, corrigir, desfazer (src/aprenderCommands.js)
+      if (!aprendiz) { console.log(chalk.yellow('Numa sessão de convidado, ela não aprende nem mostra o que sabe do dono.\n')); return ask(); }
+      const parar = new AbortController();
+      respostaEmAndamento = parar;
+      try {
+        await require('../src/aprenderCommands').executar(cmd.slice('/aprender'.length), {
+          aprendiz, noChat: true, mostrar: imprimirLinhas, sinal: parar.signal, perguntar: (t) => require('../src/ui/prompt').ask(t),
+        });
+      } finally { respostaEmAndamento = null; }
       console.log('');
       return ask();
     }
@@ -972,10 +1003,11 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       return ask();
     }
     let textoEnviado = textoDoPlano || line;
+    let ensina = !textoDoPlano; // v0.107.0: só o que a pessoa escreveu ensina: nunca o texto de um comando salvo, nem uma chave
     if (cmd.startsWith('/') && !textoDoPlano) {
       const comandos = customCommands.carregar({ home: require('../src/config').HOME_DIR });
       const custom = customCommands.resolver(cmd, comandos);
-      if (custom) { textoEnviado = custom.texto; console.log(chalk.dim(`(comando /${custom.nome})`)); }
+      if (custom) { textoEnviado = custom.texto; ensina = false; console.log(chalk.dim(`(comando /${custom.nome})`)); }
       else if (cmd === '/') { console.log(chalk.dim('Digite /help para ver os comandos do chat.\n')); return ask(); }
       else if (cmd === '/imagem') { console.log(chalk.dim('Uso: /imagem ARQUIVO [pergunta] — manda a imagem (png, jpg, webp ou gif) junto com a pergunta.\n')); return ask(); }
       else if (!/^\/(imagem|foto)(\s|$)/.test(cmd) && /^\/[^\s/]+(\s|$)/.test(cmd)) {
@@ -1009,7 +1041,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         } else {
           arquivo = path.join(require('os').tmpdir(), `gemini-code-foto-${Date.now()}.jpg`);
           console.log(chalk.dim('(tirando foto com a câmera...)'));
-          await require('../src/voice/voice').takePhoto(arquivo);
+          arquivo = await require('../src/camera').foto({ saida: arquivo }); // v0.107.0: a webcam do computador também
           resto = cmd.replace(/^\/foto\s*/, '');
         }
         imagensDoTurno = [require('../src/imagens').lerImagem(arquivo)];
@@ -1037,6 +1069,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         }
         linhaParaRegistro = S.tirarDoTexto(line, S.acharSegredos(line));
         if (escolha === 'm' || escolha === 'mandar') {
+          ensina = false;
           console.log(chalk.dim('(vai com a chave: ela vai para a IA e fica na sessão)'));
         } else {
           try {
@@ -1080,6 +1113,9 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       // v0.107.0: só quando a pessoa pede para criar algo; uma pergunta vai direto, sem esperar outro pedido, e um pedido
       // simples pensa pouco antes da primeira palavra (src/site/publico/resposta-nucleo.js)
       const cfgDoTurno = loadConfig();
+      // v0.107.0: o que ela já aprendeu e serve a este pedido (um aliado tem a memória dele)
+      const fala = textoEnviado;
+      const notas = aprendiz && process.stdin.isTTY && !agenteDoTurno ? await aprendiz.preparar(fala, { conversa: sessaoAtual.id, aprende: ensina }) : null;
       const doPedido = require('../src/site/publico/resposta-nucleo');
       const nivelDoTurno = textoDoPlano ? '' : doPedido.avaliar(textoEnviado, { anexos: imagensDoTurno.length > 0, contexto: Boolean(modoPlano || estudoNoChat) }).nivel;
       if (melhorarPedidos && cfgDoTurno.apiKey && !textoDoPlano && !imagensDoTurno.length && doPedido.valeMelhorarAntes(textoEnviado)
@@ -1113,6 +1149,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
         ...(ultra ? { modoPensamento: 'alto' } : {}),
         ...(nivelDoTurno ? { nivel: nivelDoTurno } : {}),
+        ...(notas ? { aprendido: { fixo: notas.fixo, junto: notas.junto } } : {}),
         onText: (pedaco) => {
           if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
           streamed = true;
@@ -1154,6 +1191,12 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         console.log('\n');
       }
       if (encerrada) console.log(chalk.yellow(`${seguranca.AVISO_ENCERRADA} Digite /nova.\n`));
+      if (notas && notas.ligado && ensina && !interrompido && !encerrada) {
+        // a lição sai em segundo plano: a pessoa já pode escrever, e o aviso espera ela não estar escrevendo
+        aprendiz.depois({ fala, historico: history, conversa: sessaoAtual.id, ids: notas.ids, sobre: notas.sobre });
+        aprendiz.estudarDepois({ livre: () => !respostaEmAndamento && !rl.line });
+        aprendiz.novidades().then((n) => { paraDizer.push(...require('../src/aprenderCommands').linhasDasNovidades(n)); dizerOQueAprendeu(); }, () => {});
+      }
     } catch (err) {
       console.error(chalk.red('Erro: ' + err.message));
       if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
@@ -1168,6 +1211,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   const rotulo = () => [agenteAtivo && agenteAtivo.name, modoPlano && 'plano', ateTerminar && !modoPlano && 'até terminar', estudoNoChat && 'estudo'].filter(Boolean).join(' · ');
   const ask = () => {
     if (fechado) return encerrarComLimpeza();
+    dizerOQueAprendeu();
     noPrompt = true;
     // a mensagem chegou (mesmo que a colagem ainda esteja juntando linhas): o fim da entrada não corta mais nada
     return perguntarColando(rl, chalk.cyan(rotulo() ? `você [${rotulo()}]> ` : 'você> '), tratarLinha, 150, () => { noPrompt = false; });
@@ -1197,6 +1241,8 @@ const COMANDOS_AUTOMACAO = new Set(['automacao', 'automacoes', 'automação', 'a
 const COMANDOS_TREINO = new Set(['treino', 'treinos', 'training']);
 // v0.87.0: do modo de estudo, só a página (onde o tutor conversa) usa a chave; plano, niveis e aliado não
 const COMANDOS_ESTUDO = new Set(['estudo', 'estudar', 'study']);
+// v0.107.0: do que ela aprendeu sozinha, só estudar um assunto chama a IA
+const COMANDOS_APRENDER = new Set(['aprender', 'aprendizado', 'learn']);
 // v0.89.0: do Conselho, a ajuda e a lista dos objetivos não chamam a IA
 const COMANDOS_CONSELHO = new Set(['conselho', 'council']);
 function conselhoUsaModelo() {
@@ -1230,9 +1276,10 @@ async function garantirDesbloqueio() {
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_ESTUDO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_CONSELHO.has(cmd) && !conselhoUsaModelo()) return;
+  if (COMANDOS_APRENDER.has(cmd) && !['estudar', 'estude', 'estuda'].includes(String(rest[0] || '').toLowerCase())) return;
   // v0.107.0: o widget nunca pede a senha (não há quem digite): com a chave trancada, a resposta dele diz o que fazer
   if (cmd === 'widget' && rest[0] !== '--abrir') return;
-  if (SITE_DO_APP) return; // o site aberto pelo app do Android: idem (src/siteComando.js, siteParaOApp)
+  if (SITE_DO_APP) return; // o site aberto pelo app do Android ou por um ícone: idem (src/siteComando.js)
   if (mediaEhLocal()) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
@@ -1270,6 +1317,7 @@ const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'genait', 'sub', 'agent', 'l
 const COMANDOS_ALIADOS = new Set(['aliados', 'aliado']);
 function bootstrapCodeIa() {
   if (!COMANDOS_COM_MODELO.has(cmd) && !(COMANDOS_ALIADOS.has(cmd) && aliadosUsaModelo())) return;
+  if (cmd === 'voice' && rest[0] !== 'listen') return; // falar, escolher a voz e testar o microfone não usam o modelo
   if (cmd === 'widget' && ['--ver', '--abrir'].includes(rest[0])) return;
   if (loadConfig().provider !== 'code-ia' && !require('../src/solo').ativo()) return;
   try {
@@ -1286,8 +1334,9 @@ const escreverStdout = process.stdout.write.bind(process.stdout);
 function escreverJson(obj) { escreverStdout(JSON.stringify(obj) + '\n'); }
 // v0.107.0: o widget do Android lê a saída deste comando: só o bloco dele sai pelo stdout (src/widget.js, montarSaida)
 const MODO_WIDGET = cmd === 'widget' && [undefined, '--nova', '--ver'].includes(rest[0]) && !(rest[0] === undefined && process.stdin.isTTY);
-// v0.107.0: os dois comandos fixos do app do Android para o site do Termux: '--app' (liga) e '--endereco' (diz onde está)
-const SITE_DO_APP = ['site', 'web', 'painel'].includes(cmd) && rest.length === 1 && ['--app', '--endereco'].includes(rest[0]) ? rest[0] : '';
+// v0.107.0: os dois comandos fixos do app do Android para o site do Termux: '--app' (liga) e '--endereco' (diz onde está); e o
+// do ícone do computador, '--sem-terminal' (src/pc/app.js). Nenhum tem quem digite a senha da chave
+const SITE_DO_APP = ['site', 'web', 'painel'].includes(cmd) && rest.length === 1 && ['--app', '--endereco', '--sem-terminal'].includes(rest[0]) ? rest[0] : '';
 
 async function main() {
   if (MODO_JSON || MODO_WIDGET || SITE_DO_APP === '--endereco') process.stdout.write = (...a) => process.stderr.write(...a);
@@ -1466,6 +1515,7 @@ async function main() {
       if (flags._[0] === 'chat') flags.chat = true; // "gemini-code site chat" também vale (o padrão desde a v0.53.0)
       if (flags._[0] === 'voz') flags.voz = true;
       if (flags._[0] === 'design') flags.design = true;
+      if (SITE_DO_APP === '--sem-terminal') { await require('../src/pc/app').servir({ aoDesligar: encerrarComLimpeza }); return; }
       if (SITE_DO_APP) {
         const S = require('../src/siteComando');
         if (SITE_DO_APP === '--endereco') {
@@ -1473,7 +1523,7 @@ async function main() {
           await new Promise((ok) => { escreverStdout(bloco, ok); });
           process.exit(0);
         }
-        const r = await S.siteParaOApp({ saida: saidaDoSite() });
+        const r = await S.siteParaOApp({ saida: saidaDoSite(), deps: { aoDesligar: encerrarComLimpeza } });
         if (!r.servidor) process.exit(r.codigo); // já havia um aberto (ou não deu): o Termux espera o processo terminar
         return;
       }
@@ -1621,7 +1671,8 @@ async function main() {
     }
 
     case 'app': {
-      // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone) — src/appCommands.js
+      // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone); v0.107.0: e no computador (ícones e
+      // janela própria) — src/appCommands.js
       const r = await require('../src/appCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
@@ -1928,6 +1979,7 @@ async function main() {
       }
       if (ruim) { console.error(chalk.red(`Erro: opção desconhecida. ${USO}`)); process.exitCode = 1; return; }
       const at = require('../src/atualizar');
+      const S = require('../src/siteComando'); // antes de atualizar: depois, só se leem arquivos (o código daqui é o antigo)
       const casa = require('../src/config').pastaDoUsuario();
       const pastaCurta = at.RAIZ === casa || at.RAIZ.startsWith(casa + path.sep) ? `~${at.RAIZ.slice(casa.length)}` : at.RAIZ;
       console.log(chalk.dim(`Procurando a versão nova do gemini-code (pasta ${paraTerminal(pastaCurta)})…`));
@@ -1936,7 +1988,10 @@ async function main() {
         forcar: flags.forcar,
         confirmar: async (pergunta) => /^s(im)?$/i.test(String(await ask(pergunta)).trim()),
       });
-      imprimirLinhas(at.linhasDoResultado(r));
+      // v0.107.0: o que um ícone ligou (src/pc/app.js) não tem terminal para fechar: aberto de novo, ele já vem na versão nova
+      const doIcone = r.ok && r.mudou ? S.siteAnotado() : null;
+      const porque = doIcone && doIcone.semTerminal ? await S.desligarSite(doIcone) : null;
+      imprimirLinhas(at.linhasDoResultado(r, { doIcone: porque }));
       if (!r.ok) process.exitCode = 1;
       require('../src/ui/prompt').closeShared();
       return;
@@ -2413,41 +2468,9 @@ async function main() {
 
     case 'computador':
     case 'pc': {
-      // v0.47.0: usar o computador como uma pessoa (src/computador.js) — o que você digita aqui roda direto, sem perguntar
-      const c = require('../src/computador');
-      const [sub = 'status', ...resto] = rest;
-      const amb = c.ambiente();
-      const USO = 'Uso: gemini-code computador status | tela [arquivo.png] | janelas | clicar X Y [--direito] [--duplo] | mover X Y | digitar "texto" | tecla ctrl+c | rolar baixo [N] | focar "título" | abrir ALVO';
-      if (['status', 'ajuda', 'help', '--help'].includes(sub)) {
-        const linhas = [];
-        if (!amb.sessao) linhas.push(chalk.yellow(c.SEM_TELA));
-        else {
-          linhas.push(`Sistema: ${{ x11: 'Linux (X11)', wayland: 'Linux (Wayland)', mac: 'macOS', windows: 'Windows' }[amb.sessao]}`);
-          linhas.push(`Mouse e teclado: ${amb.mouse ? chalk.green('ok') : chalk.yellow(`falta — ${c.dicaInstalar(amb, 'mouse')}`)}`);
-          linhas.push(`Print da tela: ${amb.print ? chalk.green(typeof amb.print === 'string' ? amb.print : 'ok') : chalk.yellow(`falta — ${c.dicaInstalar(amb, 'print')}`)}`);
-        }
-        linhas.push(USO);
-        linhas.push(chalk.dim('No chat, um aliado com o preset "computador" (ou "central") faz isso pedindo confirmação a cada ação: gemini-code aliados criar pc --ferramentas computador'));
-        console.log(linhas.join('\n'));
-        return;
-      }
-      const flags = { _: [] };
-      for (const x of resto) {
-        if (x === '--direito') flags.botao = 'direito';
-        else if (x === '--meio') flags.botao = 'meio';
-        else if (x === '--duplo') flags.duplo = true;
-        else flags._.push(x);
-      }
-      const p = flags._;
-      const args = {
-        tela: { arquivo: p[0] }, janelas: {}, clicar: { x: Number(p[0]), y: Number(p[1]), botao: flags.botao, duplo: flags.duplo },
-        mover: { x: Number(p[0]), y: Number(p[1]) }, digitar: { texto: p.join(' ') }, tecla: { tecla: p.join('') },
-        rolar: { direcao: p[0], quantidade: p[1] }, focar: { titulo: p.join(' ') }, abrir: { alvo: p.join(' ') },
-      }[sub];
-      if (!args) { process.exitCode = 1; console.log(USO); return; }
-      const r = await c.executar(sub, args, { amb });
-      console.log(r.ok ? paraTerminal(r.texto) : chalk.red(paraTerminal(r.texto)));
-      if (!r.ok) process.exitCode = 1;
+      // v0.47.0: usar o computador como uma pessoa; v0.107.0: e controlar o resto dele (src/computadorCommands.js)
+      const r = await require('../src/computadorCommands').executar(rest, { mostrar: imprimirLinhas });
+      process.exitCode = r.codigo;
       return;
     }
 
@@ -2520,7 +2543,11 @@ async function main() {
           console.log(paraTerminal(r.erro ? `Movimento registrado; a IA não analisou: ${r.erro}` : `Evento: ${r.evento.tipo}${r.analise.resumo ? ` · ${r.analise.resumo}` : ''}`));
           return;
         }
-        if (sub === 'foto') {
+        if (sub === 'quais') {
+          const { cameras } = require('../src/pc/webcam');
+          const l = cam.ehTermuxAndroid() ? [{ nome: 'traseira' }, { nome: 'frontal' }] : await cameras(require('../src/computador').preparado());
+          console.log(l.length ? l.map((x, i) => `  ${i}: ${paraTerminal(x.nome)}`).join('\n') : 'Não achei nenhuma webcam neste computador.');
+        } else if (sub === 'foto') {
           console.log(chalk.green(`Foto salva: ${await cam.foto({ saida: flags.saida, camera: flags.camera })}`));
         } else if (sub === 'analisar') {
           const r = await cam.analisar(flags._.join(' ') || undefined, { camera: flags.camera, manterFoto: Boolean(flags.saida) });
@@ -2551,7 +2578,8 @@ async function main() {
         } else {
           if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
           console.log([
-            'Uso: gemini-code camera foto [--camera 1] [--saida foto.jpg]           (1 = frontal)',
+            'Uso: gemini-code camera foto [--camera 1] [--saida foto.jpg]           (celular: 1 = frontal; computador: 1 = a segunda webcam)',
+            '     gemini-code camera quais                                               as webcams deste computador',
             '     gemini-code camera analisar "o que tem na geladeira?" [--camera 1]   (manda a foto para a IA)',
             '     gemini-code camera detectar [--offline] [--camera 1] [--saida foto.jpg]   (conta pessoas, veículos, animais e objetos) ',
             '       --offline exige llamaCppMmprojPath configurado com um projetor GGUF multimodal; sem isso usa a nuvem.',
@@ -2834,22 +2862,21 @@ async function main() {
       return;
     }
 
+    case 'voz':
     case 'voice': {
-      const [sub, ...args] = rest;
-      if (sub === 'say') return await voice.speak(args.join(' '));
-      if (sub === 'listen') {
-        const text = await voice.listen();
-        console.log(`Você disse: ${text}`);
-        const { text: reply } = await runOnce(text, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(text).nivel });
-        console.log(respostaInteira(reply));
-        // v0.107.0: a fala sai sem os sinais do Markdown e termina numa frase inteira (o resto está na tela)
-        const fala = require('../src/site/publico/markdown-nucleo').paraFala(reply);
-        const corte = fala.length > 900 ? fala.slice(0, 900).replace(/([.!?])[^.!?]*$/, '$1') : fala;
-        await voice.speak(corte === fala ? fala : `${corte} O resto está na tela.`);
-        toolsIndex.stopMcp();
-        return;
-      }
-      return console.log('Uso: gemini-code voice [say "texto"|listen]');
+      // v0.107.0: no computador também, e a escolha da voz (src/voice/comandos.js)
+      const r = await require('../src/voice/comandos').executar(rest, {
+        async responder(fala) {
+          const { text } = await runOnce(fala, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(fala).nivel, ...(await require('../src/aprender').usarNotas(fala)) });
+          console.log(respostaInteira(text));
+          return text;
+        },
+      });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      toolsIndex.stopMcp();
+      require('../src/ui/prompt').closeShared();
+      return;
     }
 
     case 'live': {
@@ -2859,6 +2886,18 @@ async function main() {
       return;
     }
 
+    case 'aprender':
+    case 'aprendizado':
+    case 'learn': {
+      // v0.107.0: o que a IA aprendeu sozinha com a pessoa (src/aprenderCommands.js)
+      const ap = require('../src/aprender');
+      if (!ap.podeAqui()) { console.error(chalk.red('Numa sessão de convidado, ela não mostra o que aprendeu com o dono.')); process.exitCode = 1; return; }
+      const r = await require('../src/aprenderCommands').executar(rest.join(' '), {
+        aprendiz: ap.criar(), mostrar: imprimirLinhas, perguntar: process.stdin.isTTY ? (t) => require('../src/ui/prompt').ask(t) : null,
+      });
+      process.exitCode = r.codigo;
+      return;
+    }
     case 'models':
     case 'modelos': {
       // v0.107.0: quem responde no Normal e no Ultra, entre todos os modelos das chaves (src/modelosCommands.js)
@@ -3273,11 +3312,7 @@ async function main() {
     }
 
     case 'doctor': {
-      const { spawnSync } = require('child_process');
-      const which = (name) => {
-        const r = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', [name], { encoding: 'utf8', timeout: 3000 });
-        return r.status === 0 ? r.stdout.trim().split(/\r?\n/)[0] : null;
-      };
+      const which = (name) => require('../src/programas').acharPrograma(name);
       const cfg = loadConfig();
       const bins = ['git', 'claude', 'codex', 'agy', 'hermes', 'kimi', 'kimi-code', 'higgsfield', 'ollama', 'docker'].map((name) => { const binPath = which(name); return { name, available: !!binPath, path: binPath }; });
       const report = { node: process.version, platform: process.platform, cwd: process.cwd(), provider: cfg.provider, model: cfg.model, ollamaModel: cfg.ollamaModel, codeIa: (() => { try { const i = require('../src/code-ia/install'); return { instalado: fs.existsSync(i.modelPath()), arquivo: i.modelPath() }; } catch { return { instalado: false }; } })(), modoSolo: require('../src/solo').ativo(cfg), geminiKeyConfigured: Boolean(cfg.apiKey), llamaCpp: (() => { const srv = require('../src/localServer'); const c = srv.caminhos(); const l = require('../src/providers/llamacpp'); let livreMB = null; try { const st = fs.statfsSync(require('../src/config').pastaDoUsuario()); livreMB = Math.round((st.bavail * st.bsize) / 1048576); } catch { /* sem statfs */ } return { servidorBinario: fs.existsSync(c.servidor), modeloGGUF: fs.existsSync(c.modelo), ctx: l.ctxTamanho(cfg), autoStart: cfg.llamaCppAutoStart === true, pid: srv.lerPid(), espacoLivreMB: livreMB }; })(), integrations: bins,

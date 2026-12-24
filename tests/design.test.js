@@ -15,6 +15,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 
 const N = require('../src/site/publico/design-nucleo');
 const arquivos = require('../src/design/arquivos');
@@ -442,9 +443,9 @@ test('site: endereço da página de design (com o design pedido) e o site já ab
   // anotar e ler (o pid deste processo está vivo)
   const apagar = sc.anotarSite({ porta: 9999, token: 'c'.repeat(24) });
   const anotado = sc.siteAnotado();
-  assert.deepEqual(anotado, { porta: 9999, token: 'c'.repeat(24), pid: process.pid });
+  assert.deepEqual(anotado, { porta: 9999, token: 'c'.repeat(24), pid: process.pid, pasta: process.cwd(), semTerminal: false });
   const { SITE_ABERTO_PATH, PROTECTED_PATHS, SECRET_PATHS } = require('../src/config');
-  assert.equal(fs.statSync(SITE_ABERTO_PATH).mode & 0o777, 0o600);
+  conferirModo(SITE_ABERTO_PATH, 0o600);
   assert.ok(PROTECTED_PATHS.includes(SITE_ABERTO_PATH) && SECRET_PATHS.includes(SITE_ABERTO_PATH), 'o modelo não lê nem grava');
   const { isSecret, isProtected } = require('../src/tools/protectedPaths');
   assert.ok(isSecret(SITE_ABERTO_PATH) && isProtected(SITE_ABERTO_PATH));
@@ -561,7 +562,7 @@ test('app atalho: scripts do Termux:Widget com ícone, sem apagar atalho alheio 
   const design = fs.readFileSync(path.join(home, '.shortcuts', 'Gemini Design'), 'utf8');
   assert.match(design, /^#!\/data\/data\/com\.termux\/files\/usr\/bin\/sh\n/);
   assert.match(design, /exec gemini-code design\n$/);
-  assert.equal(fs.statSync(path.join(home, '.shortcuts', 'Gemini Design')).mode & 0o777, 0o700);
+  conferirModo(path.join(home, '.shortcuts', 'Gemini Design'), 0o700);
   assert.equal(fs.readFileSync(path.join(home, '.shortcuts', 'Gemini Voz'), 'utf8'), '#!/bin/sh\necho meu\n', 'o atalho da pessoa ficou');
   assert.match(r.linhas.map((l) => l.texto).join('\n'), /Já havia um atalho seu com o nome "Gemini Voz"/);
   assert.equal(png.lerImagem(fs.readFileSync(path.join(home, '.shortcuts', 'icons', 'Gemini Design.png'))).w, 192);

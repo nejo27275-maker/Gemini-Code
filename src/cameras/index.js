@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { encerrarFilho } = require('../arvoreDeProcessos');
 const { RegistroEventos, contarEmZonas, validarFonteRTSP } = require('./runtime');
 const { abrirFluxoRTSP } = require('./rtsp');
 const { criarRelayRTSP } = require('./rtspAuth');
@@ -443,7 +444,7 @@ function criarSistemaCameras({
             '-vf', 'scale=640:360:force_original_aspect_ratio=decrease', '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'], { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
         } catch (e) { resolve({ erroSpawn: e }); return; }
         const partes = []; let tamanho = 0; let stderr = '';
-        const prazo = setTimeout(() => { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }, timeoutMs);
+        const prazo = setTimeout(() => { encerrarFilho(filho, 'SIGKILL'); }, timeoutMs);
         filho.stdout.on('data', (d) => { if (tamanho < 4 * 1024 * 1024) { partes.push(d); tamanho += d.length; } });
         filho.stderr?.on('data', (d) => { if (stderr.length < 4000) stderr += d; });
         filho.on('error', (e) => { clearTimeout(prazo); resolve({ erroSpawn: e }); });

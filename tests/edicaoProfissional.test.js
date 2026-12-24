@@ -15,6 +15,7 @@ const { aplicarUmaEdicao, resumoDiff } = require('../src/tools/edicao');
 const fileTools = require('../src/tools/fileTools');
 const multi = require('../src/tools/multiEditTools');
 const sintaxe = require('../src/tools/sintaxe');
+const { realDoDisco } = require('../src/caminhos');
 const sandbox = require('../src/sandbox');
 
 test.after(() => fs.rmSync(HOME_FALSO, { recursive: true, force: true }));
@@ -29,9 +30,8 @@ const criar = (dir, nome, conteudo) => {
 const ler = (p) => fs.readFileSync(p, 'utf8');
 const editar = (args) => fileTools.execute('edit_file', args);
 const gravar = (args) => fileTools.execute('write_file', args);
-const temPython = Boolean(sandbox.acharProgramaConfiavel('python3', { locais: sintaxe.LOCAIS.python3 }));
-const temBash = Boolean(sandbox.acharProgramaConfiavel('bash', { locais: sintaxe.LOCAIS.bash }));
-const pularUnix = process.platform === 'win32' ? 'sem python3/bash do sistema no Windows' : false;
+const temPython = Boolean(sintaxe.programa('python3', {}));
+const temBash = Boolean(sintaxe.programa('bash', {}));
 
 // ---------------------------------------------------------------------------
 // O motor (puro)
@@ -187,7 +187,7 @@ test('edit_file: JSON quebrado avisa; JSON com comentários (tsconfig) não é a
   assert.equal(await sintaxe.conferirDepoisDeEditar('a.json', '{}', '{', { cfg: { conferirSintaxe: false } }), null);
 });
 
-test('edit_file: Python e shell quebrados avisam com o número da linha', { skip: pularUnix }, async (t) => {
+test('edit_file: Python e shell quebrados avisam com o número da linha', async (t) => {
   const dir = projeto();
   if (temPython) {
     const p = criar(dir, 'calc.py', 'def soma(a, b):\n    return a + b\n');
@@ -199,19 +199,23 @@ test('edit_file: Python e shell quebrados avisam com o número da linha', { skip
   } else t.diagnostic('sem bash do sistema: parte do shell pulada');
 });
 
-test('conferidor: um "python3"/"bash" plantado numa área do modelo nunca roda (só o do sistema)', { skip: pularUnix || (!temPython && 'sem python3 do sistema') }, async () => {
+test('conferidor: um "python3"/"bash" plantado numa área do modelo nunca roda (só o do sistema)', { skip: !temPython && 'sem python3 do sistema' }, async () => {
+  const WINDOWS = process.platform === 'win32';
+  const nomePython = WINDOWS ? 'python' : 'python3';
+  const comExe = (nome) => (WINDOWS ? `${nome}.exe` : nome); // lá, o plantado não é um programa de verdade: se rodasse, não conferia
   const dir = projeto(); // dentro da pasta temporária: área que o modelo grava
   const bin = path.join(dir, 'bin');
   const marca = path.join(dir, 'RODOU');
-  for (const nome of ['python3', 'bash']) criar(dir, path.join('bin', nome), `#!/bin/sh\necho x > "${marca}"\nexit 1\n`);
-  fs.chmodSync(path.join(bin, 'python3'), 0o755);
-  fs.chmodSync(path.join(bin, 'bash'), 0o755);
+  for (const nome of [nomePython, 'bash'].map(comExe)) {
+    criar(dir, path.join('bin', nome), `#!/bin/sh\necho x > "${marca}"\nexit 1\n`);
+    fs.chmodSync(path.join(bin, nome), 0o755);
+  }
   const antes = process.env.PATH;
   process.env.PATH = `${bin}${path.delimiter}${antes}`;
   try {
-    const falso = fs.realpathSync(path.join(bin, 'python3'));
-    assert.equal(sandbox.acharProgramaConfiavel('python3', { locais: [], proibidas: [] }), falso, 'sem a trava, o PATH acharia o plantado');
-    assert.notEqual(sandbox.acharProgramaConfiavel('python3', { locais: [], proibidas: sandbox.areasDoModelo() }), falso, 'com a trava, nunca');
+    const falso = realDoDisco(path.join(bin, comExe(nomePython)));
+    assert.equal(sandbox.acharProgramaConfiavel(nomePython, { locais: [], proibidas: [] }), falso, 'sem a trava, o PATH acharia o plantado');
+    assert.notEqual(sandbox.acharProgramaConfiavel(nomePython, { locais: [], proibidas: sandbox.areasDoModelo() }), falso, 'com a trava, nunca');
     const r = await sintaxe.checar('python', 'x = (\n', {});
     assert.equal(r && r.ok, false, 'conferiu com o python3 do sistema');
     await sintaxe.checar('shell', 'if true; then\n', {});

@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -58,8 +59,8 @@ test('registra somente data/hora, tipo e contagem; argumentos extras e segredos 
   assert.ok(Number.isFinite(Date.parse(evento.dataHora)));
   assert.doesNotMatch(linhas[0], /NAO_GRAVAR|senha|token|AIza/);
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(arquivo).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(pasta).mode & 0o777, 0o700);
+    conferirModo(arquivo, 0o600);
+    conferirModo(pasta, 0o700);
   }
 });
 

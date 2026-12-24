@@ -64,8 +64,11 @@ gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código
   layout de quatro vistas para pirâmide refletiva. Música e efeitos sonoros
   são feitos no aparelho, sem IA (`media music` e `media sound`, v0.85.0), e o
   estúdio de música tem a aba Efeitos (v0.86.0).
-- **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
-  falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
+- **Voz e câmera** (`gemini-code voice ...`, `gemini-code live`,
+  `gemini-code camera ...`): fala, ouve o microfone e tira fotos, no celular
+  (app **Termux:API**) e no computador (Windows, Mac e Linux).
+- **O computador inteiro** (`gemini-code computador ...`): tela, mouse,
+  teclado, janelas, som, brilho, programas e mais (`docs/CONTROLE.md`).
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
   que o agente consulta quando relevante.
 - **Agentes e workflows** (`agents/`, `workflows/`, comando `agent run`):
@@ -100,6 +103,9 @@ gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código
 - **Modo de estudo** (v0.87.0): `gemini-code estudo` abre a página com cartões de revisão espaçada, quiz, foco
   (pomodoro), o progresso e o plano até a prova. A IA vira um tutor que ensina passo a passo no seu nível (botão com o
   chapéu no chat, `/estudo` no terminal, ou o aliado "professor"). Veja `docs/ESTUDO.md`.
+- **Aprende sozinha** (v0.107.0): a IA anota o que você ensina, do que você gosta e o que deu errado, e usa na próxima
+  conversa. O que não sabe, estuda na Wikipédia e só guarda se passar numa prova. Tudo à vista na página "O que eu
+  aprendi" ou em `gemini-code aprender`, para corrigir, desfazer ou apagar. Veja `docs/APRENDER.md`.
 - **O bichinho companheiro** (v0.99.0): `gemini-code bichinho` abre a página com o Tuim, um passarinho desenhado aqui
   mesmo, com o nome que você escolher ("Mestre Supremo", "Tuim"). Ele muda de jeito conforme o assunto da conversa
   (556 416 combinações de desenho), atende quando você chama pelo nome, vai para outro aparelho por um código e
@@ -166,6 +172,36 @@ Um APK de verdade: as conversas, os modos (Normal, Medicina e Cyber) e as outras
 - **Quem usa o gemini-code no Termux** pode escolher que o app e o widget respondam por ele, com as ferramentas do aparelho.
 - **Testado num Android 13 emulado;** num celular de verdade, ainda não. Como construir, instalar e o que cada permissão faz:
   [app/android/LEIA-ME.md](app/android/LEIA-ME.md).
+
+## A IA que aprende com você — v0.107.0
+
+No chat do celular, do computador, da versão web e do app, e no terminal:
+
+- **Anota sozinha** o que você ensina, corrige ou prefere, e o que deu errado e depois funcionou. Embaixo da resposta
+  aparece "💡 Aprendi: …", com **Desfazer** e **Ver tudo**. Na próxima conversa, ela já sabe.
+- **Estuda o que não soube:** lê a Wikipédia, faz uma prova sem e com as anotações, e só guarda se acertou mais com elas.
+  Pergunta antes, ou estuda sozinha quando você para de conversar (você escolhe).
+- **Corrige a si mesma:** a anotação que atrapalha perde ponto e para de ser usada.
+- **Você manda:** a página **"O que eu aprendi"** (no menu do chat) e `gemini-code aprender` mostram tudo.
+- **Com limites:** ela não guarda senha nem documento, não muda as suas permissões e não aprende com página, arquivo ou
+  e-mail. O modelo não é treinado de novo, e isto **não é uma AGI** (ninguém tem uma).
+- Guia: `docs/APRENDER.md`.
+
+## O computador inteiro, com voz — v0.107.0
+
+No Windows, no Mac e no Linux, pelo terminal (`gemini-code computador ajuda`) ou pedindo no chat (página Plugins ›
+"Controlar o computador"):
+
+- **36 ações:** ver a tela, clicar pelo nome do botão, digitar, preencher campos, arrumar as janelas, abrir programas,
+  volume, brilho, música, tema, papel de parede, copiar e colar, notificação, lixeira, imprimir, gravar a tela e o som,
+  Wi-Fi, Bluetooth, bloquear, desligar e o que está deixando o computador lento.
+- **Tudo o que muda alguma coisa pergunta antes,** dizendo o que vai acontecer. Desligar, apagar, imprimir e ligar o
+  microfone perguntam sempre. Senha nunca é lida nem escrita.
+- **Voz no computador:** `gemini-code live` é uma conversa inteira falando; `voice listen` ouve uma vez; `voice say` fala.
+  No site, o microfone funciona também nos navegadores que não entendem a fala, como o Firefox.
+- **Webcam:** `gemini-code camera foto` e a IA (que pergunta toda vez).
+- **Testado em máquinas de verdade** do GitHub com Windows, macOS e Linux, a cada versão. O que elas não têm (brilho,
+  Wi-Fi, bateria...) está dito em `docs/CONTROLE.md`.
 
 ## A escrita, a resposta e todos os modelos — v0.107.0
 
@@ -1071,8 +1107,8 @@ gemini-code redes agendar "Bom dia!" --em bluesky --at "amanhã 9h"
 ```bash
 gemini-code adb ui                                 # o que está na tela do celular/TV, com a posição de cada botão
 gemini-code adb tocar Enviar                       # toca pelo texto do botão; também deslizar e segurar
-gemini-code computador tela                        # print do computador (Linux, Mac, Windows); clicar, digitar, tecla, rolar...
-gemini-code computador tecla ctrl+s
+gemini-code computador ajuda                       # 36 ações no computador: tela, mouse, teclado, janelas, som, voz... (v0.107.0)
+gemini-code computador clicar "Salvar"             # pelo nome do botão
 gemini-code config set-navegador-visivel on        # o navegador do agente com janela (você entra na conta ali)
 ```
 
@@ -1523,10 +1559,13 @@ token aberto. Mesmo assim, nunca exponha a porta na internet.
 ### Voz
 
 ```bash
-pkg install termux-api   # se ainda não tiver
+gemini-code voice testar   # diz se a voz e o microfone funcionam, e o que falta
 gemini-code voice listen   # ouve o microfone, manda pro agente e fala a resposta
 gemini-code voice say "oi, tudo certo"
 ```
+
+No Windows e no Mac não precisa instalar nada; no Linux, `sudo apt install espeak-ng`; no celular, `pkg install
+termux-api` e o app Termux:API. O que você fala vira texto no Whisper do próprio computador, se houver, ou no Gemini.
 
 ### Live (conversa contínua por voz, tipo uma ligação)
 
@@ -1539,8 +1578,9 @@ e volta a ouvir — sem precisar digitar nada nem rodar o comando de novo a
 cada frase. Para encerrar, diga **"parar"**, **"sair"** ou **"tchau"** (ou
 Ctrl+C).
 
-Use `gemini-code live --sem-voz` para testar só em texto (sem falar/ouvir),
-útil se o Termux:API ainda não estiver instalado.
+Enter corta a fala no meio, e escrever e apertar Enter vale como ter falado. Uma
+permissão (rodar um comando, apagar um arquivo) é respondida só no teclado. Com
+`--sem-voz`, ele ouve você e responde só por escrito.
 
 ### MCP (conectar ferramentas externas)
 

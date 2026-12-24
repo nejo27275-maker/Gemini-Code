@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { abrirSemLink } = require('./caminhos');
 
 const MAX_BYTES = 16 * 1024;
 const LIMITE_ALERTA = 5;
@@ -70,9 +71,7 @@ function criarRegistro({ arquivo, agora = () => new Date() } = {}) {
       fs.renameSync(destino, rotacionado);
     }
 
-    const semSeguirLinks = fs.constants.O_NOFOLLOW || 0;
-    const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | semSeguirLinks;
-    const fd = fs.openSync(destino, flags, 0o600);
+    const fd = abrirSemLink(destino, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT, 0o600);
     try {
       if (process.platform !== 'win32') fs.fchmodSync(fd, 0o600);
       fs.writeSync(fd, linha, null, 'utf8');
@@ -85,8 +84,7 @@ function criarRegistro({ arquivo, agora = () => new Date() } = {}) {
   function lerArquivo(caminho) {
     const st = estadoDoArquivo(caminho);
     if (!st || st.size > MAX_BYTES) return [];
-    const semSeguirLinks = fs.constants.O_NOFOLLOW || 0;
-    const fd = fs.openSync(caminho, fs.constants.O_RDONLY | semSeguirLinks);
+    const fd = abrirSemLink(caminho);
     let bruto;
     try {
       const conferido = fs.fstatSync(fd);

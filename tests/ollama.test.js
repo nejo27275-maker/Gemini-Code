@@ -9,6 +9,7 @@ const path = require('path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-ollama-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 delete process.env.OLLAMA_HOST;
 const fetchReal = global.fetch;
 const escreverCfg = (extra = {}) => {

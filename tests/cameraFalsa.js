@@ -8,6 +8,7 @@ const net = require('node:net');
 const dgram = require('node:dgram');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
+const { encerrarFilho } = require('../src/arvoreDeProcessos');
 
 const temFfmpeg = (() => { try { return spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0; } catch { return false; } })();
 
@@ -120,7 +121,7 @@ async function criarCameraFalsa({ usuario = 'admin', senha = 'S3nh@:Forte!', vid
     religar() { recusando = false; },
     fechar: async () => {
       for (const s of conexoes) s.destroy();
-      if (ffmpeg) ffmpeg.kill('SIGKILL');
+      if (ffmpeg) encerrarFilho(ffmpeg, 'SIGKILL');
       if (rtp) rtp.close();
       await new Promise((r) => servidor.close(r));
     },

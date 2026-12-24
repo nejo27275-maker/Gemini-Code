@@ -108,7 +108,12 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
 
 test('limite por endereço: só a API com a chave conta; os arquivos do site e um pedido sem a chave nunca gastam a cota', async () => {
   const { porta } = await subir({ conversar: async () => ({ texto: 'x', historico: [] }) });
-  const juntos = (n, fazer) => Promise.all(Array.from({ length: n }, fazer));
+  // de 100 em 100: 250 conexões no mesmo instante passam da fila de espera do Windows e do Mac antes de o site as ver
+  const juntos = async (n, fazer) => {
+    const r = [];
+    while (r.length < n) r.push(...await Promise.all(Array.from({ length: Math.min(100, n - r.length) }, fazer)));
+    return r;
+  };
   // o app instalado pede todos os arquivos do site de uma vez: nenhum conta
   const arquivos = await juntos(250, () => pedir(porta, { caminho: '/comum.js' }));
   assert.deepEqual([...new Set(arquivos.map((r) => r.status))], [200]);
@@ -590,6 +595,7 @@ test('Markdown seguro: texto hostil ou enorme não trava a página', () => {
 
 test('navegador real: a versão chat — Markdown, ferramenta, permissão no meio, recarregar e parar', { skip: pular }, async (t) => {
   const { criarFerramenta } = require('../src/tools/browserTools');
+  const PACIENCIA = process.platform === 'darwin' ? 30 : 10; // o Mac do GitHub, com várias páginas abertas, demora
   const respostas = [];
   const sinais = [];
   const s = await subir({
@@ -616,24 +622,24 @@ test('navegador real: a versão chat — Markdown, ferramenta, permissão no mei
   assert.ok(!r.includes(TOKEN), 'a chave sai da barra de endereço');
   await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'faz a lista' });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: PACIENCIA });
   assert.match(r, /Lista de compras:/, 'o Markdown virou formatação (sem os asteriscos)');
   assert.match(r, /\[\d+\] botão "Copiar"/, 'o bloco de código tem o botão de copiar');
   assert.match(r, /web_fetch/);
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Permitir"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /Você permitiu\./);
   assert.deepEqual(respostas, ['s']);
   // recarregar: a conversa volta
   await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${s.porta}/chat` });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /faz a lista/);
   // parar no meio
   await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'longa' });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Procurando', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Procurando', segundos: PACIENCIA });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Parar a resposta \(Esc\)"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Você parou a resposta.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Você parou a resposta.', segundos: PACIENCIA });
   assert.match(r, /"Você parou a resposta\." apareceu/);
   assert.equal(sinais.at(-1).aborted, true, 'o servidor parou o agente');
 });
@@ -726,7 +732,7 @@ test('v0.109.0: o topo do chat é o do app 0.107.0 (modo, quem responde e tamanh
 
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'aprendizado.js': 'aprendizado.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {
@@ -777,7 +783,7 @@ test('v0.107.0: enquanto a pessoa escreve, a conexão com quem responde já se a
   assert.equal(daWeb, 2, 'renova depois de 9 s');
   // o site: um pedido curto ao nosso servidor (quem fala com a IA é ele), com a chave da página e nada do que foi escrito
   const pedidos = [];
-  const site = montar({}, { fetch: async (url, o) => { pedidos.push({ url, o }); return { ok: true, status: 200, json: async () => ({}) }; }, document: { body: null } });
+  const site = montar({}, { fetch: async (url, o) => { pedidos.push({ url, o }); return { ok: true, status: 200, json: async () => ({}) }; }, document: { body: null, querySelector: () => null } });
   site.G.esquentar();
   assert.equal(pedidos.length, 0, 'sem a chave da página, nada sai');
   site.G.criarApi('chave-da-pagina');

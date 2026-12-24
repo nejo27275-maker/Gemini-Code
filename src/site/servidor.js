@@ -110,6 +110,12 @@ const ARQUIVOS = Object.freeze({
   '/plugins': ['plugins.html', HTML],
   '/plugins.js': ['plugins.js', JS],
   '/plugins.css': ['plugins.css', CSS],
+  // v0.107.0: o que a IA aprendeu sozinha com a pessoa (ver, corrigir, estudar, apagar) e o aviso do chat
+  '/aprendizado': ['aprendizado.html', HTML],
+  '/aprendizado.js': ['aprendizado.js', JS],
+  '/aprendizado.css': ['aprendizado.css', CSS],
+  '/aprender-aviso.js': ['aprender-aviso.js', JS],
+  '/aprender-nucleo.js': ['aprender-nucleo.js', JS],
   // v0.66.0: o modo treino (o núcleo é o mesmo arquivo que o servidor usa para conferir o treino)
   '/treino': ['treino.html', HTML],
   '/treino.js': ['treino.js', JS],
@@ -203,6 +209,19 @@ function paginaNoApp(html) {
   const i = s.indexOf('<script');
   return i < 0 ? html : Buffer.from(`${s.slice(0, i)}<script src="/app-ponte.js"></script>\n${s.slice(i)}`);
 }
+/**
+ * v0.107.0: no site que se desliga sozinho (o do ícone do computador), a página diz de tempos em tempos que está aberta
+ * (comum.js, criarApi).
+ */
+const comPresenca = (html) => Buffer.from(html.toString('utf8').replace('<head>', '<head>\n<meta name="gc-presenca" content="1">'));
+// /entrar?c=..., ou /entrar/design?c=...: o sistema separa as janelas dos programas pelo endereço com que cada uma abriu, e é
+// assim que a do Design fica no ícone do Design (src/pc/atalhos.js)
+const ENTRAR = /^\/entrar(?:\/[a-z-]{1,30})?$/;
+const PRAZO_ENTRADA_MS = 3 * 60 * 1000;
+const MAX_ENTRADAS = 20;
+const PRAZO_ABERTA_MS = 5 * 60 * 1000;
+const MAX_ABERTAS = 100;
+const ENTRADA_USADA = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gemini Code: abra de novo</title></head><body><main><h1>Este endereço já foi usado</h1><p>Ele abre o Gemini Code uma vez só. Abra de novo pelo ícone, ou no terminal com: gemini-code site --abrir</p></main></body></html>';
 const CSP = [
   // v0.51.0: blob: nas imagens — a prévia da foto (a que você escolheu, ou a que veio da API com a chave) é um blob local
   // v0.59.0: font-src data: (as fontes que a pessoa enviou no design), o manifesto e o service worker do app
@@ -218,6 +237,7 @@ const MAX_CORPO = 64 * 1024;
 // página de design, que leva a imagem do quadro (até 4 MB de PNG)
 const MAX_CORPO_DESIGN = 48 * 1024 * 1024 + 64 * 1024;
 const MAX_CORPO_CONVERSA = 6 * 1024 * 1024;
+const MAX_CORPO_APRENDER = 2 * 1024 * 1024; // v0.107.0: o aprendizado trazido de outro aparelho (o núcleo aceita até 1 MB)
 const MAX_PREVIA = 4 * 1024 * 1024;
 // v0.104.0: a gravação da autorização de "Minha voz" (até 6 MB de áudio, em base64)
 const MAX_CORPO_VOZ = Math.ceil((6 * 1024 * 1024) / 3) * 4;
@@ -290,91 +310,27 @@ function chavesPadrao() {
 
 // v0.55.0: os botões de "abrir um app" (WhatsApp, discador...) que as ferramentas pedem numa resposta (src/abrirNaPagina.js)
 const MAX_BOTOES_POR_RESPOSTA = 5;
-// v0.53.2: ouvir pelo microfone do aparelho com o Termux:API, quando o navegador não deixa (o Chrome recusa o
-// microfone, ou não tem reconhecimento de voz). O app Termux:API tem a sua própria permissão do microfone. Sem o app,
-// o termux-speech-to-text fica pendurado para sempre: por isso o prazo, e quem para mata o comando e o que ele abriu.
-// Sem argumentos: nada da página entra no comando.
-const PRAZO_OUVIR_MS = 45000;
-/**
- * A saída do termux-speech-to-text: os parciais, um por linha, cada um com tudo o que ouviu até ali (vale o último).
- * Sem a permissão do microfone, o Termux:API escreve o pedido no lugar do texto (e abre a janela para permitir).
- */
-function lerSaidaDoTermux(saida) {
-  const linhas = String(saida || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (linhas.some((l) => /^Please grant the following permissions? to use this command/i.test(l))) return { texto: '', permissao: true };
-  return { texto: linhas.length ? linhas[linhas.length - 1] : '', permissao: false };
-}
 /** Troca os controles C0 (e o DEL) por espaço: o texto ouvido vai para o modelo e para o log do terminal. */
 const semControlesC0 = (t) => Array.from(String(t), (c) => { const cp = c.codePointAt(0); return cp < 0x20 || cp === 0x7f ? ' ' : c; }).join('');
-/**
- * O termux-speech-to-text roda quando a pessoa toca no microfone, fora de qualquer sandbox: como o bwrap e o python3
- * (src/sandbox.js, acharProgramaConfiavel), só um que o modelo não pode ter plantado (fora do projeto, da temporária e
- * das pastas liberadas). No Termux ele fica em $PREFIX/bin.
- */
-function programaDoTermux() {
-  if (process.platform === 'win32' || process.env.GEMINI_CODE_FORCE_NO_TERMUX_API === '1') return null;
-  try {
-    const sb = require('../sandbox');
-    let extras = [];
-    try { extras = require('../config').loadConfig().pastasGravaveis || []; } catch { /* sem config: só as áreas de sempre */ }
-    return sb.acharProgramaConfiavel('termux-speech-to-text', { proibidas: sb.areasDoModelo({ extras }) });
-  } catch { return null; }
-}
-// nenhum fica ouvindo depois que o gemini-code sai (Ctrl+C no terminal)
-const ouvintesVivos = new Set();
-let saidaVigiada = false;
-function matarOuvinte(filho) {
-  if (process.platform !== 'win32') require('../sandbox').matarDescendentes(filho.pid, 'SIGKILL');
-  try { filho.kill('SIGKILL'); } catch { /* já saiu */ }
-}
-/** Ouve pelo programa dado (o termux-speech-to-text) e devolve o texto. `signal` cancela; o prazo também. */
-function ouvirCom(programa, { signal, prazoMs = PRAZO_OUVIR_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    let filho;
-    try { filho = require('child_process').spawn(programa, [], { stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { reject(e); return; }
-    if (!saidaVigiada) { saidaVigiada = true; process.on('exit', () => { for (const f of ouvintesVivos) matarOuvinte(f); }); }
-    ouvintesVivos.add(filho);
-    let saida = '';
-    let motivo = null;
-    let fim = false;
-    const matar = (m) => { if (fim || motivo) return; motivo = m; matarOuvinte(filho); };
-    const timer = setTimeout(() => matar('prazo'), prazoMs);
-    const aoAbortar = () => matar('cancelado');
-    if (signal) { if (signal.aborted) aoAbortar(); else signal.addEventListener('abort', aoAbortar, { once: true }); }
-    filho.stdout.setEncoding('utf8');
-    filho.stdout.on('data', (d) => { if (saida.length < 1024 * 1024) saida += d; });
-    const terminar = (erro, codigo) => {
-      if (fim) return;
-      fim = true;
-      clearTimeout(timer);
-      if (signal) signal.removeEventListener('abort', aoAbortar);
-      ouvintesVivos.delete(filho);
-      if (motivo) { reject(Object.assign(new Error(motivo === 'prazo' ? 'o Termux:API não respondeu' : 'cancelado'), { prazo: motivo === 'prazo', cancelado: motivo === 'cancelado' })); return; }
-      if (erro) { reject(erro); return; }
-      const lido = lerSaidaDoTermux(saida);
-      if (lido.permissao) { reject(Object.assign(new Error('o Termux:API pediu a permissão do microfone'), { permissao: true })); return; }
-      if (codigo !== 0 && !lido.texto) { reject(new Error(`o termux-speech-to-text saiu com o código ${codigo}`)); return; }
-      resolve(lido.texto);
-    };
-    filho.on('error', (e) => terminar(e));
-    filho.on('close', (codigo) => terminar(null, codigo));
-    // morto por nós (prazo, cancelar): termina na saída, sem esperar o cano (algo que escapou ainda pode segurá-lo)
-    filho.on('exit', () => { if (motivo) { terminar(null, null); try { filho.stdout.destroy(); } catch { /* já fechou */ } } });
-  });
-}
-/** O que a página mostra quando o Termux não ouviu (sem detalhes do sistema: só o caminho para resolver). */
+// v0.53.2: ouvir pelo microfone do aparelho quando o navegador não deixa (o Chrome recusa, ou não tem reconhecimento de voz): no
+// celular, pelo Termux:API; no computador (v0.107.0), pelo microfone dele (src/voice/voice.js)
+const { PRAZO_OUVIR_MS, lerSaidaDoTermux, ouvirCom } = require('../voice/ouvirNoTermux');
+/** O que a página mostra quando não deu para ouvir (sem detalhes do sistema: só o caminho para resolver). */
 function erroDeOuvir(e) {
+  if (e && e.paraPessoa) return e.paraPessoa; // v0.107.0: no computador, o texto fixo de src/pc/voz.js ou de src/ditado.js
   if (e && e.permissao) return 'O Termux:API pediu a permissão do microfone: toque em "Permitir" na janela que abriu e depois no microfone de novo. Se a janela não abriu: Configurações do Android › Apps › Termux:API › Permissões › Microfone › Permitir.';
   if (e && e.prazo) return 'O Termux não respondeu: confira se o app Termux:API está instalado (da mesma loja do Termux; o pacote sozinho não basta) e se ele tem a permissão do microfone (Configurações do Android › Apps › Termux:API › Permissões).';
   return 'Não consegui ouvir pelo Termux: confira o app Termux:API (da mesma loja do Termux) e a permissão do microfone dele (Configurações do Android › Apps › Termux:API › Permissões), e rode "pkg install termux-api".';
 }
 function ouvirPadrao() {
+  const voz = require('../voice/voice');
+  let visto = {};
   return {
-    disponivel: () => Boolean(programaDoTermux()),
-    ouvir: ({ signal } = {}) => {
-      const programa = programaDoTermux();
-      return programa ? ouvirCom(programa, { signal }) : Promise.reject(new Error('termux-speech-to-text não encontrado'));
-    },
+    disponivel() { visto = voz.podeOuvir(); return visto.ok; },
+    /** Quem transforma a fala em texto quando o microfone é o do computador: 'gemini' ou 'aqui' ('': é o do celular). */
+    get doComputador() { return visto.ok && visto.onde === 'computador' ? visto.para : ''; },
+    get falta() { return visto.falta || ''; },
+    ouvir: (o) => voz.listen(o),
   };
 }
 
@@ -704,8 +660,9 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   // v0.87.0: `instrucaoExtra` — a instrução do modo de estudo (o tutor), somada ao prompt do sistema desta pergunta
   // (com um aliado, depois da instrução dele, como o modo plano: src/personalAgents.js prepararTurno); v0.99.0: também
   // a do bichinho companheiro
-  // v0.107.0: `nivel` — o que o pedido precisa (resposta-nucleo.js: um simples pensa pouco); `voz` — vai ser ouvida
-  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false }) => {
+  // v0.107.0: `nivel` — o que o pedido precisa (resposta-nucleo.js: um simples pensa pouco); `voz` — vai ser ouvida;
+  // `aprendido` — o que ela já aprendeu com a pessoa (src/aprender.js; um aliado tem a memória dele)
+  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false, aprendido = null }) => {
     let modelName;
     let cfg = {};
     try { cfg = loadConfig(); modelName = modeloDoSite(cfg); } catch { /* config ilegível: o roteador decide */ }
@@ -725,7 +682,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
     if (ultra && !doAliado) { try { pro = await modeloUltra(cfg); } catch { pro = null; } }
     const rodar = (modelo) => {
       const m = doAliado ? {} : (modelo ? { modelName: modelo } : {});
-      if (!turno) return runOnce(texto, { history: historico, ...m, ...comuns, ...(extra ? { extraSystemInstruction: extra } : {}) });
+      if (!turno) return runOnce(texto, { history: historico, ...m, ...comuns, ...(extra ? { extraSystemInstruction: extra } : {}), ...(aprendido ? { aprendido } : {}) });
       return pa.comAgente(turno.ctx, () => runOnce(texto, { history: historico, ...m, ...turno.opcoes, ...comuns }));
     };
     const { rodarUltra } = require('../ultra');
@@ -830,6 +787,10 @@ function criarServidorSite({
   // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
   // página e o servidor na mesma hora
   agora = () => new Date(),
+  // v0.107.0: quem aprende com a conversa (src/aprender.js; o comando "site" liga). Sem ele, nada é anotado
+  aprendiz = null,
+  presenca = false, // v0.107.0: as páginas avisam que estão abertas (o site do ícone se desliga sem nenhuma)
+  desligar = null, // v0.107.0: idem: não há terminal para fechar ("gemini-code app desligar")
   // v0.89.0: o Conselho (src/conselho.js; trocável nos testes)
   conselho = (o) => require('../conselho').avaliar(o),
   // v0.100.0: o fetch das outras IAs (conferir uma chave, ler a lista de modelos); trocável nos testes. O endereço é
@@ -919,7 +880,7 @@ function criarServidorSite({
   const midias = new Map();
   let turnos = [];
   let enviando = false;
-  // v0.53.2: o microfone do aparelho pelo Termux:API (um por vez; a disponibilidade é conferida uma vez)
+  // v0.53.2: o microfone do aparelho (um por vez; a disponibilidade é conferida uma vez, e de novo quando a chave muda)
   let ouvindo = false;
   let disponibilidadeOuvir = null;
   const podeOuvirNoAparelho = () => {
@@ -1031,7 +992,7 @@ function criarServidorSite({
     try {
       const real = fs.realpathSync(m.caminho);
       if (real !== m.caminho || isSecret(real) || isProtected(real)) throw comStatus(404, sumiu);
-      fd = fs.openSync(real, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      fd = require('../caminhos').abrirSemLink(real);
       const st = fs.fstatSync(fd);
       // O id só vale para o arquivo registrado: não entregue conteúdo que foi trocado depois do upload.
       if (!st.isFile() || st.size !== m.tamanho || st.mtimeMs !== m.mtime) throw comStatus(404, sumiu);
@@ -1091,6 +1052,8 @@ function criarServidorSite({
   // Freio para um laço desgovernado, não para a pessoa: só contam chamadas da API com a chave da página, e cada
   // página faz algumas ao abrir (abrir as páginas uma atrás da outra passava de 90 por minuto e o site devolvia 429
   // à própria pessoa). Uma rajada de 100 num segundo ou 1200 num minuto não é uso normal.
+  const entradas = new Map(); // v0.107.0: o código de /entrar → { destino, ate }
+  const abertas = new Map(); // v0.107.0: cada janela aberta do site do ícone → { pagina, ate } (elas avisam: comPresenca)
   const limiteHttpPorIp = criarLimitador({ max: 100, janelaMs: 1000, maxChaves: 512 });
   const limiteApiPorIp = criarLimitador({ max: 1200, janelaMs: 60000, maxChaves: 512 });
   const servidor = http.createServer((req, res) => {
@@ -1115,6 +1078,17 @@ function criarServidorSite({
     let caminho;
     try { caminho = new URL(req.url, 'http://x').pathname; } catch { return json(res, 400, { erro: 'endereço inválido' }); }
 
+    // v0.107.0: a porta de entrada do navegador. O comando que abre o navegador aparece para qualquer usuário do computador:
+    // vai nele um código que vale uma vez, e a chave da página só na resposta, para quem chegou primeiro
+    if (ENTRAR.test(caminho) && req.method === 'GET') {
+      const codigo = new URL(req.url, 'http://x').searchParams.get('c') || '';
+      const e = entradas.get(codigo);
+      entradas.delete(codigo);
+      if (e && e.ate >= Date.now()) { res.writeHead(302, { ...BASE, location: e.destino }); return res.end(); }
+      registrarSeguranca('acesso_negado_rota_protegida');
+      res.writeHead(410, { ...BASE, 'content-type': HTML });
+      return res.end(ENTRADA_USADA);
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
       const icone = ICONES[caminho];
       if (icone) {
@@ -1135,7 +1109,7 @@ function criarServidorSite({
       const extra = caminho === '/vtuber'
         ? { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' } : {};
       // v0.107.0: dentro do app do Android, a página carrega também a ponte com ele
-      const corpoDoArquivo = a[1] === HTML && NO_APP.test(String(req.headers['user-agent'] || '')) ? paginaNoApp(conteudo[caminho]) : conteudo[caminho];
+      const corpoDoArquivo = a[1] !== HTML ? conteudo[caminho] : NO_APP.test(String(req.headers['user-agent'] || '')) ? paginaNoApp(conteudo[caminho]) : presenca ? comPresenca(conteudo[caminho]) : conteudo[caminho];
       res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': corpoDoArquivo.length });
       return res.end(req.method === 'HEAD' ? undefined : corpoDoArquivo);
     }
@@ -1178,7 +1152,7 @@ function criarServidorSite({
     if (!autorizado) return json(res, 401, SEM_CHAVE);
     let corpo;
     // v0.59.0: o design gravado (com imagens e fontes) e a conversa com a imagem do quadro podem passar dos 64 KB
-    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : caminho === '/api/voz/clonar' ? MAX_CORPO_VOZ + 4096 : MAX_CORPO;
+    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : caminho === '/api/voz/clonar' ? MAX_CORPO_VOZ + 4096 : caminho === '/api/aprender/importar' ? MAX_CORPO_APRENDER : MAX_CORPO;
     try { corpo = JSON.parse(await lerCorpo(req, max)); } catch (e) { return json(res, e.status === 413 ? 413 : 400, { erro: e.status === 413 ? (caminho === '/api/design/salvar' ? 'o design passou do tamanho máximo (48 MB): use imagens menores' : 'mensagem grande demais') : 'JSON inválido' }); }
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return json(res, 400, { erro: 'JSON inválido' });
 
@@ -1189,6 +1163,15 @@ function criarServidorSite({
       p.responder(typeof corpo.resposta === 'string' ? corpo.resposta.slice(0, 200) : '');
       return json(res, 200, { ok: true });
     }
+    if (caminho === '/api/vivo') { anotarAberta(corpo); return json(res, 200, { ok: true }); }
+    if (caminho === '/api/aberta') return json(res, 200, { aberta: [...abertas.values()].some((x) => x.pagina === corpo.pagina && x.ate >= Date.now()) });
+    if (caminho === '/api/desligar') {
+      if (!desligar) return json(res, 409, { erro: 'este site foi aberto num terminal: feche lá, com Ctrl+C.' });
+      if (ocupado) return json(res, 409, { erro: 'há uma resposta em andamento: espere ela terminar, ou pare na página.' });
+      res.on('finish', () => setImmediate(desligar));
+      return json(res, 200, { ok: true });
+    }
+    if (caminho === '/api/entrada') return json(res, 200, { endereco: entrada({ pagina: textoDoCorpo(corpo.pagina), design: corpo.design, conversa: corpo.conversa, abertura: corpo.abertura }) });
     if (caminho === '/api/parar') return json(res, 200, { ok: true, parando: parar('pela página') });
     if (caminho === '/api/segredo') return responderSegredo(res, corpo);
     if (caminho === '/api/historico') {
@@ -1202,7 +1185,7 @@ function criarServidorSite({
         ...(require('../seguranca').historicoEncerrado(historico) ? { encerrada: true } : {}),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
-        ouvirNoAparelho: await podeOuvirNoAparelho(), tamanhoResposta: RESPOSTA.tamanhoValido(tamanhoDaResposta.ler()),
+        ouvirNoAparelho: await podeOuvirNoAparelho(), ...(ouvirNoAparelho && ouvirNoAparelho.doComputador ? { ouvidoDoComputador: ouvirNoAparelho.doComputador } : {}), tamanhoResposta: RESPOSTA.tamanhoValido(tamanhoDaResposta.ler()),
         ...(ocupado && andamento ? { andamento: retratoDoAndamento() } : {}),
         perguntas: [...pendentes].map(([id, p]) => ({ id, texto: p.texto })),
         ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, chaves: p.chaves, aviso: p.aviso, nome: p.chaves[0].nome, motivo: p.chaves[0].motivo })) } : {}),
@@ -1233,7 +1216,7 @@ function criarServidorSite({
       return json(res, 200, { ok: true });
     }
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
-    if (caminho === '/api/ouvir') return ouvirPeloAparelho(res);
+    if (caminho === '/api/ouvir') return ouvirPeloAparelho(res, { avisar: corpo.avisar === true });
     if (caminho === '/api/resposta') {
       if (!RESPOSTA.TAMANHOS.includes(corpo.tamanho)) return json(res, 400, { erro: 'tamanho desconhecido' });
       tamanhoDaResposta.guardar(corpo.tamanho);
@@ -1254,6 +1237,7 @@ function criarServidorSite({
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
     if (caminho === '/api/corrigir') return rotaCorrigir(res, corpo);
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
+    if (caminho.startsWith('/api/aprender/')) return rotaAprender(res, caminho.slice('/api/aprender/'.length), corpo);
     if (caminho.startsWith('/api/voz/')) return rotaVoz(res, caminho.slice('/api/voz/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
   }
@@ -2013,12 +1997,13 @@ function criarServidorSite({
   }
 
   /**
-   * v0.53.2: POST /api/ouvir — ouve pelo microfone do aparelho (Termux:API) e devolve só o texto. Para quando o navegador
-   * não deixa usar o microfone. Um por vez, nunca no meio de uma resposta, com prazo; o texto não vai para o log.
-   * A página cancela fechando o pedido (ou "Parar"): o termux-speech-to-text é encerrado na hora.
+   * v0.53.2: POST /api/ouvir — ouve pelo microfone do aparelho (o Termux:API no celular; v0.107.0: o próprio gemini-code no
+   * computador) e devolve só o texto. Para quando o navegador não deixa usar o microfone. Um por vez, nunca no meio de uma
+   * resposta, com prazo; o texto não vai para o log. A página cancela fechando o pedido (ou "Parar"): o microfone fecha na hora.
+   * `avisar`: antes do texto, uma linha quando já dá para falar ({ aberto }) e outra quando a pessoa parou ({ entendendo }).
    */
-  async function ouvirPeloAparelho(res) {
-    if (!(await podeOuvirNoAparelho())) return json(res, 404, { erro: 'o microfone pelo Termux não está disponível: instale o app Termux:API (da mesma loja do Termux) e rode "pkg install termux-api"' });
+  async function ouvirPeloAparelho(res, { avisar = false } = {}) {
+    if (!(await podeOuvirNoAparelho())) return json(res, 404, { erro: (ouvirNoAparelho && ouvirNoAparelho.falta) || 'o microfone pelo Termux não está disponível: instale o app Termux:API (da mesma loja do Termux) e rode "pkg install termux-api"' });
     // v0.71.0: a página desistiu enquanto conferíamos (a pessoa tocou de novo): o "close" já passou e não volta. Sem esta
     // volta, o microfone do Termux ficava ligado até o prazo, e o próximo toque dava "já estou ouvindo"
     if (res.destroyed) return undefined;
@@ -2028,14 +2013,20 @@ function criarServidorSite({
     ouvindo = ctrl;
     let terminou = false;
     res.on('close', () => { if (!terminou) ctrl.abort(); });
-    log('[site] ouvindo pelo microfone do aparelho (Termux:API)');
+    log('[site] ouvindo pelo microfone do aparelho');
+    const linha = (o) => {
+      if (!avisar || terminou || res.writableEnded || res.destroyed) return;
+      if (!res.headersSent) res.writeHead(200, { ...BASE, 'content-type': 'application/x-ndjson; charset=utf-8' });
+      res.write(`${JSON.stringify(o)}\n`);
+    };
+    const responder = (status, o) => (res.headersSent ? void res.end(`${JSON.stringify(o)}\n`) : json(res, status, o));
     try {
-      const ouvido = await ouvirNoAparelho.ouvir({ signal: ctrl.signal });
+      const ouvido = await ouvirNoAparelho.ouvir({ signal: ctrl.signal, aoAbrir: () => linha({ aberto: true }), aoEntender: () => linha({ entendendo: true }) });
       const texto = semControlesInvisiveis(semControlesC0(ouvido || '')).replace(/\s+/g, ' ').trim().slice(0, 4000);
-      return json(res, 200, { texto });
+      return responder(200, { texto });
     } catch (e) {
-      if (ctrl.signal.aborted) return res.writableEnded || res.destroyed ? undefined : json(res, 200, { texto: '', cancelado: true });
-      return json(res, 502, { erro: erroDeOuvir(e), motivo: e && e.permissao ? 'permissao' : e && e.prazo ? 'prazo' : 'falhou' });
+      if (ctrl.signal.aborted) return res.writableEnded || res.destroyed ? undefined : responder(200, { texto: '', cancelado: true });
+      return responder(502, { erro: erroDeOuvir(e), motivo: e && e.permissao ? 'permissao' : e && e.prazo ? 'prazo' : 'falhou' });
     } finally { terminou = true; ouvindo = false; }
   }
 
@@ -2549,6 +2540,7 @@ function criarServidorSite({
         conferida = false; // sem internet agora: salva sem conferir (a primeira conversa confere)
       }
       chaves.salvar(chave);
+      disponibilidadeOuvir = null; // com a chave, o microfone do computador passa a virar texto
       log(`[site] chave da API do Gemini salva${conferida ? ' (conferida com o Gemini)' : ' (não deu para conferir agora)'}`);
       return json(res, 200, { ok: true, conferida });
     } finally { conferindoChave = false; }
@@ -2563,6 +2555,19 @@ function criarServidorSite({
       continuacoes: andamento.continuacoes,
       ateTerminar: andamento.ateTerminar,
     };
+  }
+
+  // v0.107.0: aprender sozinha (src/aprender.js): só com o agente geral, nunca com um aliado
+  const parouOSite = new AbortController();
+  servidor.on('close', () => { parouOSite.abort(); if (aprendiz) aprendiz.pararDeEstudar(); });
+  async function rotaAprender(res, acao, corpo) {
+    if (!aprendiz) return json(res, 404, { erro: 'não encontrado' });
+    // sair da página para o estudo que a pessoa pediu
+    const ctrl = new AbortController();
+    if (acao === 'estudar') res.on('close', () => ctrl.abort());
+    try { return json(res, 200, await aprendiz.acao(acao, corpo, { sinal: ctrl.signal })); } catch (e) {
+      return json(res, e.status || 500, { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300) });
+    }
   }
 
   async function conversa(res, corpo) {
@@ -2606,6 +2611,7 @@ function criarServidorSite({
     let notaDoCofre = '';
     let guardadosNoCofre = [];
     let escritoParaLog = escrito;
+    const comChave = achados.length > 0 && corpo.segredos === 'mandar';
     if (achados.length) {
       const escolha = corpo.segredos;
       if (escolha !== 'guardar' && escolha !== 'mandar') {
@@ -2896,7 +2902,15 @@ function criarServidorSite({
       enviar({ tipo: 'parcial', texto: t });
     };
     const soltarFiltro = () => { if (filtro && andamento) mostrarParcial(filtro.fim()); };
+    // v0.107.0: o que ela já aprendeu e serve a este pedido (um aliado tem a memória dele). Numa conversa de saúde (o modo
+    // medicina), com uma chave no meio ou pela página do xadrez, do estudo e das outras (que não mostram o aviso), ela usa
+    // o que sabe e não anota nada
+    const usaNotas = Boolean(aprendiz && escrito && !atual.nome);
+    const deOutraPagina = Boolean(bichinhoCtx) || CONTEXTOS_DE_PAGINA.some((k) => corpo[k] !== undefined && corpo[k] !== null);
+    const aprendeAgora = usaNotas && !comChave && modoCtx !== 'medicina' && !deOutraPagina;
+    let notas = null;
     try {
+      if (usaNotas) notas = await aprendiz.preparar(escrito, { conversa: conversaAtual || '', aprende: aprendeAgora });
       // v0.74.0: melhora o pedido antes (um pedido curto ao modelo rápido); falhou, vai como a pessoa escreveu
       if (melhorarAgora) {
         enviar({ tipo: 'estado', estado: 'melhorando' });
@@ -2930,10 +2944,12 @@ function criarServidorSite({
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
         nivel,
+        ...(notas && (notas.fixo || notas.junto) ? { aprendido: { fixo: notas.fixo, junto: notas.junto } } : {}),
         ...(corpo.voz === true ? { voz: true } : {}),
         ...(estudoCtx || bichinhoCtx || figurinhas || modoCtx ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx)].filter(Boolean).join('\n\n') } : {}),
       });
       const gasto = usage.desde(antesDeGastar); // v0.107.0: quem respondeu e quantos tokens (embaixo da resposta)
+      const aprendendo = Boolean(aprendeAgora && notas.ligado && r && !r.interrompido && !r.encerrada && Array.isArray(r.historico));
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
         if (anexos.length || gerados.length) {
@@ -2951,7 +2967,13 @@ function criarServidorSite({
         ...(r && r.interrompido ? { interrompido: true } : {}), ...(r && r.fim ? { fim: r.fim } : {}),
         ...(r && r.encerrada ? { encerrada: true } : {}),
         ...(gasto ? { uso: gasto } : {}),
+        // a página pergunta o que ela aprendeu (/api/aprender/novidades) sem esperar por isso para mostrar a resposta
+        ...(aprendendo ? { aprendendo: true } : {}),
       });
+      if (aprendendo) {
+        aprendiz.depois({ fala: escrito, historico, conversa: conversaAtual || '', ids: notas.ids, sobre: notas.sobre, sinal: parouOSite.signal });
+        aprendiz.estudarDepois({ livre: () => !ocupado && !parouOSite.signal.aborted });
+      }
       if (r && r.encerrada) log('[site] a IA encerrou a conversa (foi ofendida): só uma conversa nova continua');
     } catch (e) {
       const msg = e && e.message ? e.message : String(e);
@@ -3075,16 +3097,37 @@ function criarServidorSite({
     }
   }
 
-  /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
-  const endereco = (pagina = '/', { design = null, conversa = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
-    const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
-    // v0.107.0: a conversa a abrir no chat (o "Abrir no chat" do widget do Android)
-    const c = p === '/chat' && typeof conversa === 'string' && require('../conversas').ID_OK.test(conversa) ? `&c=${conversa}` : '';
-    return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}${c}`;
+  /** O endereço completo (com a chave) de uma das páginas: '/' (a voz) se ela não existir. `o`: o de enderecoDe (src/siteComando.js). */
+  const endereco = (pagina = '/', o = {}) => {
+    const S = require('../siteComando');
+    return S.enderecoDe({ ...o, porta: servidor.address().port, token, pagina: S.PAGINAS.includes(pagina) ? pagina : '/' });
   };
-  // v0.107.0: há uma resposta em andamento (o site do app do Android não se desliga no meio dela)
-  return { servidor, token, endereco, ocupado: () => Boolean(ocupado) };
+  // v0.107.0: `ocupado`: há uma resposta em andamento (o site que se desliga sozinho espera ela terminar)
+  return { servidor, token, endereco, entrada, ocupado: () => Boolean(ocupado) };
+
+  /** v0.107.0: a janela `id` avisou que está nesta página (de 4 em 4 minutos), ou que a fechou. */
+  function anotarAberta({ id, pagina, fechou }) {
+    if (typeof id !== 'string' || !/^[a-z0-9]{8,40}$/.test(id) || !require('../siteComando').PAGINAS.includes(pagina)) return;
+    if (fechou === true) {
+      const x = abertas.get(id);
+      if (x && x.pagina === pagina) abertas.delete(id); // a janela já pode estar em outra página: esse aviso chegou depois
+      return;
+    }
+    abertas.delete(id);
+    for (const [k, x] of abertas) if (x.ate < Date.now() || abertas.size >= MAX_ABERTAS) abertas.delete(k);
+    abertas.set(id, { pagina, ate: Date.now() + PRAZO_ABERTA_MS });
+  }
+
+  /** v0.107.0: um endereço que abre a página pedida UMA vez, por 3 minutos (veja /entrar). */
+  function entrada({ pagina = '/chat', ...o } = {}) {
+    const agora = Date.now();
+    for (const [c, e] of entradas) if (e.ate < agora || entradas.size >= MAX_ENTRADAS) entradas.delete(c);
+    const codigo = crypto.randomBytes(24).toString('base64url');
+    const destino = endereco(pagina, o).replace(/^http:\/\/[^/]+/, '');
+    entradas.set(codigo, { destino, ate: agora + PRAZO_ENTRADA_MS });
+    const qual = /^\/([a-z-]*)/.exec(destino)[1];
+    return `http://127.0.0.1:${servidor.address().port}/entrar${qual && qual !== 'chat' ? `/${qual}` : ''}?c=${codigo}`;
+  }
 }
 
 /**

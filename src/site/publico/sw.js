@@ -15,9 +15,9 @@ const CACHE = 'gemini-code-0.109.0';
 // precisa dele)
 // v0.100.0: a página Chaves com o cartão "Outras IAs" (o cache novo traz os arquivos dela)
 // v0.107.0: o que a IA escreve (o Markdown e as contas) mora em arquivos próprios, que toda página de conversa carrega
-const ARQUIVOS = ['/comandos-chat.js', '/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/modelos-nucleo.js', '/quem-responde.js', '/quem-responde.css', '/conselho-nucleo.js', '/design', '/design.js',
+const ARQUIVOS = ['/comandos-chat.js', '/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/modelos-nucleo.js', '/quem-responde.js', '/quem-responde.css', '/aprender-aviso.js', '/aprender-nucleo.js', '/conselho-nucleo.js', '/design', '/design.js',
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
-  '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
+  '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css', '/aprendizado', '/aprendizado.js', '/aprendizado.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',
   '/descricao-nucleo.js', '/efeitos-nucleo.js', '/estudo', '/estudo.js', '/estudo.css', '/estudo-nucleo.js', '/modos-nucleo.js', '/aovivo', '/aovivo.js', '/aovivo.css', '/aovivo-nucleo.js', '/editor', '/editor.js', '/editor.css', '/editor-nucleo.js', '/aparelho', '/aparelho.js', '/arquivos', '/arquivos.js', '/arquivos.css',
   '/bichinho', '/bichinho.js', '/bichinho.css', '/bichinho-nucleo.js', '/tuim.css',

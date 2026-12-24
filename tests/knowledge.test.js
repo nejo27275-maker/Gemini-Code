@@ -8,6 +8,7 @@ const path = require('path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-know-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-proj-'));
 
 const k = require('../src/knowledge');

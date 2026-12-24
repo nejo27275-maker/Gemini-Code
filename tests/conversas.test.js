@@ -16,6 +16,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const C = require('../src/conversas');
 const config = require('../src/config');
 
@@ -72,8 +73,8 @@ test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acen
   assert.deepEqual(s.listar().map((e) => e.id), [b.id]);
   // os arquivos: 0600, na pasta
   const arq = path.join(s.pasta(), `${b.id}.json`);
-  assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(path.join(s.pasta(), 'indice.json')).mode & 0o777, 0o600);
+  conferirModo(arq, 0o600);
+  conferirModo(path.join(s.pasta(), 'indice.json'), 0o600);
 });
 
 test('a memória do último veredito do conselho (v0.91.0): guardada com a conversa, conferida, e fica ao continuar, renomear e fixar', () => {
@@ -436,7 +437,7 @@ test('as marcas: a conversa do widget fica lembrada; apagada, a marca não vale 
   const a = s.salvar(null, { historico: [fala('oi'), resposta('olá')], titulo: 'oi' });
   s.marcar('widget', a.id);
   assert.equal(C.criarStore({ pasta: s.pasta() }).marcada('widget'), a.id, 'outro programa também vê');
-  assert.equal(fs.statSync(path.join(s.pasta(), 'marcas.json')).mode & 0o777, 0o600);
+  conferirModo(path.join(s.pasta(), 'marcas.json'), 0o600);
   assert.equal(s.listar().length, 1, 'o arquivo das marcas não é uma conversa');
   fs.rmSync(path.join(s.pasta(), 'indice.json'));
   assert.equal(s.listar().length, 1, 'nem quando o índice é refeito');

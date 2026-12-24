@@ -319,6 +319,8 @@
       anexar(el) { corpo.insertBefore(el, acoes); rolar(); },
       /** v0.107.0: o que pedir em seguida, embaixo dos botões da resposta. */
       seguir(el) { acoes.after(el); rolar(); },
+      /** v0.107.0: o que ela aprendeu com esta conversa: o último bloco da resposta. */
+      embaixo(el) { corpo.append(el); rolar(); },
       /** Quanto esta resposta demorou (as marcas da página) e, com um toque, quem respondeu e os tokens. */
       demorou({ inicio, primeira, fim, uso = null }) {
         const t = RE.tempoDaResposta({ inicio, primeira, fim });
@@ -702,6 +704,7 @@
     let paraDeNovo = null;
     let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
+    let aprendendo = false; // v0.107.0: ela pode estar anotando o que esta conversa ensinou
     let recebida = false; // v0.107.0: o servidor aceitou a mensagem (antes disso, um erro devolve o texto para a caixa)
     try {
       const corpoDoPedido = pedidoAoConselho
@@ -809,6 +812,7 @@
           selo = G.seloDoFim(ev.fim);
           if (ev.encerrada) fechou = true;
           uso = ev.uso || null;
+          aprendendo = ev.aprendendo === true;
         } else if (ev.tipo === 'erro') {
           erro = ev.texto || 'Erro.';
           podeContinuar = ev.continuar === true; // v0.73.0: o que já foi feito ficou guardado
@@ -843,6 +847,7 @@
     if (fechou) marcarEncerrada(true);
     // v0.107.0: as mensagens do widget entraram antes desta resposta: a página mostra a conversa como ela ficou guardada
     if (mudouPorFora && !erro) await carregar({ substituir: true });
+    if (aprendendo && m && !erro && aprender) aprender.depois(m, prontos.length ? '' : texto); // sem esperar: chega depois
     if (m && !erro && !interrompida && !fechou && !pedidoAoConselho && !fila.length) oferecerSeguir(m, final);
     // v0.107.0: o que foi escrito enquanto a IA respondia vai agora, na ordem. Depois de um erro ou de um "Parar" sem o
     // "Mandar agora", nada vai sozinho: volta para a caixa, para a pessoa decidir
@@ -1499,13 +1504,15 @@
   }
 
   // v0.53.2: quando o navegador não deixa, o site ouve pelo Termux:API (o servidor diz se tem: ouvirNoAparelho). Ele é
-  // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
+  // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele. v0.107.0: no
+  // computador, quem ouve é o próprio gemini-code (o Firefox, por exemplo, não entende a fala)
   let ouvinte = null;
+  let avisouDaVoz = false; // para onde vai o que a pessoa fala: dito uma vez
   let usarAparelho = G.micPeloAparelho();
 
   function recusou(codigo, detalhe) {
     if (ouvinte && G.navegadorRecusou(codigo)) {
-      if (!usarAparelho) avisarNaBandeja('O navegador não deixou usar o microfone: agora eu ouço pelo Termux:API. Fale.');
+      if (!usarAparelho) { avisouDaVoz = true; avisarNaBandeja(`O navegador não deixou usar o microfone: agora eu ouço ${ouvinte.textos.por}. ${ouvinte.textos.aviso || 'Fale.'}`); }
       usarAparelho = G.micPeloAparelho(true);
       ouvirPeloAparelho();
       return;
@@ -1519,9 +1526,14 @@
     pararDeFalar();
     elMic.setAttribute('aria-pressed', 'true');
     app.dataset.ouvindo = 'true';
-    elTexto.placeholder = 'Ouvindo pelo Termux… fale (toque no microfone para cancelar)';
-    anunciar('Ouvindo pelo Termux… fale; quando você parar, a mensagem vai.');
-    const r = await ouvinte.ouvir();
+    const { textos } = ouvinte;
+    const podeFalar = () => {
+      elTexto.placeholder = `${textos.ouvindo} fale (${textos.cancelar})`;
+      anunciar(`${textos.ouvindo} fale; quando você parar, a mensagem vai.`);
+    };
+    if (textos.abrindo) elTexto.placeholder = textos.abrindo; else podeFalar();
+    if (textos.aviso && !avisouDaVoz) { avisouDaVoz = true; avisarNaBandeja(textos.aviso); }
+    const r = await ouvinte.ouvir({ aoAbrir: podeFalar, aoEntender: () => { elTexto.placeholder = 'Entendendo o que você falou…'; } });
     elMic.setAttribute('aria-pressed', 'false');
     delete app.dataset.ouvindo;
     elTexto.placeholder = placeholderPadrao();
@@ -1529,11 +1541,11 @@
     if (r.erro) {
       // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
       if (r.motivo !== 'permissao') usarAparelho = G.micPeloAparelho(false);
-      anunciar(`O Termux não ouviu. ${r.erro}`);
-      mostrarAvisoDoMic(`O Termux não ouviu: ${r.erro}`);
+      anunciar(`${textos.falhou}. ${r.erro}`);
+      mostrarAvisoDoMic(`${textos.falhou}: ${r.erro}`);
       return;
     }
-    if (!r.texto) { avisarNaBandeja('Não ouvi nada. Toque no microfone e fale perto do celular.'); return; }
+    if (!r.texto) { avisarNaBandeja(textos.nada); return; }
     // o que a pessoa digitou enquanto ouvia fica, antes do que foi ouvido
     elTexto.value = [elTexto.value.trim(), r.texto].filter(Boolean).join(' ');
     ajustarAltura();
@@ -1544,7 +1556,7 @@
   let preparando = false;
   async function ditar() {
     if (rec) { try { rec.stop(); } catch { /* já parou */ } return; } // tocar de novo: manda o que já ouviu
-    if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo Termux, tocar de novo cancela
+    if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo aparelho, tocar de novo cancela
     if (ocupado || !token || preparando) return;
     G.esquentar({ ultra }); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     const R = Reconhecimento();
@@ -1684,6 +1696,21 @@
     pararDeFalar();
     location.href = G.enderecoCom('/automacoes', token);
   });
+
+  // v0.107.0: aprender sozinha: o aviso embaixo da resposta, o "posso estudar?", o /aprender e a página com tudo
+  function abrirAprendizado() {
+    if (!token) return;
+    pararDeFalar();
+    location.href = G.enderecoCom('/aprendizado', token);
+  }
+  $('link-aprendizado').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    abrirAprendizado();
+  });
+  const aprender = window.GeminiAprenderAviso && token ? window.GeminiAprenderAviso.criar({
+    api, anunciar, abrirPagina: abrirAprendizado, perguntar: (t) => { if (ocupado) escreverNaCaixa(t); else enviar(t); },
+  }) : null;
 
   // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
   $('link-plugins').addEventListener('click', (ev) => {
@@ -1825,12 +1852,12 @@
       if (!r.ok) { if (r.status === 401) semChave(); return; }
       d = await r.json();
     } catch { return; /* sem conexão: a página segue vazia */ }
-    // v0.53.2: o servidor ouve pelo Termux:API: o microfone aparece mesmo sem o reconhecimento do navegador
+    // v0.53.2: o servidor ouve pelo aparelho: o microfone aparece mesmo sem o reconhecimento do navegador
     if (d.ouvirNoAparelho === true && !ouvinte) {
-      ouvinte = G.ouvinteDoAparelho(api);
+      ouvinte = G.ouvinteDoAparelho(api, d.ouvidoDoComputador);
       elMic.hidden = false;
       elMic.dataset.aparelho = 'true';
-      elMic.title = 'Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço pelo Termux:API)';
+      elMic.title = `Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço ${ouvinte.textos.por})`;
     }
     if ('conversa' in d) { conversaAtual = d.conversa || null; atualizarTitulo(); } // v0.65.0
     if (Array.isArray(d.aliados)) montarAliados(d.aliados, d.aliado); // v0.53.0: o seletor no lugar do subtítulo
@@ -2142,6 +2169,13 @@
     quem.abrir(aba, elQuem, /^(?:auto|config|\d{1,4})$/i.test(busca) ? '' : busca);
   }
   const anexarDaqui = (resto) => { escreverNaCaixa(resto); elAnexar.click(); };
+  /** O que o /aprender respondeu, na conversa: um texto ou o cartão do estudo. */
+  function dizerDoAprender(o) {
+    if (typeof o === 'string') { if (o) { aviso(o); anunciar(o); } return; }
+    const li = criar('li', 'msg msg-aprender');
+    li.append(o);
+    adicionar(li, true);
+  }
   function mostrarComandos() {
     elTexto.value = '/';
     atualizarSugestoesComandos();
@@ -2166,17 +2200,18 @@
     '/estudo': (r) => { if (LIGADO[r.toLowerCase()] === false) { if (estudo) desligarEstudo(); } else ligarEstudo(LIGADO[r.toLowerCase()] ? '' : r); },
     '/conselho': (r) => { if (/^de novo$/i.test(r) && botaoDeNovo && botaoDeNovo.isConnected) { botaoDeNovo.click(); return; } escreverNaCaixa(/^de novo$/i.test(r) ? '' : r); elConselho.click(); },
     '/imagem': anexarDaqui, '/foto': anexarDaqui,
+    '/aprender': (r) => { if (r) aprender.comando(r, dizerDoAprender); else abrirAprendizado(); },
     '/aliado': trocarDeAliado, '/aliados': trocarDeAliado,
     '/help': mostrarComandos, '/ajuda': mostrarComandos,
   }));
   // o que existe nesta página agora: na versão web não há modelo local nem aliado, e sem o núcleo o botão some
   const TEM = Object.freeze(Object.assign(Object.create(null), {
     '/local': () => !WEB, '/codeia': () => !WEB, '/cloud': () => !WEB,
-    '/estudo': () => Boolean(EN), '/conselho': () => Boolean(CN),
+    '/estudo': () => Boolean(EN), '/conselho': () => Boolean(CN), '/aprender': () => Boolean(aprender),
     '/aliado': () => elSelAliado.options.length > 1, '/aliados': () => elSelAliado.options.length > 1,
   }));
   function comandoDaqui(nome) { return Boolean(DAQUI[nome]) && (!TEM[nome] || TEM[nome]()); }
-  const COM_TEXTO = Object.freeze(['/conselho', '/imagem', '/foto', '/estudo']); // o resto é um texto da pessoa
+  const COM_TEXTO = Object.freeze(['/conselho', '/imagem', '/foto', '/estudo', '/aprender']); // o resto é um texto da pessoa
   const DURANTE_A_RESPOSTA = Object.freeze(['/help', '/ajuda', '/session']); // os outros são de botões que ela desativa
   /**
    * Um comando não vai para a IA (nem um com o nome errado: "/modelo"). Um caminho ("/etc/hosts o que é isto?") e um texto

@@ -451,7 +451,7 @@ function info(arquivo, { cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), exec
   try { abs = video.conferirEntrada(path.resolve(cwd, comoTexto(arquivo)), video.VIDEOS, 'o vídeo'); } catch (e) { return Promise.reject(e); }
   return new Promise((resolve, reject) => {
     // sem arquivo de saída o ffmpeg só descreve a entrada e sai com código 1: normal
-    execFileFn(ffmpeg, ['-hide_banner', '-protocol_whitelist', 'file', '-i', `file:${abs}`], { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFileFn(ffmpeg, ['-hide_banner', '-protocol_whitelist', 'file', '-i', `file:${abs}`], { timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       // v0.53.3: um ffmpeg que nem abriu (biblioteca faltando) não pode virar "vídeo sem imagem"
       const dica = require('./bibliotecaQuebrada').dicaDeBiblioteca(stderr, { programa: 'o ffmpeg' });
       if (dica) return reject(new Error(`o ffmpeg falhou: ${String(stderr).trim().split('\n')[0].slice(0, 300)}${dica}`));
@@ -467,7 +467,7 @@ const filtrosHdr = new Map();
 function temConversorHdr(ffmpeg, execFileFn = execFile) {
   if (!filtrosHdr.has(ffmpeg)) {
     filtrosHdr.set(ffmpeg, new Promise((resolve) => {
-      execFileFn(ffmpeg, ['-hide_banner', '-filters'], { timeout: 20000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      execFileFn(ffmpeg, ['-hide_banner', '-filters'], { timeout: 20000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
         const s = String(stdout || '');
         resolve(/\szscale\s/.test(s) && /\stonemap\s/.test(s));
       });
@@ -502,7 +502,7 @@ function lerVolume(saida) {
 function medirVolume(arquivo, { ffmpeg, execFileFn = execFile }) {
   return new Promise((resolve) => {
     execFileFn(ffmpeg, ['-hide_banner', '-nostats', '-protocol_whitelist', 'file', '-i', `file:${arquivo}`, '-vn', '-af', 'ebur128=framelog=quiet:peak=true', '-f', 'null', '-'],
-      { timeout: TEMPO_MEDIR_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => resolve(err ? null : lerVolume(stderr)));
+      { timeout: TEMPO_MEDIR_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => resolve(err ? null : lerVolume(stderr)));
   });
 }
 const TEMPO_MEDIR_MS = 10 * 60 * 1000;

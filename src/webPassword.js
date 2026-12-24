@@ -20,8 +20,7 @@ function gravarSeguro(arquivo, registro) {
   const temporario = arquivo + '.tmp';
   let fd;
   try {
-    const noFollow = fs.constants.O_NOFOLLOW || 0;
-    fd = fs.openSync(temporario, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | noFollow, 0o600);
+    fd = require('./caminhos').abrirSemLink(temporario, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC, 0o600);
     if (process.platform !== 'win32') fs.fchmodSync(fd, 0o600);
     fs.writeFileSync(fd, JSON.stringify(registro) + '\n', 'utf8');
     try { fs.fsyncSync(fd); } catch { /* sistema de arquivos sem fsync */ }

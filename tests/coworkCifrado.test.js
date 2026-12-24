@@ -12,6 +12,7 @@ process.env.USERPROFILE = HOME_FALSO;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const crypto = require('crypto');
 const canal = require('../src/cowork/canalSeguro');
 const server = require('../src/cowork/server');
@@ -268,7 +269,7 @@ test('novo-token: troca o token (0600) e o antigo deixa de autenticar', async ()
   const novo = server.novoToken();
   assert.notEqual(novo, antigo);
   assert.equal(server.getOrCreateToken(), novo);
-  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(HOME_FALSO, '.gemini-code', 'cowork-token.txt')).mode & 0o777, 0o600);
+  conferirModo(path.join(HOME_FALSO, '.gemini-code', 'cowork-token.txt'), 0o600);
   const r = rede({ tokenServidor: novo, tokenCliente: antigo });
   await r.entregar();
   assert.equal(r.eventos.tokenInvalido, true);

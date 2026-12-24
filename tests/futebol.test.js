@@ -218,9 +218,9 @@ test('prancheta de verdade: PNG e SVG novos (nunca sobrescreve), com os jogadore
   assert.match(path.basename(r.svg), /^prancheta-4-3-3\.svg$/);
   const [w, h] = spawnSync(magick, [r.png, '-format', '%w %h', 'info:'], { encoding: 'utf8' }).stdout.trim().split(' ').map(Number);
   assert.deepEqual([w, h], [680, 1000]);
-  // o goleiro (amarelo) embaixo, no meio
-  const px = spawnSync(magick, [r.png, '-format', '%[fx:round(255*p{340,935}.r)] %[fx:round(255*p{340,935}.g)]', 'info:'], { encoding: 'utf8' }).stdout.trim().split(' ').map(Number);
-  assert.ok(px[0] > 200 && px[1] > 130, `cor do goleiro: ${px}`);
+  // o círculo do goleiro (amarelo) embaixo, no meio; ao lado do "1", cuja letra muda de um sistema para o outro
+  const px = spawnSync(magick, [r.png, '-format', '%[fx:round(255*p{326,898}.r)] %[fx:round(255*p{326,898}.g)]', 'info:'], { encoding: 'utf8' }).stdout.trim().split(' ').map(Number);
+  assert.ok(Math.abs(px[0] - 249) < 6 && Math.abs(px[1] - 168) < 6, `cor do goleiro: ${px}`);
   const r2 = await f.desenharPrancheta({ formacao: '4-3-3' }, { cwd: PROJ });
   assert.match(path.basename(r2.png), /^prancheta-4-3-3-2\.png$/, 'nunca sobrescreve');
   const s = await f.desenharPrancheta({ formacao: '3-5-2' }, { cwd: PROJ, magick: null });

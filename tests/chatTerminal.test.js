@@ -52,6 +52,21 @@ async function modeloFalso(t) {
         res.end('data: [DONE]\n\n');
         return;
       }
+      // v0.107.0: aprender sozinha: a reflexão é um pedido à parte, sem ferramentas; a pergunta seguinte já traz a lição
+      if (sistema0.includes('a parte do gemini-code que aprende com o uso')) {
+        eventos.push(`refletiu${(JSON.parse(corpo || '{}').tools || []).length ? ' COM FERRAMENTAS' : ''}`);
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify({ licoes: [{ tipo: 'gosto', texto: 'Responder em uma frase só', prova: 'prefiro uma frase só', quando: [] }] }) } }] })}\n\n`);
+        setTimeout(() => res.end('data: [DONE]\n\n'), 300);
+        return;
+      }
+      if (ultima.role === 'user' && /^(prefiro uma frase só|e agora\?|ainda lembra\?)/.test(String(ultima.content || ''))) {
+        eventos.push(`${String(ultima.content).split(/[\n,]/)[0]} ${sistema0.includes('- Responder em uma frase só') ? '(sabe)' : '(não sabe)'}`);
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'combinado' } }] })}\n\n`);
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       // v0.73.0: depois do comando "echo quebra-depois", o modelo falha uma vez (HTTP 400); no "continue", ele vê se o
       // resultado da ferramenta continuou na conversa
       const comFerramenta = msgs.some((m) => m.role === 'tool' && String(m.content || '').includes('quebra-depois'));
@@ -582,6 +597,34 @@ const REDE_DOS_MODELOS = `
     throw new TypeError('fetch failed');
   };`;
 const CHAVES_DOS_MODELOS = { apiKey: ['AI', 'za', 'FICTICIA', 'chaveficticiadeteste0123456789'].join(''), iaChaves: { claude: ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-') } };
+
+test('chat no terminal: ela aprende com o que a pessoa diz, avisa embaixo sem atrapalhar quem está escrevendo, usa na pergunta seguinte, e /aprender desfaz (v0.107.0)', { skip: pular }, async (t) => {
+  const { porta, eventos } = await modeloFalso(t);
+  const c = abrirChat(t, porta);
+  let em = await c.esperar(/você> /, 20000);
+  c.escrever('prefiro uma frase só, por favor\r');
+  em = await c.esperar(/combinado[^]*?você> /, 15000, em);
+  em = await c.esperar(/💡 Aprendi: Responder em uma frase só \(\/aprender desfazer\)[^]*?você> /, 15000, em);
+  c.escrever('e agora?\r');
+  em = await c.esperar(/combinado[^]*?você> /, 15000, em);
+  assert.deepEqual(eventos, ['prefiro uma frase só (não sabe)', 'refletiu', 'e agora? (sabe)']);
+  c.escrever('/aprender\r');
+  em = await c.esperar(/O que eu aprendi: 1 anotação; já usei 1 vez[^]*Seu jeito[^]*[a-z0-9]{4} {2}Responder em uma frase só[^]*?você> /, 15000, em);
+  c.escrever('/aprender desfazer\r');
+  em = await c.esperar(/Desfiz: esqueci "Responder em uma frase só"\.[^]*?você> /, 15000, em);
+  c.escrever('ainda lembra?\r');
+  em = await c.esperar(/combinado[^]*?você> /, 15000, em);
+  assert.equal(eventos.at(-1), 'ainda lembra? (não sabe)');
+  // quem já está escrevendo não perde a linha: o aviso espera a próxima vez
+  c.escrever('prefiro uma frase só, de novo\r');
+  em = await c.esperar(/combinado[^]*?você> /, 15000, em);
+  c.escrever('/custo');
+  await dormir(1200);
+  assert.doesNotMatch(c.tela().slice(em), /💡/);
+  c.escrever('\r');
+  await c.esperar(/💡 Aprendi: Responder em uma frase só[^]*?você> /, 15000, em);
+  assert.equal(eventos.filter((e) => e.startsWith('refletiu')).join(), 'refletiu,refletiu');
+});
 
 test('chat no terminal: /modelos mostra a lista numerada e troca o Ultra e o Normal pelo número, sem chamar o modelo; a troca do Normal vale no lugar da de só esta conversa (v0.107.0)', { skip: pular }, async (t) => {
   const modelo = await modeloFalso(t);

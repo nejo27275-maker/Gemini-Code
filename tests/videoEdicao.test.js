@@ -229,7 +229,7 @@ test('argv do ffmpeg: toda entrada com -protocol_whitelist file e "file:", -n, s
   args.forEach((a, i) => {
     if (a === '-i') {
       assert.deepEqual(args.slice(i - 2, i), ['-protocol_whitelist', 'file']);
-      assert.match(args[i + 1], /^file:\//);
+      assert.match(args[i + 1], /^file:(\/|[A-Z]:\\)/);
     }
   });
   assert.equal(args.filter((a) => a === '-i').length, 3);

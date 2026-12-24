@@ -45,6 +45,56 @@ test('nenhum arquivo do programa tem caractere invisível de direção ou de lar
   assert.deepEqual(achados, [], 'escreva o escape (barra-u e o código) em vez do caractere');
 });
 
+/** Cada chamada que abre um programa, com os argumentos até o parêntese que a fecha: [{ onde, texto }]. */
+function aberturas(arq) {
+  const s = fs.readFileSync(arq, 'utf8');
+  const achadas = [];
+  for (const m of s.matchAll(/(?<![\w.]|function )(?:require\('child_process'\)\.)?(?:spawn|spawnSync|execFile|execFileSync|fork|spawnFn|execFileFn|rodarFn)\(/g)) {
+    let nivel = 0;
+    let fim = m.index + m[0].length - 1;
+    for (; fim < s.length; fim++) {
+      if (s[fim] === '(') nivel++;
+      else if (s[fim] === ')' && --nivel === 0) break;
+    }
+    achadas.push({ onde: path.relative(RAIZ, arq).split(path.sep).join('/'), texto: s.slice(m.index, fim + 1).replace(/\s+/g, ' ') });
+  }
+  return achadas;
+}
+
+test('v0.107.0: no Windows, um programa que o gemini-code abre não faz uma janela preta piscar', () => {
+  // aberto pelo ícone, o site não tem terminal: sem o "windowsHide", cada programa de linha de comando abriria um
+  const SEM_JANELA_PRETA = [
+    ['src/pc/janela.js', /spawnFn\(arquivo, args, \{ detached/, 'é o navegador: escondido, a janela dele não apareceria'],
+    ['src/godot.js', /execFileFn\(binario/, 'é o jogo da pessoa, com janela'],
+    ['src/segredosCommands.js', /comando\[0\]/, 'o comando da pessoa, no terminal dela'],
+    ['src/zapCommands.js', /\.\.\.c\.opcoes, cwd/, 'o npm, no terminal da pessoa'],
+    ['bin/gemini-code.js', /prep\.arquivo/, 'a sandbox, só no Linux'],
+    ['src/sandbox.js', /./, 'a sandbox, só no Linux'],
+    ['src/tools/shellTools.js', /spawn\(prep\.arquivo/, 'a sandbox, só no Linux'],
+    ['src/pc/gravarPorFotos.js', /./, 'só no Linux'],
+    ['src/arvoreDeProcessos.js', /\/bin\/ps/, 'só no Mac'],
+    ['src/pc/termux.js', /./, 'só no Android'], ['src/fusoHorario.js', /./, 'só no Android'], ['src/testeReal.js', /GETPROP/, 'só no Android'],
+    ['src/voice/ouvirNoTermux.js', /./, 'só no Android'], ['src/servicoRotinas.js', /spawnSync\(programa, \[\]/, 'só no Android'], ['src/localServer.js', /termux-wake/, 'só no Android'],
+    ['src/processoComPrazo.js', /spawnFn\(arquivo, args, opcoes\)/, 'as opções, com ele, estão na linha de cima'],
+    ['src/hooks.js', /spawnSync\((?:'sh'|comandoDoShell)/, 'as opções, com ele, estão na linha de cima'],
+  ];
+  const usadas = new Set();
+  const faltam = [];
+  let total = 0;
+  for (const arq of ['src', 'bin'].flatMap((d) => arquivos(path.join(RAIZ, d))).filter((a) => a.endsWith('.js'))) {
+    for (const { onde, texto } of aberturas(arq)) {
+      total++;
+      if (/windowsHide: ?true/.test(texto)) continue;
+      const i = SEM_JANELA_PRETA.findIndex(([a, qual]) => a === onde && qual.test(texto));
+      if (i < 0) faltam.push(`${onde}: ${texto.slice(0, 140)}`); else usadas.add(i);
+    }
+  }
+  assert.ok(total > 40, `achou ${total} aberturas`);
+  assert.deepEqual(faltam, [], 'ponha windowsHide: true, ou a exceção com o motivo');
+  assert.deepEqual(SEM_JANELA_PRETA.filter((_, i) => !usadas.has(i)).map((x) => x[0]), [], 'uma exceção que não vale mais sai da lista');
+  for (const a of ['src/processoComPrazo.js', 'src/hooks.js']) assert.match(fs.readFileSync(path.join(RAIZ, a), 'utf8'), /windowsHide: true/, a);
+});
+
 test('este próprio arquivo também não tem nenhum (o teste não esconde o que procura)', () => {
   const eu = fs.readFileSync(__filename, 'utf8');
   assert.ok(![...eu].some((ch) => INVISIVEL.test(ch) || ch === HIFEN_SUAVE));

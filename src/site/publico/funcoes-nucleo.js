@@ -128,6 +128,7 @@
           pagina('Chave e senha', 'A sua chave do Gemini, cifrada neste navegador', '/web#chave', { soWeb: true }),
           pagina('Ajustes', 'Segurança da conversa, Melhorar o pedido e modelos', '/web#ajustes', { soWeb: true }),
           pagina('Plugins', 'Ferramentas extras, conectores e skills', '/plugins'),
+          pagina('O que eu aprendi', 'O que a IA anotou sozinha com você: ver, corrigir, mandar estudar um assunto, apagar', '/aprendizado'), // v0.107.0
           pagina('Aparelho', 'Ligar o site ao gemini-code do seu computador ou celular', '/aparelho', { soWeb: true }),
         ] },
         { nome: 'No seu aparelho', funcoes: [

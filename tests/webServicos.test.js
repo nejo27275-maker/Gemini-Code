@@ -788,7 +788,7 @@ test('o modelo 3D direto no chat do site: a ferramenta do celular sem "saida", m
     assert.match(r.texto, /A pessoa já vê a prévia/);
     const esperado = require('../src/model3d').montar({ prompt: 'uma caneca', objects: objetos, format: formato, output: `/modelo-3d.${formato}` }).arquivos;
     const modelos = r.arquivos.filter((a) => !a.previa);
-    assert.equal(JSON.stringify(modelos.map((a) => a.nome)), JSON.stringify(esperado.map((a) => a.caminho.slice(1))));
+    assert.equal(JSON.stringify(modelos.map((a) => a.nome)), JSON.stringify(esperado.map((a) => path.basename(a.caminho))));
     for (let i = 0; i < esperado.length; i++) assert.equal(Buffer.compare(Buffer.from(modelos[i].bytes), esperado[i].bytes), 0, `${formato}: ${modelos[i].nome}`);
     assert.equal(modelos[0].tipo, { glb: 'model/gltf-binary', obj: 'model/obj', stl: 'model/stl' }[formato]);
     const previa = r.arquivos.find((a) => a.previa);

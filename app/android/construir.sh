@@ -52,4 +52,5 @@ fi
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$APELIDO" --ks-pass env:GEMINI_APK_SENHA --key-pass env:GEMINI_APK_SENHA \
   --out "$AQUI/gemini-code.apk" "$OUT/alinhado.apk"
 "$BT/apksigner" verify "$AQUI/gemini-code.apk"
+rm -rf "$OUT" # as etapas (e a chave de teste, se foi usada): só o APK pronto fica
 echo "APK pronto: $AQUI/gemini-code.apk"

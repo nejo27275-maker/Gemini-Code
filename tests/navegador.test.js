@@ -14,10 +14,11 @@ process.env.USERPROFILE = HOME_FALSO;
 // verdade e roda em paralelo (node --test): no /tmp compartilhado, a conta dos perfis "gemini-code-navegador-*" pegava
 // o perfil dele, e o teste do print falhava no CI.
 const TMP_PROPRIO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-teste-nav-tmp-'));
-process.env.TMPDIR = TMP_PROPRIO;
+require('./sistemaDoTeste').usarPastaTemporaria(TMP_PROPRIO);
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 test.after(() => fs.rmSync(TMP_PROPRIO, { recursive: true, force: true, maxRetries: 3 }));
 const { criarProxy, acharNavegador, explicarFalha, Navegador } = require('../src/navegador');
 const { criarFerramenta, chaveAprovacao, declarations } = require('../src/tools/browserTools');
@@ -115,6 +116,31 @@ test('motivoDeRede (v0.82.0): o porquê em português, pelo código do erro; o e
   assert.equal(chaveDoDestino('LocalHost', 80), 'localhost:80');
 });
 
+test('proxy (v0.107.0): o navegador usa a mesma conexão para vários arquivos, mesmo que o site feche a dele', async (t) => {
+  // o servidor do site, sem conexão guardada, responde "Connection: close"; repassado, cada arquivo custava uma porta nova
+  const destino = http.createServer((req, res) => { res.setHeader('x-arquivo', req.url); res.setHeader('set-cookie', ['a=1', 'b=2']); res.end(`arquivo ${req.url}`); });
+  const portaDestino = await escutar(destino);
+  const proxy = criarProxy({ permitirLocal: true });
+  const portaProxy = await escutar(proxy);
+  let conexoes = 0;
+  proxy.on('connection', () => { conexoes++; });
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => { agent.destroy(); proxy.encerrar(); if (destino.closeAllConnections) destino.closeAllConnections(); destino.close(); });
+  const pegar = (caminho) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: portaProxy, path: `http://127.0.0.1:${portaDestino}${caminho}`, headers: { host: `127.0.0.1:${portaDestino}` }, agent }, (res) => {
+      let corpo = '';
+      res.setEncoding('utf8').on('data', (d) => { corpo += d; }).on('end', () => resolve({ corpo, cabecalhos: res.headers }));
+    }).on('error', reject);
+  });
+  for (let i = 0; i < 12; i++) {
+    const { corpo, cabecalhos } = await pegar(`/${i}.js`);
+    assert.equal(corpo, `arquivo /${i}.js`);
+    assert.deepEqual([cabecalhos['x-arquivo'], cabecalhos['set-cookie']], [`/${i}.js`, ['a=1', 'b=2']], 'o resto dos cabeçalhos passa igual, os repetidos também');
+    assert.notEqual(cabecalhos.connection, 'close');
+  }
+  assert.equal(conexoes, 1, 'doze arquivos, uma conexão');
+});
+
 test('proxy: a página que desiste do pedido (fetch cancelado) cancela o pedido de saída também (v0.53.2)', async (t) => {
   let fechouSemResposta = false;
   let chegou;
@@ -183,7 +209,7 @@ test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do
     const justo = Buffer.byteLength(path.join(perfil, 'tmp')) + resto;
     const r1 = pastaTemporariaDoChrome(perfil, { max: justo, bases: [] });
     assert.deepEqual(r1, { pasta: path.join(perfil, 'tmp'), apagar: null });
-    assert.equal(fs.statSync(r1.pasta).mode & 0o777, 0o700);
+    conferirModo(r1.pasta, 0o700);
 
     // o perfil comprido: a primeira base que existe, é pasta e cabe; a que não existe e o arquivo são pulados
     const comprido = path.join(raiz, 'x'.repeat(60));
@@ -196,7 +222,7 @@ test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do
     assert.ok(r2.pasta.startsWith(path.join(base, 'gc-chrome-')), r2.pasta);
     assert.equal(r2.apagar, r2.pasta, 'esta o perfil não leva junto: quem fecha apaga');
     assert.equal(cabeOSoquete(r2.pasta, max), true);
-    assert.equal(fs.statSync(r2.pasta).mode & 0o777, 0o700);
+    conferirModo(r2.pasta, 0o700);
     assert.deepEqual(fs.readdirSync(comprido), [], 'nada criado dentro do perfil comprido');
 
     // nenhuma base cabe: o Chrome fica com o TMPDIR de sempre, e a tentativa não deixa pasta para trás
@@ -205,6 +231,15 @@ test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do
   } finally {
     fs.rmSync(raiz, { recursive: true, force: true });
   }
+});
+
+test('ambiente do Chrome (v0.107.0): no Windows a pasta da conta é a de verdade (com outra, ele recusa o canal de depuração); nos outros, só a temporária muda', () => {
+  const { ambienteDoChrome } = require('../src/navegador');
+  const env = { PATH: 'x', USERPROFILE: 'C:\\outra' };
+  assert.deepEqual(ambienteDoChrome('', { env, plataforma: 'win32', conta: () => 'C:\\Users\\ana' }), { PATH: 'x', USERPROFILE: 'C:\\Users\\ana' });
+  assert.deepEqual(ambienteDoChrome('', { env, plataforma: 'win32', conta: () => { throw new Error('sem conta'); } }), env);
+  assert.deepEqual(ambienteDoChrome('/tmp/c', { env, plataforma: 'linux', conta: () => '/home/ana' }), { ...env, TMPDIR: '/tmp/c' });
+  assert.equal(env.TMPDIR, undefined, 'o ambiente de quem chamou não muda');
 });
 
 test('navegação da página principal: se a checagem do site falhar, barra (não deixa pendurada nem passa)', async () => {
@@ -457,11 +492,47 @@ test('navegador: com janela (visível) o Chrome sobe sem --headless; o resto das
   assert.ok(sem.includes('--headless=new'));
   assert.ok(!com.includes('--headless=new'));
   for (const a of ['--remote-debugging-pipe', '--proxy-server=http://127.0.0.1:9', '--disable-extensions', '--disable-quic']) assert.ok(com.includes(a), a);
+  // v0.107.0: o 3D pelo processador é só para as páginas da própria pessoa (o print dela), nunca para um site de fora
+  assert.ok(![...sem, ...com].some((a) => /swiftshader/.test(a)));
+  assert.ok(argsDoChrome({ perfil: '/p', portaProxy: 9, webgl: true, root: false }).includes('--enable-unsafe-swiftshader'));
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'tools', 'browserTools.js'), 'utf8'), /webgl/);
   const configCommands = require('../src/configCommands');
   const salvos = [];
   assert.match(configCommands.aplicar('set-navegador-visivel', ['on'], (x) => salvos.push(x)), /abre com janela/);
   assert.deepEqual(salvos, [{ navegadorVisivel: true }]);
   assert.match(configCommands.aplicar('set-navegador-visivel', ['talvez'], () => {}), /^Uso:/);
+});
+
+test('navegador real (v0.107.0): o número é do elemento — a lista que carrega no meio não faz a segunda ação pedida junto cair em outro botão', { skip: pular }, async (t) => {
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    // no primeiro toque no campo, a página ganha dois botões em cima e uma cópia do "Apagar" (com o número dele junto)
+    res.end(`<title>Loja</title><div id="lista"></div><input placeholder="Nome"><input placeholder="Cidade"><button id="apagar" onclick="saiu('apagou')">Apagar</button><button onclick="saiu('enviou')">Enviar</button><p id="p">nada ainda</p>
+      <script>
+        function saiu(t) { document.getElementById('p').textContent = t + ' ' + [...document.querySelectorAll('input')].map((i) => i.value).join('/'); }
+        document.querySelector('input').addEventListener('focus', () => {
+          document.getElementById('lista').innerHTML = '<button>Nova conversa</button><button>Opções</button>';
+          document.body.insertBefore(document.getElementById('apagar').cloneNode(true), document.body.firstChild);
+        }, { once: true });
+      </script>`);
+  });
+  const porta = await escutar(srv);
+  const f = criarFerramenta({ ask: async () => 's', loadConfig: () => ({ navegadorPermitirLocal: true }) });
+  t.after(async () => { await f.encerrar(); srv.close(); });
+  const aberto = await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${porta}/` });
+  assert.match(aberto, /\[1\] campo text "Nome"\n\[2\] campo text "Cidade"\n\[3\] botão "Apagar"\n\[4\] botão "Enviar"/);
+  // as três ações saem juntas, com os números da primeira leitura (é o que um modelo faz)
+  const [a, , c] = await Promise.all([
+    f.execute('browser', { acao: 'digitar', elemento: 1, texto: 'Ana' }),
+    f.execute('browser', { acao: 'digitar', elemento: 2, texto: 'Recife' }),
+    f.execute('browser', { acao: 'clicar', elemento: 4 }),
+  ]);
+  assert.match(a, /botão "Nova conversa"[\s\S]*\[1\] campo text "Ana" \(valor: "Ana"\)\n\[2\] campo text "Cidade"\n\[\d+\] botão "Apagar"\n\[4\] botão "Enviar"/, 'os novos entram com números novos; os de antes ficam');
+  assert.match(c, /enviou Ana\/Recife/);
+  const numeros = [...c.matchAll(/^\[(\d+)\]/gm)].map((m) => m[1]);
+  assert.equal(numeros.length, 7);
+  assert.equal(new Set(numeros).size, 7, 'nenhum número repetido (nem na cópia do botão)');
+  assert.match(await f.execute('browser', { acao: 'clicar', elemento: 3 }), /não achei o elemento \[3\]/, 'o botão que a página copiou: na dúvida, não clica em nenhum dos dois');
 });
 
 test('navegador real: selecionar opção, esperar texto que chega depois, verificação humana avisada', { skip: pular }, async (t) => {

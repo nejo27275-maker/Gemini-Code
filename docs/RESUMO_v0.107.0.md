@@ -1,5 +1,13 @@
 # Gemini Code v0.107.0 — resumo
 
+## A IA que aprende com você
+
+- **Ela anota sozinha** o que você ensina, corrige ou prefere, e usa na próxima conversa. Embaixo da resposta: "💡 Aprendi: …", com Desfazer.
+- **O que não soube, ela estuda** na Wikipédia, faz uma prova sem e com as anotações, e só guarda se acertou mais com elas.
+- **Tudo à vista** na página "O que eu aprendi" e em `gemini-code aprender`: corrigir, desfazer, apagar, desligar.
+- **Não é uma AGI,** e o modelo não é treinado de novo: são anotações que ele lê antes de responder. Ela não muda o próprio código nem as suas permissões.
+- **Testado com uma IA de mentira:** o caminho todo funciona; quanto ela melhora com você, ninguém mediu ainda.
+
 ## O app do Android e o widget
 
 - **O app (APK)** tem o chat com as conversas guardadas, os modos (Normal, Medicina e Cyber), o Ultra e as outras páginas, sem precisar do Termux.
@@ -29,7 +37,7 @@ Medido na versão web contra a v0.106.0 publicada, com um Gemini de mentira que 
 |---|---|---|
 | Da mensagem enviada à primeira palavra | 1,0 s | 0,55 s |
 | Nas mensagens seguintes | 0,7 s | 0,53 s |
-| O site pronto para usar, na primeira visita | 5,2 s | 1,4 s |
+| O site pronto para usar, na primeira visita | 5,2 s | 1,5 s |
 | O site pronto para usar, nas outras | 4,3 s | 0,05 s |
 
 - **Como:** a pergunta vai direto, sem um pedido antes para melhorá-la; um pedido simples pensa pouco; a conexão abre quando você começa a escrever; e o site abre pela cópia do aparelho.

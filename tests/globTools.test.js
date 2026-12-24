@@ -349,9 +349,9 @@ test('caminhos saem relativos ao process.cwd()', async () => {
   const antes = process.cwd();
   try {
     process.chdir(raiz);
-    assert.equal(await glob({ pattern: 'src/*.js' }), path.join('src', 'a.js'));
+    assert.equal(await glob({ pattern: 'src/*.js' }), 'src/a.js');
     process.chdir(path.dirname(raiz));
-    assert.equal(await glob({ pattern: 'src/*.js', path: path.basename(raiz) }), path.join(path.basename(raiz), 'src', 'a.js'));
+    assert.equal(await glob({ pattern: 'src/*.js', path: path.basename(raiz) }), `${path.basename(raiz)}/src/a.js`);
   } finally {
     process.chdir(antes);
   }

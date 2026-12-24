@@ -129,7 +129,9 @@ function carregar(p) {
   if (!Buffer.from(texto, 'utf8').equals(original)) return { erro: 'não é UTF-8 válido (ex.: Latin-1) — regravar como texto corromperia os acentos.' };
   // dev:ino junta o mesmo arquivo pedido por caminhos diferentes (symlink, hard link):
   // senão cada alias seria editado a partir do original e a última gravação apagaria as outras.
-  const chave = st.ino ? `${st.dev}:${st.ino}` : abs;
+  // v0.107.0: o número inteiro. No Windows ele tem 64 bits e, arredondado, dois arquivos vizinhos podiam virar um só
+  let chave = abs;
+  try { const s = fs.statSync(abs, { bigint: true }); if (s.ino) chave = `${s.dev}:${s.ino}`; } catch { /* fica o caminho */ }
   return { arquivo: { chave, abs, original, texto, exibir: p, edicoes: [] } };
 }
 

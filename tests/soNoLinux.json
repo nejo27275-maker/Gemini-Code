@@ -1,0 +1,70 @@
+[
+  {
+    "arquivo": "tests/sandbox.test.js",
+    "teste": "montagem: disco só leitura, projeto gravável, .git só leitura, sem rede, sem capabilities",
+    "fora": [
+      "win32",
+      "darwin"
+    ],
+    "motivo": "a sandbox é do Linux (bubblewrap): os caminhos da montagem são os dele"
+  },
+  {
+    "arquivo": "tests/sandbox.test.js",
+    "teste": "achar o bwrap: nunca um plantado onde o modelo grava, gravável por outros ou de PATH relativo",
+    "fora": [
+      "win32"
+    ],
+    "motivo": "o bubblewrap não existe no Windows, e lá as permissões não aparecem nos bits do modo; a regra da pasta tem teste próprio em tests/pcSistema.test.js"
+  },
+  {
+    "arquivo": "tests/sandbox.test.js",
+    "teste": "sandbox oculta config e config.worktree do Git no workspace gravável",
+    "fora": [
+      "win32",
+      "darwin"
+    ],
+    "motivo": "a sandbox é do Linux (bubblewrap)"
+  },
+  {
+    "arquivo": "tests/sandbox.test.js",
+    "teste": "sandbox oculta também o .gitconfig global",
+    "fora": [
+      "win32",
+      "darwin"
+    ],
+    "motivo": "a sandbox é do Linux (bubblewrap)"
+  },
+  {
+    "arquivo": "tests/sandbox.test.js",
+    "teste": "sandbox encontra configuração Git em repositório aninhado",
+    "fora": [
+      "win32",
+      "darwin"
+    ],
+    "motivo": "a sandbox é do Linux (bubblewrap)"
+  },
+  {
+    "arquivo": "tests/reversa.test.js",
+    "teste": "textos: a mesma conta do \"strings\" do sistema num programa de verdade",
+    "fora": [
+      "darwin"
+    ],
+    "motivo": "o \"strings\" do Mac é outro programa e só lê algumas partes de um executável de lá, mesmo com \"-a\""
+  },
+  {
+    "arquivo": "tests/navegador.test.js",
+    "teste": "navegador real (v0.93.0): com um TMPDIR comprido o Chrome abre mesmo assim, e fechar não deixa nada para trás",
+    "fora": [
+      "win32"
+    ],
+    "motivo": "o limite de tamanho é do soquete Unix do Chrome, que no Windows não existe"
+  },
+  {
+    "arquivo": "tests/appDoComputador.test.js",
+    "teste": "o programa dentro do ícone do Mac: acha o Node, passa a página, e diz quando o Gemini Code mudou de lugar",
+    "fora": [
+      "win32"
+    ],
+    "motivo": "roda o programa do ícone do Mac com o /bin/sh, que no Windows não existe"
+  }
+]

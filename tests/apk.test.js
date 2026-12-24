@@ -207,7 +207,7 @@ test('a resposta do widget: o que o JavaScript escreve, o Java do app lê igual'
   ];
   const r = spawnSync('java', ['-cp', classes, 'br.geminicode.app.Conferir'], { input: pedidos.map(([nome, ...v]) => [nome, ...v.map(b64)].join(' ')).join('\n'), encoding: 'utf8', timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
-  const linhas = r.stdout.trimEnd().split('\n');
+  const linhas = r.stdout.trimEnd().split(/\r?\n/);
   assert.equal(linhas.length, pedidos.length, r.stdout.slice(0, 400));
 
   // 1) a conversa: a pergunta como foi escrita, a resposta com o negrito e a letra de código no lugar certo; nada do texto vira campo

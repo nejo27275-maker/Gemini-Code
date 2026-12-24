@@ -9,6 +9,7 @@ const path = require('path');
 
 const HOME_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-projetos-test-'));
 process.env.HOME = HOME_TEMP;
+process.env.USERPROFILE = HOME_TEMP;
 delete require.cache[require.resolve('../src/config')];
 delete require.cache[require.resolve('../src/projetos')];
 const projetos = require('../src/projetos');

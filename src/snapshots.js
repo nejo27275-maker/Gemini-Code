@@ -22,7 +22,7 @@ const IDENT = { GIT_AUTHOR_NAME: 'gemini-code', GIT_AUTHOR_EMAIL: 'gemini-code@l
 const SEGURO = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false'];
 
 function git(args, cwd, env = {}) {
-  return execFileSync('git', [...SEGURO, ...args], { cwd, env: { ...process.env, ...IDENT, ...env }, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024 }).trim();
+  return execFileSync('git', [...SEGURO, ...args], { cwd, env: { ...process.env, ...IDENT, ...env }, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024, windowsHide: true }).trim();
 }
 
 /** Há filtro (clean/process) definido na config do PRÓPRIO repositório? Na dúvida (git antigo), responde que sim. */

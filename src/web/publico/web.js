@@ -107,10 +107,23 @@
   let versoes = []; // os HTML, do primeiro ao atual
   let pendenteSite = null; // { base, parcial, ultra }
   function estadoDoSite(texto) { $('site-estado').hidden = !texto; $('site-estado').textContent = texto || ''; }
-  function mostrarPrevia(html) {
+  const VEZES_DA_PREVIA = 3;
+  let pararPrevia = () => {};
+  function mostrarPrevia(html, vez = 1) {
+    pararPrevia();
     const antigo = $('site-previa');
     const novo = antigo.cloneNode(false); // um documento novo a cada versão (nada da anterior fica rodando)
-    novo.addEventListener('load', () => { if (novo.contentWindow) novo.contentWindow.postMessage({ tipo: 'gc-previa', html }, '*'); }, { once: true });
+    const entregar = () => { if (novo.contentWindow) novo.contentWindow.postMessage({ tipo: 'gc-previa', html }, '*'); };
+    const aoOuvir = (e) => { if (novo.contentWindow && e.source === novo.contentWindow && e.data && e.data.tipo === 'gc-previa-pronta') { pararPrevia(); entregar(); } };
+    // v0.107.0: um arquivo da prévia que se perdeu (a rede piscou) a deixava em branco para sempre: o quadro abre de novo
+    const prazo = setTimeout(() => {
+      pararPrevia();
+      if (vez < VEZES_DA_PREVIA) mostrarPrevia(html, vez + 1);
+      else status('A prévia não abriu (confira a internet). O site está pronto: dá para baixar ou copiar o código.', true);
+    }, 4000 * vez);
+    pararPrevia = () => { clearTimeout(prazo); window.removeEventListener('message', aoOuvir); pararPrevia = () => {}; };
+    window.addEventListener('message', aoOuvir);
+    novo.addEventListener('load', entregar, { once: true });
     novo.src = '/previa'; // v0.88.0: o endereço sem ".html" (a Vercel, o Netlify, o Cloudflare e o GitHub Pages servem assim)
     antigo.replaceWith(novo);
   }
@@ -197,6 +210,13 @@
     const pedido = semChaveNoPedido(escrito);
     if (pedido === null) { status('Nada foi enviado: tire a chave da descrição.'); return; }
     if (pedido !== escrito) $('site-pedido').value = pedido;
+    // v0.107.0: num aparelho lento, o pedido espera os ajustes e os sites guardados abrirem (senão iria com os ajustes de
+    // fábrica, e o que estava guardado apagaria da tela o site recém-criado)
+    ocupado(true);
+    estadoDoSite('Abrindo…');
+    await comeco;
+    ocupado(false);
+    if (travada || parador) return;
     const final = await pedidoDoSite(pedido);
     if (final === null) { estadoDoSite('Parado.'); return; }
     gerarSite({ base: [{ role: 'user', parts: [{ text: final }] }], ultra: $('site-ultra').checked });
@@ -345,6 +365,7 @@
     if (parador) parador.abort();
     versoes = [];
     pendenteSite = null;
+    pararPrevia();
     $('site-caixa-continuar').hidden = true;
     $('site-resultado').hidden = true;
     estadoDoSite('');
@@ -445,7 +466,7 @@
       status(`Não consegui abrir o que estava guardado: ${e && e.message ? e.message : e}.`, true);
     }
   }
-  (async () => {
+  const comeco = (async () => {
     let e;
     try { e = await cofre.estado(); } catch { e = null; }
     if (e && e.trancado) { travada = true; mostrarTrava(true); return; }

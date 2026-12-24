@@ -22,6 +22,9 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
   - quando o histórico é resumido para caber, a memória das leituras é esquecida e a leitura vai inteira de novo.
 - **Uma pergunta é um pedido só (v0.107.0):** o "Melhorar o pedido" era um pedido a mais em toda mensagem; agora só
   entra quando você pede para criar algo.
+- **Aprender sozinha (v0.107.0) quase nunca custa um pedido a mais:** só quando você ensinou, corrigiu ou disse como quer a
+  resposta, e no máximo 30 por dia, com o modelo rápido. As anotações que vão com a pergunta têm teto (cerca de 3.600
+  letras no total). Um estudo gasta 3 pedidos. Para desligar: `gemini-code aprender desligar`. Veja `docs/APRENDER.md`.
 - **Ferramentas sob demanda:** saúde, câmera, redes, celular, video game, proteção, design e as outras só entram
   quando um aliado ou a página precisa delas.
 - **Medir:** embaixo de cada resposta do chat, o tempo e os tokens (v0.107.0); o `/custo` do terminal mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.

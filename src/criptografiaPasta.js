@@ -137,6 +137,7 @@ function executarGit(args, cwd, opcoes = {}) {
   return execFileSync('git', args, {
     cwd,
     maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
     ...opcoes,
   });
 }

@@ -57,6 +57,9 @@ const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
 // v0.64.0: a trava do serviço de rotinas (um só por vez: o pid e desde quando). Em PROTECTED_PATHS: gravada pelo
 // modelo, impediria o serviço de ligar, ou faria um serviço achar que outro assumiu
 const SERVICO_ROTINAS_PATH = path.join(HOME_DIR, 'rotinas-servico.json');
+// v0.107.0: o Gemini Code como programa do computador (src/pc/app.js e src/pc/atalhos.js): os desenhos dos ícones, e a pasta
+// e o PATH com que ele abre. Em PROTECTED_DIRS: uma pasta plantada no PATH trocaria o "git" ou o "node" que a IA chama
+const APP_DIR = path.join(HOME_DIR, 'app');
 // v0.60.0: o antivírus (src/antivirus): a chave do VirusTotal da pessoa (credencial) e a quarentena (os arquivos
 // isolados: o modelo não lê nem grava ali — nem soltaria um vírus, nem leria o conteúdo dele).
 const VIRUSTOTAL_PATH = path.join(HOME_DIR, 'virustotal-chave.txt');
@@ -96,6 +99,9 @@ const CAMERAS_DIR = path.join(HOME_DIR, 'cameras');
 const ZAP_DIR = path.join(HOME_DIR, 'zap');
 // v0.104.0: "Minha voz" (a cópia da própria voz pela ElevenLabs): o id da voz e a gravação da autorização
 const VOZ_DIR = path.join(HOME_DIR, 'voz');
+// v0.107.0: o que a IA aprendeu sozinha (src/aprender.js). Protegida (uma anotação plantada entraria no prompt de toda
+// conversa) e secreta (conta o jeito e os projetos da pessoa)
+const APRENDIZADO_DIR = path.join(HOME_DIR, 'aprendizado');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -144,7 +150,7 @@ const PROTECTED_PATHS = Object.freeze([
 // v0.62.0: + a Bíblia inteira (os textos e o pessoal).
 // v0.63.0: + as automações. v0.65.0: + as conversas do site. v0.66.0: + o registro do modo treino.
 // v0.68.0: + a conta Google. v0.75.0: + o cofre de segredos.
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR]);
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR, APRENDIZADO_DIR, APP_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
@@ -152,7 +158,7 @@ const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENT
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
 // v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos). v0.65.0: + as conversas. v0.66.0: + os treinos.
 // v0.68.0: + a conta Google (a chave secreta do cliente e os tokens). v0.75.0: + o cofre de segredos.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR]);
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR, APRENDIZADO_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -217,6 +223,9 @@ const DEFAULT_CONFIG = {
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, um pedido de criar algo (v0.107.0: só ele; as
   // perguntas vão direto) fica mais claro antes de ir
   melhorarPedido: true,
+  // v0.107.0: a voz com que o gemini-code fala (gemini-code voice usar NOME; '' = a melhor em português) e a velocidade (0.5 a 2)
+  vozDoComputador: '',
+  velocidadeDaVoz: 1,
   // v0.107.0: o tamanho da resposta no chat, no site e na voz ('curta', 'normal' = na medida, ou 'completa';
   // src/site/publico/resposta-nucleo.js)
   tamanhoResposta: 'normal',
@@ -473,6 +482,7 @@ module.exports = {
   PROTECAO_PATH,
   SITE_ABERTO_PATH,
   SERVICO_ROTINAS_PATH,
+  APP_DIR,
   VIRUSTOTAL_PATH,
   QUARENTENA_DIR,
   BIBLIA_DIR,
@@ -485,6 +495,7 @@ module.exports = {
   CAMERAS_DIR,
   ZAP_DIR,
   VOZ_DIR,
+  APRENDIZADO_DIR,
   GOOGLE_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,

@@ -21,20 +21,21 @@ const OUTRA = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'outra-pasta-')));
 const TMP_FALSO = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'tmp-')));
 const original = config.pastaDoUsuario;
 const homeOriginal = process.env.HOME;
-const tmpOriginal = Object.prototype.hasOwnProperty.call(process.env, 'TMPDIR') ? process.env.TMPDIR : undefined;
+const TMPS = ['TMPDIR', 'TEMP', 'TMP']; // o Windows lê as duas últimas
+const tmpOriginal = TMPS.map((n) => process.env[n]);
 let cwdOriginal;
 
 test.beforeEach(() => {
   config.pastaDoUsuario = () => CASA; // a "pasta do usuário de verdade" deste teste
   process.env.HOME = ''; // o caso do problema: os.homedir() devolve ''
-  process.env.TMPDIR = TMP_FALSO;
+  for (const n of TMPS) process.env[n] = TMP_FALSO;
   cwdOriginal = process.cwd();
   process.chdir(OUTRA); // e a pasta atual é outra (onde o código antigo procurava a "home")
 });
 test.afterEach(() => {
   process.chdir(cwdOriginal);
   process.env.HOME = homeOriginal;
-  if (tmpOriginal === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = tmpOriginal;
+  TMPS.forEach((n, i) => { if (tmpOriginal[i] === undefined) delete process.env[n]; else process.env[n] = tmpOriginal[i]; });
   config.pastaDoUsuario = original;
 });
 test.after(() => fs.rmSync(BASE, { recursive: true, force: true }));

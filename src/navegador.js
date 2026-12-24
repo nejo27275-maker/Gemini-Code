@@ -133,6 +133,16 @@ function motivoDeRede(destino, err) {
 }
 
 /**
+ * v0.107.0: os cabeçalhos da resposta sem os que valem só entre nós e o site ("Connection: close"). Repassados, eles faziam
+ * o navegador abrir uma conexão nova para cada arquivo da página, e no Windows as portas acabavam numa sequência de páginas.
+ */
+function semOsDaConexao(crus) {
+  const l = [];
+  for (let i = 0; i + 1 < crus.length; i += 2) if (!/^(?:connection|keep-alive|proxy-connection)$/i.test(crus[i])) l.push(crus[i], crus[i + 1]);
+  return l;
+}
+
+/**
  * @param {object} [o]
  * @param {(destino: string, err: Error) => void} [o.aoFalhar] v0.82.0: o destino ("host:porta") não respondeu (não é
  *   o que a regra barrou: esse vai para `aoBloquear`)
@@ -168,7 +178,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
       // sem `agent`: com agent:false o Node ignora o createConnection e abriria outra conexão, sem conferir
       const ida = http.request({ createConnection: () => sock, method: req.method, path: alvo.pathname + alvo.search, headers: cabecalhos }, (volta) => {
         volta.on('error', () => res.destroy()); // conexão que cai no meio da resposta não derruba o processo
-        res.writeHead(volta.statusCode, volta.statusMessage, volta.rawHeaders);
+        res.writeHead(volta.statusCode, volta.statusMessage, semOsDaConexao(volta.rawHeaders));
         volta.pipe(res);
       });
       ida.on('error', () => res.destroy());
@@ -207,6 +217,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
       cliente.end(barrado(err) ? 'HTTP/1.1 403 Forbidden\r\n\r\n' : 'HTTP/1.1 502 Bad Gateway\r\n\r\n');
     });
   });
+  servidor.keepAliveTimeout = 60000;
   servidor.on('connection', guardar);
   servidor.encerrar = () => { for (const s of conexoes) s.destroy(); servidor.close(); };
   return servidor;
@@ -220,14 +231,25 @@ const SCRIPT_RETRATO = `(() => {
   const MAX = 150;
   const visivel = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  document.querySelectorAll('[data-gc-n]').forEach((el) => el.removeAttribute('data-gc-n'));
+  // v0.107.0: o número é do elemento enquanto a página for a mesma. Antes, um item a mais no alto mudava todos, e a segunda
+  // de duas ações pedidas juntas ("digite no 37", "clique no 39") caía em outro botão
+  const raiz = document.documentElement;
+  const antes = new Map();
+  for (const el of document.querySelectorAll('[data-gc-n]')) { antes.set(el, Number(el.getAttribute('data-gc-n'))); el.removeAttribute('data-gc-n'); }
+  const numeroOk = (n) => Number.isInteger(n) && n > 0 && n < 1000000;
+  const vezes = new Map();
+  let ultimo = Number(raiz.getAttribute('data-gc-ultimo'));
+  if (!numeroOk(ultimo)) ultimo = 0;
+  for (const n of antes.values()) { vezes.set(n, (vezes.get(n) || 0) + 1); if (numeroOk(n) && n > ultimo) ultimo = n; }
   const seletor = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], '
     + '[role=checkbox], [role=tab], [role=menuitem], [role=option], [onclick], [contenteditable=""], [contenteditable=true]';
   const itens = [];
   for (const el of document.querySelectorAll(seletor)) {
     if (itens.length >= MAX) break;
     if (el.disabled || !visivel(el)) continue;
-    const n = itens.length + 1;
+    let n = antes.get(el);
+    // novo; ou um que a página copiou, com o número junto: não dá para saber qual é o de antes, e os dois ganham outro
+    if (!numeroOk(n) || vezes.get(n) > 1) { ultimo += 1; n = ultimo; }
     el.setAttribute('data-gc-n', String(n));
     const tag = el.tagName.toLowerCase();
     const tipoInput = (el.getAttribute('type') || 'text').toLowerCase();
@@ -242,6 +264,7 @@ const SCRIPT_RETRATO = `(() => {
     else if (tag === 'select' && el.selectedOptions[0]) extra = ' (escolhido: "' + el.selectedOptions[0].text.trim().slice(0, 40) + '")';
     itens.push('[' + n + '] ' + tipo + ' "' + rotulo + '"' + extra);
   }
+  raiz.setAttribute('data-gc-ultimo', String(ultimo));
   const texto = (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').trim();
   // v0.47.0: verificação humana (CAPTCHA / desafio anti-robô): o agente para e pede à pessoa — nunca tenta resolver
   const captcha = document.querySelector('iframe[src*="recaptcha"], .g-recaptcha, iframe[src*="hcaptcha"], .h-captcha, '
@@ -252,8 +275,9 @@ const SCRIPT_RETRATO = `(() => {
 })()`;
 
 const scriptAlvo = (n) => `(() => {
-  const el = document.querySelector('[data-gc-n="${Number(n)}"]');
-  if (!el) return null;
+  const achados = document.querySelectorAll('[data-gc-n="${Number(n)}"]');
+  if (achados.length !== 1) return null;
+  const el = achados[0];
   // link que abriria outra aba abre nesta (o agente só acompanha uma)
   const a = el.closest('a[target]'); if (a) a.target = '_self';
   el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -323,8 +347,10 @@ function explicarFalha(saida) {
  * Argumentos do Chrome. Perfil temporário, todo o tráfego pelo nosso proxy (que confere o endereço), sem QUIC/WebRTC
  * fora dele, sem extensões/sincronização. v0.47.0: `visivel` abre COM janela (sem --headless) — a pessoa vê, entra
  * na conta ou resolve uma verificação humana; as mesmas regras de rede e de sites aprovados continuam valendo.
+ * v0.107.0: `webgl` deixa o 3D desenhar pelo processador numa máquina sem placa de vídeo (o Chrome novo não faz mais isso
+ * sozinho, e um site 3D saía em branco no print). Só para as páginas da própria pessoa: num site de fora, não.
  */
-function argsDoChrome({ perfil, portaProxy, visivel = false, root = typeof process.getuid === 'function' && process.getuid() === 0 }) {
+function argsDoChrome({ perfil, portaProxy, visivel = false, webgl = false, root = typeof process.getuid === 'function' && process.getuid() === 0 }) {
   const args = [
     ...(visivel ? [] : ['--headless=new', '--hide-scrollbars']), '--remote-debugging-pipe', `--user-data-dir=${perfil}`,
     `--proxy-server=http://127.0.0.1:${portaProxy}`, '--proxy-bypass-list=<-loopback>',
@@ -337,6 +363,7 @@ function argsDoChrome({ perfil, portaProxy, visivel = false, root = typeof proce
   ];
   // Como root (contêiner, Termux com proot) o Chrome não sobe com a própria sandbox.
   if (root) args.push('--no-sandbox');
+  if (webgl) args.push('--enable-unsafe-swiftshader');
   args.push('about:blank');
   return args;
 }
@@ -378,15 +405,28 @@ function pastaTemporariaDoChrome(perfil, { bases = BASES_CURTAS, max = MAX_SOQUE
 // O navegador
 // ---------------------------------------------------------------------------
 
+/**
+ * O ambiente do Chrome. v0.107.0: no Windows, o Chrome acha a pasta padrão dele pelo USERPROFILE; se ele aponta para uma
+ * pasta sem AppData, o Chrome recusa o pipe de controle ("DevTools remote debugging requires a non-default data
+ * directory"), mesmo com a pasta do perfil dada por nós. Vai a pasta da conta, a de verdade.
+ */
+function ambienteDoChrome(tmp, { env = process.env, plataforma = process.platform, conta = () => os.userInfo().homedir } = {}) {
+  const e = tmp ? { ...env, TMPDIR: tmp } : { ...env };
+  if (plataforma === 'win32') { try { const casa = conta(); if (casa) e.USERPROFILE = casa; } catch { /* sem conta: fica o que veio */ } }
+  return e;
+}
+
 class Navegador {
   /**
    * @param {object} o
    * @param {string} o.executavel caminho do Chrome/Chromium/Edge
    * @param {boolean} [o.permitirLocal] libera o loopback (127.0.0.1/localhost) no proxy
    * @param {(url: URL) => string|null} o.navegacaoBarrada motivo para recusar a navegação da página principal, ou null
+   * @param {boolean} [o.webgl] 3D pelo processador onde não há placa de vídeo (só para páginas da própria pessoa)
    */
-  constructor({ executavel, permitirLocal = false, navegacaoBarrada, visivel = false, apenas = null }) {
+  constructor({ executavel, permitirLocal = false, navegacaoBarrada, visivel = false, apenas = null, webgl = false }) {
     this.executavel = executavel;
+    this.webgl = webgl;
     this.permitirLocal = permitirLocal;
     this.apenas = apenas; // v0.76.0: só estes "host:porta" (o print_site)
     this.erros = []; // v0.76.0: os erros da página (console, exceção, recurso que não carregou)
@@ -424,10 +464,11 @@ class Navegador {
     this.perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-navegador-'));
     const temporaria = pastaTemporariaDoChrome(this.perfil);
     this.tmpDoChrome = temporaria.apagar;
-    const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel });
+    const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel, webgl: this.webgl });
     this.processo = spawn(this.executavel, args, {
       stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
-      env: temporaria.pasta ? { ...process.env, TMPDIR: temporaria.pasta } : process.env,
+      env: ambienteDoChrome(temporaria.pasta),
+      windowsHide: true,
     });
     let erroSaida = '';
     this.processo.stderr.on('data', (d) => { if (erroSaida.length < 20000) erroSaida += d; });
@@ -689,5 +730,5 @@ class Navegador {
 
 module.exports = {
   Navegador, acharNavegador, criarProxy, conectarConferido, explicarFalha, argsDoChrome, motivoDeRede, chaveDoDestino,
-  pastaTemporariaDoChrome, cabeOSoquete, TECLAS, NOMES,
+  pastaTemporariaDoChrome, ambienteDoChrome, cabeOSoquete, TECLAS, NOMES,
 };

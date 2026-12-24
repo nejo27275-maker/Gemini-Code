@@ -13,18 +13,21 @@
 // "npm run dev" ou "tail -f" por engano) travava o processo pra sempre, sem
 // jeito de recuperar a não ser Ctrl+C matando tudo.
 //
-// Agora usa `exec` assíncrono (não bloqueia o event loop) com um timeout
-// próprio configurável (`shellTimeoutMs`, padrão 2 minutos) que mata o
-// comando sozinho se ele não terminar a tempo.
+// Agora o comando roda assíncrono (não bloqueia o event loop), com um timeout
+// próprio configurável (`shellTimeoutMs`, padrão 2 minutos) que encerra o
+// comando, e tudo o que ele abriu, se não terminar a tempo (src/rodarComando.js).
 'use strict';
 
-const { exec, spawn } = require('child_process');
+const { spawn } = require('child_process');
 const path = require('path');
 const { loadConfig, PROTECTED_PATHS, PROTECTED_DIRS } = require('../config');
 const prompt = require('../ui/prompt'); // pelo objeto: os testes trocam prompt.ask
 const { paraExibir } = require('../ui/textoSeguro');
 const sandbox = require('../sandbox');
 const emAndamento = require('../emAndamento');
+const { rodarNoShell, shellDaqui, comandoDoShell, soAPrimeiraLinha } = require('../rodarComando');
+const { matarArvore } = require('../arvoreDeProcessos');
+const { semCaixa } = require('../caminhos');
 const { mascararSegredos } = require('../securityScan');
 
 // v0.84.0 (do ramo cyber-external-benchmarks): o comando não herda as credenciais do processo do agente (as chaves
@@ -39,10 +42,18 @@ const VARIAVEIS_SHELL_DE_INICIALIZACAO = /^(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|EN
 const TERMUX_EXEC = /^\/data\/data\/com\.termux\/files\/usr\/lib\/libtermux-exec[\w.-]*\.so$/;
 const ehTermuxExec = (key, value) => key === 'LD_PRELOAD' && typeof value === 'string' && TERMUX_EXEC.test(value);
 
+/** O sistema e o shell, para a IA escrever o comando certo (antes ela achava que estava sempre no Termux/Linux). */
+function ondeRoda({ sistema = require('../pc/sistema').nomeDoSistema(), tipo = shellDaqui().tipo } = {}) {
+  if (tipo === 'bash') return `${sistema}, pelo bash do Git: comandos de bash, e os do Windows também funcionam; o disco C: é /c`;
+  if (tipo === 'cmd') return `${sistema}, pelo cmd: use dir, type, copy, findstr e &&, ou powershell -NoProfile -Command "..."; nada de ls, cat ou aspas simples`;
+  return `${sistema}, pelo sh`;
+}
+
 function criarAmbienteShell(source = process.env) {
   const env = {};
+  const { buscaEhNossa } = require('../pc/sistema');
   for (const [key, value] of Object.entries(source || {})) {
-    if (value === undefined || VARIAVEIS_SHELL_SENSIVEIS.test(key)) continue;
+    if (value === undefined || VARIAVEIS_SHELL_SENSIVEIS.test(key) || buscaEhNossa(key, value)) continue;
     if (VARIAVEIS_SHELL_DE_INICIALIZACAO.test(key) && !ehTermuxExec(key, value)) continue;
     env[key] = value;
   }
@@ -61,12 +72,13 @@ function criarAmbienteShell(source = process.env) {
 // os tokens. É heurística (texto do comando), não barreira: a barreira é
 // confirmShell, ligado por padrão.
 // v0.42.0: pastas protegidas (agentes pessoais) pelo caminho completo ou pelo trecho ".gemini-code/aliados".
-function touchesProtectedFile(command) {
-  return PROTECTED_PATHS.some(
-    (p) => command.includes(p) || command.includes(path.basename(p))
-  ) || PROTECTED_DIRS.some(
-    (d) => command.includes(d) || command.includes(path.join(path.basename(path.dirname(d)), path.basename(d)))
-  );
+function touchesProtectedFile(command, plataforma = process.platform) {
+  // v0.107.0: no Windows e no Mac, "CONFIG.JSON" é o config.json; e no Windows a pasta vem com "/" ou com "\"
+  const forma = (t) => (!semCaixa(plataforma) ? t : plataforma === 'win32' ? t.toLowerCase().replace(/[\\/]+/g, '/') : t.toLowerCase());
+  const c = forma(command);
+  const cita = (t) => c.includes(forma(t));
+  return PROTECTED_PATHS.some((p) => cita(p) || cita(path.basename(p)))
+    || PROTECTED_DIRS.some((d) => cita(d) || cita(path.join(path.basename(path.dirname(d)), path.basename(d))));
 }
 
 // Item 2 do roadmap "top 1" (set/2026): mesmo com confirmShell:false, um
@@ -98,6 +110,24 @@ const PADROES_DESTRUTIVOS = [
   /\bgit\s+stash\s+(drop|clear)\b/i,
   /\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/i, // baixar e entregar a um shell (o pipe de curl/wget)
   /\bmv\s+[^|;&\n]*\s\/dev\/null\b/i,
+  // v0.107.0 — os mesmos perigos do jeito do Windows (cmd e PowerShell) e do Mac
+  /\b(del|erase|rd|rmdir)\b[^|&\n]*\/s\b/i, // apagar com as subpastas
+  /\b(remove-item|ri|del|erase|rd|rmdir)\b[^|;&\n]*\s-r(e(c(u(r(se?)?)?)?)?)?\b/i, // -Recurse, e as formas curtas dele
+  /\bformat(\.com)?\s+[a-z]:/i,
+  /\b(diskpart|clear-disk|format-volume|clear-recyclebin|remove-partition)\b/i,
+  /\breg(\.exe)?\s+delete\b/i,
+  /\bvssadmin\b[^|&\n]*\bdelete\b/i,
+  /\bcipher\b[^|&\n]*\/w\b/i,
+  // baixar e rodar na hora (as letras entre colchetes: o antivírus lê este arquivo e não pode ver nele o que procura)
+  /\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod)\b[^;&\n]*\|\s*(i[e]x|invoke-[e]xpression)\b/i,
+  /\b(i[e]x|invoke-[e]xpression)\b[^;\n]*\b(iwr|irm|invoke-webrequest|invoke-restmethod|download[s]tring)\b/i,
+  /\b(powershell|pwsh)(\.exe)?\b[^|&\n]*\s-e(c|nc?|nco[a-z]*)?\s/i, // o comando em código: ninguém consegue ler o que aprova
+  /\bdiskutil\s+(erase|partition|zero|random|secure|apfs\s+(delete|erase))/i,
+  /\btmutil\s+delete/i,
+  // desligar ou reiniciar perde o que não foi salvo nos outros programas
+  /\bshutdown(\.exe)?\s+[-/a-z+0-9]/i,
+  /\b(stop|restart)-computer\b/i,
+  /(^|[;&|(]\s*|\bsudo\s+)(reboot|poweroff|halt)\b/i,
 ];
 
 function isDestructiveCommand(command) {
@@ -107,7 +137,7 @@ function isDestructiveCommand(command) {
 const declarations = [
   {
     name: 'run_shell',
-    description: 'Executa um comando no shell do Termux/Linux e retorna a saída. No Linux pode rodar numa sandbox (a saída termina com "[sandbox ...]"): sem rede, grava só na pasta do projeto e num /tmp que some depois do comando.',
+    description: `Executa um comando no shell deste aparelho (${ondeRoda()}) e retorna a saída. No Linux pode rodar numa sandbox (a saída termina com "[sandbox ...]"): sem rede, grava só na pasta do projeto e num /tmp que some depois do comando.`,
     parameters: {
       type: 'object',
       properties: {
@@ -171,10 +201,8 @@ function grupoTemProcessoNaoZumbi(pgid) {
 function encerrarGrupo(item) {
   // v0.47.0: matarSandbox também pega o bwrap de dentro que nasceu órfão no meio do encerrar (ver src/sandbox.js)
   if (item.sandbox) sandbox.matarSandbox(item.filho.pid, item.sbxId);
-  if (process.platform === 'win32') {
-    if (item.codigo === null) { try { item.filho.kill('SIGTERM'); } catch { /* já saiu */ } }
-    return;
-  }
+  // v0.107.0: no Windows, o servidor que o shell abriu também sai (antes só o shell saía, e a porta ficava presa)
+  if (process.platform === 'win32') { if (item.codigo === null) matarArvore(item.filho.pid); return; }
   try { process.kill(-item.filho.pid, 'SIGTERM'); } catch { /* grupo já acabou */ }
 }
 
@@ -196,7 +224,7 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
   // v0.45.0: na sandbox, o bwrap é o líder do grupo; com --die-with-parent o comando morre junto com ele.
   const filho = prep
     ? spawn(prep.arquivo, prep.args, { env: comSegredos ? { ...prep.env, ...segredos.valores } : prep.env, detached: true, stdio: ['ignore', saida, saida, 'pipe'] })
-    : spawn(command, { shell: true, cwd: cwd || undefined, env: { ...criarAmbienteShell(), ...(comSegredos ? segredos.valores : {}) }, detached: process.platform !== 'win32', stdio: ['ignore', saida, saida] });
+    : spawn(comandoDoShell(command, shellDaqui().tipo), { shell: shellDaqui().shell, windowsHide: true, cwd: cwd || undefined, env: { ...criarAmbienteShell(), ...(comSegredos ? segredos.valores : {}) }, detached: process.platform !== 'win32', stdio: ['ignore', saida, saida] });
   if (comSegredos) {
     const N = require('../site/publico/segredos-nucleo');
     const m = N.criarMascara(segredos.pares);
@@ -286,28 +314,19 @@ async function runCommand(command, { timeoutMs, maxBuffer, cwd, env, sandbox: na
     if (!info || !info.ok) return `Execução bloqueada: sandbox obrigatório indisponível — ${info ? info.motivo : 'sem resposta'}; nenhum comando foi executado.`;
     return rodarNaSandbox(sandbox.montar(command, { info, cfg: loadConfig(), cwd }), { timeoutMs, maxBuffer });
   }
-  return new Promise((resolve) => {
-    let acompanhado = null; // v0.49.1: o Ctrl+C/"Parar" interrompe (src/emAndamento.js)
-    const child = exec(
-      command,
-      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, env: env || criarAmbienteShell() },
-      (err, stdout, stderr) => {
-        if (acompanhado) acompanhado.fim();
-        resolve(acompanhado && acompanhado.interrompido() ? emAndamento.textoInterrompido(stdout, stderr) : formatarResultado(err, stdout, stderr, timeoutMs));
-      }
-    );
-    acompanhado = emAndamento.acompanhar(child);
-    // Timeout extra de segurança: o `timeout` do próprio `exec` já cuida de
-    // matar o processo, mas alguns ambientes (ex.: certas builds de Termux)
-    // não repassam SIGKILL para netos do processo filho (ex.: um `sh -c`
-    // encadeando outro comando) — então garantimos aqui também.
-    if (timeoutMs) {
-      setTimeout(() => {
-        if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
-      }, timeoutMs + 2000).unref();
-    }
+  let acompanhado = null; // v0.49.1: o Ctrl+C/"Parar" interrompe (src/emAndamento.js)
+  const { err, stdout, stderr, sobrou } = await rodarNoShell(command, {
+    timeoutMs, maxBuffer, cwd, env: env || criarAmbienteShell(),
+    aoComecar: (filho) => { acompanhado = emAndamento.acompanhar(filho); },
   });
+  if (acompanhado) acompanhado.fim();
+  if (acompanhado && acompanhado.interrompido()) return emAndamento.textoInterrompido(stdout, stderr);
+  return formatarResultado(err, stdout, stderr, timeoutMs) + (sobrou ? `\n${SOBROU}` : '');
 }
+
+// v0.107.0: "servidor &" num comando normal: a resposta volta logo (antes esperava o prazo inteiro, 2 minutos)
+const SOBROU = '[o comando terminou, mas deixou algo rodando em segundo plano: o que isso escrever daqui para a frente não aparece aqui. ' +
+  'Para um servidor ou um watch, use em_segundo_plano: true e acompanhe com shell_status.]';
 
 // v0.45.0: o mesmo que runCommand, mas pelo bwrap (src/sandbox.js, que também serve ao run_checks).
 async function rodarNaSandbox(prep, { timeoutMs, maxBuffer }) {
@@ -322,6 +341,9 @@ async function execute(name, args) {
   if (name !== 'run_shell') throw new Error(`Ferramenta de shell desconhecida: ${name}`);
   // Antes, command ausente estourava um TypeError cru em touchesProtectedFile.
   if (typeof args.command !== 'string' || !args.command.trim()) return 'Erro: run_shell precisa de "command" (texto não vazio).';
+  if (soAPrimeiraLinha(args.command, shellDaqui().tipo)) {
+    return 'Erro: este Windows roda o comando pelo cmd, que só executa a primeira linha. Junte as linhas com && ou grave um arquivo .ps1 e rode com powershell -NoProfile -File.';
+  }
   const cfg = loadConfig();
 
   if (args.cwd && !require('fs').existsSync(args.cwd)) {
@@ -443,5 +465,5 @@ function prepararSegredos(pedido) {
 
 module.exports = {
   declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO, runCommand, ultimasLinhas,
-  criarAmbienteShell, VARIAVEIS_SHELL_SENSIVEIS, VARIAVEIS_SHELL_DE_INICIALIZACAO, TERMUX_EXEC,
+  ondeRoda, criarAmbienteShell, VARIAVEIS_SHELL_SENSIVEIS, VARIAVEIS_SHELL_DE_INICIALIZACAO, TERMUX_EXEC,
 };

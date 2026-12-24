@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { HOME_DIR } = require('./config');
+const { caminhoReal, mesmoCaminho } = require('./caminhos');
 
 const MAX_TURNOS = 20;
 const MAX_BYTES_ARQUIVO = 2 * 1024 * 1024;
@@ -42,7 +43,9 @@ function registrar(arquivo) {
   try {
     if (!turno) return;
     const abs = path.resolve(arquivo);
-    if (turno.arquivos.some((a) => a.caminho === abs)) return; // só o estado ANTES do primeiro toque no turno
+    // só o estado ANTES do primeiro toque no turno (v0.107.0: pelo caminho real — o mesmo arquivo por um atalho é um só)
+    const real = caminhoReal(abs);
+    if (turno.arquivos.some((a) => mesmoCaminho(caminhoReal(a.caminho), real))) return;
     let st = null;
     try { st = fs.statSync(abs); } catch { /* não existe */ }
     if (!st) { turno.arquivos.push({ caminho: abs, existia: false }); return; }

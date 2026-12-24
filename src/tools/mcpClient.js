@@ -8,6 +8,7 @@
 const { spawn } = require('child_process');
 const { loadMcpServers } = require('../config');
 const { paraExibir } = require('../ui/textoSeguro');
+const { comoIniciar } = require('../programas');
 
 // v0.84.0 (do ramo cyber-external-benchmarks; antes só as chaves do próprio gemini-code saíam e o resto do
 // ambiente, como um GITHUB_TOKEN, ia junto de propósito):
@@ -97,7 +98,10 @@ class McpConnection {
   }
 
   start() {
-    this.proc = spawn(this.cfg.command, this.cfg.args || [], {
+    const c = comoIniciar(this.cfg.command, this.cfg.args || []); // v0.107.0: no Windows, o "npx" é um .cmd
+    this.proc = spawn(c.arquivo, c.args, {
+      ...c.opcoes,
+      windowsHide: true,
       env: { ...ambienteSemSegredosDoGeminiCode(), ...envComSegredos(this.cfg.env, this.name) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -108,7 +112,9 @@ class McpConnection {
     this.proc.stdin.on('error', (err) => this._rejectAllPending(err));
     // Se o processo do servidor morrer ou nem conseguir iniciar, destrava
     // qualquer chamada que estivesse esperando resposta dele.
-    this.proc.on('error', (err) => this._rejectAllPending(err));
+    this.proc.on('error', (err) => this._rejectAllPending(err.code === 'ENOENT'
+      ? new Error(`Servidor MCP "${this.name}": não achei o programa "${this.cfg.command}". Instale-o ou corrija o "command" no mcp.json.`)
+      : err));
     this.proc.on('exit', (code) => {
       this._rejectAllPending(new Error(`Servidor MCP "${this.name}" encerrou inesperadamente (código ${code}).`));
     });
@@ -188,7 +194,10 @@ class McpConnection {
   }
 
   stop() {
-    if (this.proc) this.proc.kill();
+    if (!this.proc) return;
+    // no Windows, encerrar o npx deixava vivo o servidor que ele abriu
+    if (process.platform === 'win32') require('../arvoreDeProcessos').matarArvore(this.proc.pid);
+    else this.proc.kill();
   }
 }
 

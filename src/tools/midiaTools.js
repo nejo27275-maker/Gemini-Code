@@ -8,6 +8,7 @@
 'use strict';
 
 const path = require('path');
+const { paraMostrar } = require('../caminhos');
 
 let deps = {
   ask: (q) => require('../ui/prompt').ask(q),
@@ -25,13 +26,13 @@ const declarations = [
   {
     name: 'camera',
     description:
-      'Tira uma foto com a câmera nativa Camera2 do APK Gemini Code no Termux (se instalado; caso contrário usa Termux:API) ou webcam do PC. modo="perguntar" responde uma pergunta sobre a imagem; modo="detectar" usa visão multimodal Gemini para detectar e contar categorias genéricas de pessoas, veículos, animais e objetos, com confiança e caixas delimitadoras normalizadas. A detecção é estimativa, não identifica indivíduos, não lê placas e não faz rastreamento. O usuário confirma toda captura. A foto só fica salva com guardar=true.',
+      'Tira uma foto com a câmera do celular (a do app Gemini Code, se instalado; senão, pelo Termux:API) ou com a webcam do computador. modo="perguntar" responde uma pergunta sobre a imagem; modo="detectar" usa visão multimodal Gemini para detectar e contar categorias genéricas de pessoas, veículos, animais e objetos, com confiança e caixas delimitadoras normalizadas. A detecção é estimativa, não identifica indivíduos, não lê placas e não faz rastreamento. O usuário confirma toda captura. A foto só fica salva com guardar=true.',
     parameters: {
       type: 'object',
       properties: {
         modo: { type: 'string', enum: ['perguntar', 'detectar'], description: 'perguntar responde em texto; detectar retorna categorias, contagens, confiança e caixas delimitadoras' },
         pergunta: { type: 'string', description: 'Pergunta sobre a foto quando modo=perguntar' },
-        camera: { type: 'integer', description: '0 = traseira (padrão), 1 = frontal' },
+        camera: { type: 'integer', description: 'no celular, 0 = traseira (padrão) e 1 = frontal; no computador, 0 = a primeira webcam (padrão) e 1 = a segunda' },
         guardar: { type: 'boolean', description: 'true para manter a foto na pasta atual' },
       },
     },
@@ -170,18 +171,19 @@ const sim = (r) => ['s', 'y', 'sim'].includes(String(r || '').trim().toLowerCase
 
 async function executeCamera(a) {
   const { paraExibir } = require('../ui/textoSeguro');
-  const qual = Number(a.camera) === 1 ? 'frontal' : 'traseira';
+  const outra = Number(a.camera) === 1;
+  const qual = require('../camera').ehTermuxAndroid() ? `a câmera ${outra ? 'frontal' : 'traseira'}` : outra ? 'a segunda webcam do computador' : 'a webcam do computador';
   const modo = a.modo === 'detectar' ? 'detectar' : 'perguntar';
   const pergunta = typeof a.pergunta === 'string' && a.pergunta.trim() ? a.pergunta.trim().slice(0, 1000) : 'O que aparece nesta foto?';
   const objetivo = modo === 'detectar' ? 'detectar e contar objetos visíveis, sem identificar pessoas' : `responder: "${paraExibir(pergunta)}"`;
-  const resp = await deps.ask(`\n[gemini-code] O agente quer tirar uma foto com a câmera ${qual}${a.guardar ? ' e guardar' : ''} para ${objetivo}. Permitir? (s/n) `);
+  const resp = await deps.ask(`\n[gemini-code] O agente quer tirar uma foto com ${qual}${a.guardar ? ' e guardar' : ''} para ${objetivo}. Permitir? (s/n) `);
   if (!sim(resp)) return 'O usuário não autorizou usar a câmera.';
   const r = modo === 'detectar'
-    ? await deps.camera().detectar({ camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true })
-    : await deps.camera().analisar(pergunta, { camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true });
+    ? await deps.camera().detectar({ camera: outra ? 1 : 0, manterFoto: a.guardar === true })
+    : await deps.camera().analisar(pergunta, { camera: outra ? 1 : 0, manterFoto: a.guardar === true });
   if (r.arquivo) require('../midiaGerada').registrar(r.arquivo);
   const saida = modo === 'detectar' ? JSON.stringify({ resumo: r.resumo, contagens: r.contagens, deteccoes: r.deteccoes, aviso: r.aviso }) : r.resposta;
-  return `${r.arquivo ? `[foto guardada em ${path.relative(process.cwd(), r.arquivo) || r.arquivo}]\n` : ''}${saida}`;
+  return `${r.arquivo ? `[foto guardada em ${paraMostrar(r.arquivo)}]\n` : ''}${saida}`;
 }
 
 async function executeVideo(a) {
@@ -221,7 +223,7 @@ async function executeVideo(a) {
     if (rede === 'youtube') return 'Vídeo enviado ao YouTube (' + r.privacidade + '): ' + r.url + ' — estado: ' + r.status;
     return 'Vídeo enviado ao TikTok. ID: ' + r.publishId + ' — estado: ' + r.status + ' — privacidade: ' + r.privacidade + '. ' + r.observacao;
   }
-  const rel = (f) => path.relative(process.cwd(), f) || f;
+  const rel = (f) => paraMostrar(f);
   const gerou = (f) => require('../midiaGerada').registrar(f); // v0.51.0: o modo site mostra o resultado na página
   if (acao === 'info') {
     const i = await deps.videoEdicao().info(a.arquivo);
@@ -328,12 +330,12 @@ async function executeVideo(a) {
   if (acao === 'melhorar') {
     const r = await v.melhorar(a.arquivo, { saida: a.saida, estabilizar: a.estabilizar === true });
     gerou(r.arquivo);
-    return `Vídeo melhorado: ${path.relative(process.cwd(), r.arquivo) || r.arquivo}${r.passos && r.passos.length ? ` (${r.passos.join('; ')})` : ''}`;
+    return `Vídeo melhorado: ${paraMostrar(r.arquivo)}${r.passos && r.passos.length ? ` (${r.passos.join('; ')})` : ''}`;
   }
   const r = await v.slideshow(a.fotos, { segundos: a.segundos, musica: a.musica, saida: a.saida });
   gerou(r.arquivo);
   const cores = r.coresConvertidas ? `; cores de ${r.coresConvertidas === 1 ? '1 foto convertidas' : `${r.coresConvertidas} fotos convertidas`} para sRGB (Display P3 do iPhone)` : '';
-  return `Slideshow criado: ${path.relative(process.cwd(), r.arquivo) || r.arquivo} (${r.fotos} fotos, ${String(r.segundos).replace('.', ',')} s cada${cores})`;
+  return `Slideshow criado: ${paraMostrar(r.arquivo)} (${r.fotos} fotos, ${String(r.segundos).replace('.', ',')} s cada${cores})`;
 }
 
 
@@ -440,7 +442,7 @@ async function execute(name, args = {}) {
     if (name === 'audio') {
       const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });
       require('../midiaGerada').registrar(r.arquivo);
-      return 'Áudio WAV criado: ' + path.relative(process.cwd(), r.arquivo) + ' (' + r.bytes + ' bytes, ' + r.mecanismo + ').';
+      return 'Áudio WAV criado: ' + paraMostrar(r.arquivo) + ' (' + r.bytes + ' bytes, ' + r.mecanismo + ').';
     }
   } catch (e) {
     return `Erro: ${e.message}`;

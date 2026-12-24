@@ -34,10 +34,8 @@ function ehEicar(cabeca, tamanho) {
 /** O clamscan confiável (fora das pastas que o modelo pode gravar), ou null. v0.84.0: `env` (o PATH a olhar). */
 function acharClamscan({ env = process.env } = {}) {
   try {
-    const sb = require('../sandbox');
-    let extras = [];
-    try { extras = require('../config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
-    return sb.acharProgramaConfiavel('clamscan', { env, proibidas: sb.areasDoModelo({ extras }) });
+    const pastas = process.platform === 'win32' && env.ProgramFiles ? [path.join(env.ProgramFiles, 'ClamAV')] : []; // o instalador de lá não mexe no PATH
+    return require('../pc/sistema').acharComando('clamscan', { env, pastas });
   } catch { return null; }
 }
 
@@ -69,7 +67,7 @@ function clamav(caminhos, { programa = acharClamscan(), prazoMs = PRAZO_CLAMAV_M
   const lista = path.join(pasta, 'arquivos.txt');
   fs.writeFileSync(lista, `${caminhos.join('\n')}\n`, { mode: 0o600 });
   return new Promise((resolve) => {
-    execFileFn(programa, ['--no-summary', '--infected', '--stdout', `--file-list=${lista}`], { timeout: prazoMs, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (erro, stdout, stderr) => {
+    execFileFn(programa, ['--no-summary', '--infected', '--stdout', `--file-list=${lista}`], { timeout: prazoMs, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', windowsHide: true }, (erro, stdout, stderr) => {
       fs.rmSync(pasta, { recursive: true, force: true });
       const achados = lerSaidaClamav(stdout, caminhos);
       // código 1 = achou; 2 = erro (base de vírus faltando, por exemplo)

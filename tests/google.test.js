@@ -20,6 +20,7 @@ process.env.USERPROFILE = HOME;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const C = require('../src/google/conta');
 const S = require('../src/google/servicos');
 const gt = require('../src/tools/googleTools');
@@ -137,8 +138,8 @@ test('configurar: o arquivo nasce 0600 numa pasta 0700, e o estado nunca mostra 
   assert.deepEqual(conta.estado(), { configurado: false, conectado: false, servicos: [], conta: '', desde: '', pedidos: ['gmail', 'agenda', 'tarefas'] });
   assert.deepEqual(conta.configurar(CLIENTE), { mudou: true });
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(arquivo).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(path.dirname(arquivo)).mode & 0o777, 0o700);
+    conferirModo(arquivo, 0o600);
+    conferirModo(path.dirname(arquivo), 0o700);
   }
   const e = conta.estado();
   assert.equal(e.configurado, true);
@@ -180,7 +181,7 @@ test('entrar: o fluxo inteiro — o navegador volta ao 127.0.0.1, o código vale
   // o arquivo: 0600, com os tokens (e só lá)
   const salvo = JSON.parse(fs.readFileSync(conta.caminho, 'utf8'));
   assert.equal(salvo.tokens.renovacao, '1//renovacao-ficticia');
-  if (process.platform !== 'win32') assert.equal(fs.statSync(conta.caminho).mode & 0o777, 0o600);
+  conferirModo(conta.caminho, 0o600);
   assert.ok(!JSON.stringify(e).includes('ya29') && !JSON.stringify(e).includes('renovacao-ficticia'));
   assert.equal(await conta.acesso(), 'ya29.acesso-1');
 });

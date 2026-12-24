@@ -32,7 +32,7 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 // o comando que cada página mostra (COMANDO_DA_PAGINA em src/site/publico/comum.js); o xadrez, a música e o estudo
 // (v0.87.0: cartões, quiz e foco no navegador) não precisam
 const COMANDO = Object.freeze({
-  '/': 'gemini-code site --abrir', '/chat': 'gemini-code site --abrir', '/plugins': 'gemini-code site --abrir', '/chaves': 'gemini-code chaves',
+  '/': 'gemini-code site --abrir', '/chat': 'gemini-code site --abrir', '/plugins': 'gemini-code site --abrir', '/aprendizado': 'gemini-code site --abrir', '/chaves': 'gemini-code chaves',
   '/dia': 'gemini-code dia', '/design': 'gemini-code design', '/biblia': 'gemini-code biblia', '/treino': 'gemini-code treino',
   '/automacoes': 'gemini-code automacao',
 });
@@ -95,8 +95,8 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
       assert.equal(f.papel, 'alert', `${onde}: o leitor de tela anuncia`);
       assert.equal(f.quantas, 1, `${onde}: uma faixa só, mesmo com vários pedidos falhando`);
       assert.equal(f.texto, tipo === 'sessao'
-        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${COMANDO[pagina]}`
-        : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${COMANDO[pagina]}`, onde);
+        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No terminal, rode: ${COMANDO[pagina]}`
+        : `O gemini-code não está rodando neste aparelho. Abra o terminal e rode: ${COMANDO[pagina]}`, onde);
       assert.deepEqual(f.botoes.map((b) => b[1]), ['Tentar de novo', '✕'], `${onde}: fora do Android, sem o "Abrir o Termux"`);
       assert.equal(f.botoes[1][2], 'Fechar o aviso');
     }
@@ -127,6 +127,7 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
   await ses.abrir(`${origem}/chat`);
   await ses.esperar('Boolean(document.querySelector(".aviso-servidor"))');
   const noAndroid = await ses.js(FAIXA);
+  assert.equal(noAndroid.texto, 'O gemini-code não está rodando neste aparelho. Abra o Termux e rode: gemini-code site --abrir');
   assert.deepEqual(noAndroid.botoes[0], ['A', 'Abrir o Termux', '', 'intent:#Intent;package=com.termux;end']);
   assert.deepEqual(noAndroid.botoes.slice(1).map((b) => b[1]), ['Tentar de novo', '✕']);
   assert.deepEqual(await ses.js(`(${A.auditar.toString()})()`), [], 'a faixa do Android passa na auditoria');
@@ -184,7 +185,7 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
   await parar(s3);
   await ses.esperar('document.body.innerText.includes("caiu no meio da resposta")');
   const depois = await ses.js('document.body.innerText');
-  assert.match(depois, /Não consegui falar com o agente: a conexão com o gemini-code caiu no meio da resposta \(o Termux foi fechado\?\)/);
+  assert.match(depois, /Não consegui falar com o agente: a conexão com o gemini-code caiu no meio da resposta \(o terminal foi fechado\?\)/);
   assert.doesNotMatch(depois, INGLES);
   assert.equal((await ses.js(FAIXA)).tipo, 'servidor');
   assert.deepEqual(nav.tirarErros().filter((e) => !/Failed to load resource|net::ERR_/.test(e)), [], 'nenhuma exceção sem tratamento');

@@ -8,19 +8,7 @@ const { execFile } = require('child_process');
 const ENTRADAS = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.3gp', '.mp3', '.m4a', '.aac', '.ogg', '.wav', '.opus', '.flac']);
 const TIMEOUT_MS = 30 * 60 * 1000;
 
-// v0.84.0: o programa roda sem ninguém aprovar na hora — só de pasta do sistema ou do PATH fora das áreas do modelo
-// (um programa plantado no projeto rodaria no lugar do de verdade), como o clamscan do antivírus e o objdump
-function acharPrograma(nomes, env = process.env) {
-  const sb = require('./sandbox');
-  let extras = [];
-  try { extras = require('./config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
-  const proibidas = sb.areasDoModelo({ extras });
-  for (const nome of [].concat(nomes)) {
-    const p = sb.acharProgramaConfiavel(nome, { env, proibidas });
-    if (p) return p;
-  }
-  return null;
-}
+const { acharPrograma } = require('./audio'); // as mesmas regras do eSpeak: nunca um programa que o modelo plantou
 
 function destinoNovo(saida, arquivoEntrada, cwd) {
   const padrao = path.join(cwd, path.basename(arquivoEntrada, path.extname(arquivoEntrada)) + '.srt');
@@ -39,7 +27,7 @@ function destinoNovo(saida, arquivoEntrada, cwd) {
 
 function chamar(binario, args, execFileFn = execFile) {
   return new Promise((resolve, reject) => {
-    execFileFn(binario, args, { timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (erro, stdout, stderr) => {
+    execFileFn(binario, args, { timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (erro, stdout, stderr) => {
       if (erro) reject(new Error('A transcrição falhou: ' + String(stderr || erro.message).trim().slice(0, 700)));
       else resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
@@ -57,7 +45,7 @@ async function transcrever(arquivo, { saida, modelo, idioma = 'pt', cwd = proces
   let stat;
   try { stat = fs.statSync(entrada); } catch { throw new Error('Arquivo não encontrado: ' + arquivo); }
   if (!stat.isFile() || stat.size === 0) throw new Error('O arquivo de entrada está vazio ou não é um arquivo.');
-  const engine = binario || acharPrograma('whisper-cli', env) || acharPrograma('whisper-cpp', env);
+  const engine = binario || acharPrograma(['whisper-cli', 'whisper-cpp'], env);
   if (!engine) throw new Error('whisper.cpp não encontrado. Instale whisper-cli e configure um modelo local em GEMINI_CODE_WHISPER_MODEL.');
   const model = modelo || env.GEMINI_CODE_WHISPER_MODEL || env.WHISPER_MODEL;
   if (!model || !fs.existsSync(model) || !fs.statSync(model).isFile()) {

@@ -17,6 +17,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 
 const B = require('../src/biblia');
 const formatos = require('../src/biblia/formatos');
@@ -316,7 +317,7 @@ test('plano de leitura: o dia de hoje pela data, marcar, atrasos, sequência, te
   for (let d = 1; d <= 30; d++) B.marcar({ dia: d, hoje: '2026-12-09' });
   assert.equal(B.estadoDoPlano({ hoje: '2026-12-09' }).terminou, true);
   const arquivo = path.join(config.BIBLIA_PESSOAL_DIR, 'plano.json');
-  assert.equal(fs.statSync(arquivo).mode & 0o777, 0o600);
+  conferirModo(arquivo, 0o600);
   assert.equal(B.pararPlano(), true);
   assert.equal(B.estadoDoPlano(), null);
 });

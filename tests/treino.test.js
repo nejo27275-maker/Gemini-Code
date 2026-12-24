@@ -17,6 +17,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const N = require('../src/site/publico/treino-nucleo');
 const T = require('../src/treino');
 const futebol = require('../src/futebol');
@@ -203,8 +204,8 @@ test('registro: anotar, listar, grupos, apagar, a data digitada, os limites e o 
   assert.equal(r.adicionar({ minutos: '60', pse: '5,5', data: 'ontem', grupo: 'Sub-15' }).entrada.data, '2026-11-17');
   assert.equal(r.adicionar({ minutos: 70, pse: 6, data: '04/11', grupo: 'Sub-17' }).entrada.data, '2026-11-04');
   assert.equal(r.adicionar({ minutos: 45, pse: 4, data: '2026-10-30' }).entrada.grupo, T.GRUPO_PADRAO);
-  assert.equal(fs.statSync(path.join(pasta, 'registro.json')).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(pasta).mode & 0o777, 0o700);
+  conferirModo(path.join(pasta, 'registro.json'), 0o600);
+  conferirModo(pasta, 0o700);
   assert.deepEqual(r.listar({ grupo: 'Sub-15' }).map((s) => s.data), ['2026-11-18', '2026-11-17']);
   assert.deepEqual(r.grupos().map((g) => [g.grupo, g.sessoes, g.ultima]), [['Sub-15', 2, '2026-11-18'], ['Sub-17', 1, '2026-11-04'], ['Geral', 1, '2026-10-30']]);
   for (const [o, erro] of [

@@ -225,6 +225,11 @@ estar pronta. Sem ele, o agente às vezes para no meio para perguntar "posso con
   - `gemini-code run --ate-terminar "tarefa"`;
   - para começar sempre ligado: `gemini-code config set-ate-terminar on`.
 
+## O que eu aprendi (v0.107.0)
+
+No menu do chat, **"O que eu aprendi"** mostra o que a IA anotou sozinha enquanto vocês conversavam, e deixa ensinar, pedir
+um estudo, corrigir, desfazer, apagar e desligar. No chat, `/aprender` faz o mesmo por escrito. Guia: `docs/APRENDER.md`.
+
 ## A versão chat (v0.49.0)
 
 Um chat comum, claro ou escuro conforme o seu sistema, sem esfera nem voz:
