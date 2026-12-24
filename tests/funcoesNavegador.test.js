@@ -93,7 +93,7 @@ test('todas as funções no navegador: cada link abre a página certa, com a aba
   assert.deepEqual(enviados, [], 'nenhum pedido foi enviado sozinho');
 });
 
-// v0.110.0: o mesmo na versão web (o que a Vercel publica): as 78 funções abrem sem erro de script, sem passar da
+// v0.110.0: o mesmo na versão web (o que a Vercel publica): as funções abrem sem erro de script, sem passar da
 // largura da tela do celular, e a aba pedida fica aberta. Foi assim que o atalho das conversas mostrou que não carregava
 test('todas as funções na versão web: cada endereço do catálogo abre inteiro, sem erro e na largura do celular', { skip: pular, timeout: 240000 }, async (t) => {
   const srv = require('../src/webCommands').criarServidor();

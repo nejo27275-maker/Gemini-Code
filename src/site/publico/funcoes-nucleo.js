@@ -36,6 +36,7 @@
           pagina('Voz ao vivo', 'Como numa ligação: a IA ouve, responde falando e vê a câmera ou a tela', '/aovivo', { soWeb: true }),
           pagina('Modo medicina', 'Explica doenças, exames e o corpo, sem diagnosticar', '/chat?modo=medicina', { soWeb: true }),
           pagina('Modo cyber', 'Proteger contas, celular e computador', '/chat?modo=cyber', { soWeb: true }),
+          pagina('Modo ciência', 'Curiosidades com os números, uma comparação do dia a dia e se dá para evitar', '/chat?modo=ciencia', { soWeb: true }),
           pagina('Conversas guardadas', 'Abrir uma conversa antiga e continuar', '/chat?painel=conversas', { soWeb: true }),
         ] },
         { nome: 'Companheiro', funcoes: [

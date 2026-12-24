@@ -1,7 +1,7 @@
 ## 0.110.0 — todas as funções já criadas, agora também no site
 
 **O que só existia no celular, em branches paradas ou no terminal, agora abre no site** (a página **Todas as funções** lista
-78 na versão web; eram 53)
+79 na versão web; eram 53)
 
 - **Aliados** (menu do chat): uma IA com um papel só dela, com as instruções, a memória e os arquivos que você der. Vêm 12
   prontos (professor, treinador, secretária, xadrez...), a IA cria outros pela sua descrição, e `@nome` no chat chama um deles.
@@ -17,6 +17,7 @@
 - **Estudo Gamer e Missão Saber:** os dois apps de estudo em forma de jogo, em `/estudo-gamer` e `/missao-saber`. O tutor deles,
   que só funcionava dentro do claude.ai, agora usa a sua chave do Gemini.
 - **O botão Rápido** (a IA pensa menos antes de escrever) e **criar APK pelo chat**, que tinham ficado para trás, voltaram.
+- **Modo ciência** no chat (era só o `gemini-code ciencia`): os números, uma comparação do dia a dia e se dá para evitar.
 - **Acentos quebrados** ("OlÃ¡") aparecem certos na conversa; dentro de um código, ficam como vieram.
 - **O que continua só no aparelho,** porque um site não alcança: comandos e arquivos, TV e adb, câmeras da casa, antivírus, os
   conectores MCP e o que roda com tudo fechado. Com a página Aparelho ligada, a IA do site chega neles com o seu "s".
@@ -65,6 +66,10 @@
 
 **Consertado**
 
+- **O atalho "Conversas guardadas"** abria a lista vazia; agora ela já vem carregada.
+- **No modo Rápido,** a versão web fazia um pedido a mais à IA antes de responder. Agora faz um só.
+- **Um endereço errado do site** mostrava uma página em inglês da hospedagem; agora mostra uma nossa, com o caminho de volta.
+- **Botões baixos demais para o dedo** (o modo, quem responde, o tamanho da resposta, os do modo voz) ficaram mais altos no celular.
 - **O modo VTuber num aparelho sem gráficos 3D (WebGL)** mostrava "Pronto" e o personagem não se mexia. Agora ele diz o que
   falta antes de pedir a câmera, e troca para o processador quando a placa de vídeo falha.
 - **O print de um site com 3D saía em branco** no computador sem placa de vídeo.

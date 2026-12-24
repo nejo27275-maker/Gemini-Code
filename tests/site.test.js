@@ -869,9 +869,11 @@ test('v0.105.0: os modos do chat — medicina (com a triagem de emergência ante
   for (const ruim of [null, 5, { toString: 1 }, ['dor no peito']]) assert.deepEqual(Mo.sinaisDeAlerta(ruim), []);
   assert.match(Mo.textoDoAlerta(Mo.sinaisDeAlerta('dor no peito')), /^Atenção, isto pode ser uma emergência: dor ou aperto no peito .*SAMU 192/);
   assert.equal(Mo.textoDoAlerta([]), '');
-  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber']);
+  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber', 'ciencia']);
   for (const ruim of ['', 'toString', '__proto__', 'constructor', 'MEDICINA', 5, null]) assert.equal(Mo.modoValido(ruim), '', String(ruim));
   assert.match(Mo.instrucao('medicina'), /^MODO MEDICINA:.*NÃO é médico.*192/);
+  assert.match(Mo.instrucao('ciencia'), /^MODO CIÊNCIA.*Os números.*Na prática.*Dá para sair/s);
+  assert.equal(require('../src/modoCiencia').INSTRUCAO_MODO_CIENCIA, Mo.instrucao('ciencia'), 'o terminal e o site usam o mesmo texto');
   assert.match(Mo.instrucao('cyber'), /^MODO CYBER:.*DEFENSIVA.*Recuse ajudar a invadir/);
   const inicio = Date.now();
   Mo.sinaisDeAlerta('dor '.repeat(200000));
