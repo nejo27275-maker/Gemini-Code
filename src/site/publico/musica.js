@@ -401,7 +401,7 @@
     }
     const frag = document.createDocumentFragment();
     for (const linha of linhasDaGrade(f)) {
-      frag.append(h('div', { class: `rotulo ${linha.classe}`, role: 'rowheader', texto: linha.rotulo }));
+      frag.append(h('div', { class: `rotulo ${linha.classe}`, 'aria-hidden': 'true', texto: linha.rotulo }));
       for (let p = ini; p < fim; p++) {
         const tipo = ocupa.get(`${linha.n}:${p}`) || '';
         const cls = ['celula'];

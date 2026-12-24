@@ -321,7 +321,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
-  gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber; v0.105.0); --conversas abre na lista das conversas
+  gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber, ciencia); --conversas abre na lista das conversas
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code widget [--nova|--ver|--abrir]    O widget do Android: você pergunta na tela inicial e a resposta aparece ali
   gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
@@ -1508,7 +1508,7 @@ async function main() {
       // pela versão chat (/chat: uma conversa comum, por texto). Mesmo servidor e mesma segurança (src/site/).
       // v0.53.0: um site só — o chat tem tudo (voz, aliados, foto e vídeo) e a esfera é um botão; --voz abre direto nela
       // v0.59.0: --design abre no criador de design; o servidor sobe por src/siteComando.js (o mesmo do "design" e do app)
-      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design | --conversas | --modo medicina|cyber|...] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; --conversas: na lista das conversas; --modo: o chat já no modo; porta 0 = qualquer uma livre)';
+      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design | --conversas | --modo medicina|cyber|ciencia] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; --conversas: na lista das conversas; --modo: o chat já no modo; porta 0 = qualquer uma livre)';
       const flags = { _: [] };
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];

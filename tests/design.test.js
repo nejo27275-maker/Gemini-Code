@@ -488,7 +488,7 @@ test('site --modo: só um modo do chat (ou normal); o resto é recusado antes de
   const bin = path.join(REPO, 'bin', 'gemini-code.js');
   const r = spawnSync(process.execPath, [bin, 'site', '--modo', 'hacker'], { encoding: 'utf8', env: { ...process.env, GEMINI_API_KEY: '' } });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /modo desconhecido\. Os modos: normal, medicina, cyber\./);
+  assert.match(r.stderr, /modo desconhecido\. Os modos: normal, medicina, cyber, ciencia\./);
   const semValor = spawnSync(process.execPath, [bin, 'site', '--modo'], { encoding: 'utf8' });
   assert.equal(semValor.status, 1);
   assert.match(semValor.stderr, /--modo precisa de um valor/);

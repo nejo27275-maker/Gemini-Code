@@ -228,6 +228,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   border-left: 1px solid var(--borda);
 }
 .abas { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--borda); }
+.abas-lista { display: contents; }
 .aba { border: 0; background: transparent; padding: 8px 10px; border-bottom: 2px solid transparent; cursor: pointer; color: var(--texto-2); font-weight: 600; }
 .aba[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--acento); }
 .recolher { margin-left: auto; display: none; }
