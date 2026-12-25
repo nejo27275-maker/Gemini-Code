@@ -95,7 +95,11 @@
     return { uses: 1, expireTime: new Date(agora + 30 * 60000).toISOString(), newSessionExpireTime: new Date(agora + 60000).toISOString() };
   }
 
-  const INSTRUCAO = 'Você está numa conversa por voz, ao vivo, em português do Brasil (ou no idioma da pessoa). Responda curto e natural, como numa ligação: uma ideia por vez, sem listas, sem Markdown e sem ler links. Quando a pessoa mostrar a câmera ou a tela, descreva só o que ajuda e diga quando não der para ver direito. Nunca diga que fez algo que não fez.';
+  const INSTRUCAO = 'Você está numa conversa por voz, ao vivo, em português do Brasil (ou no idioma da pessoa). Responda curto e natural, como numa ligação: uma ideia por vez, sem listas, sem Markdown e sem ler links. Quando a pessoa mostrar a câmera ou a tela, descreva só o que ajuda e diga quando não der para ver direito. Compare quadros consecutivos quando houver mudança visível. Para distância/profundidade, dê apenas uma estimativa qualitativa e explique que uma única câmera não mede profundidade real. Ao ouvir sons, classifique apenas quando houver evidência audível; informe confiança aproximada (baixa, média ou alta), considere voz, passos, cachorro, baleia e outras classes, e diga "não identificado" quando incerto. Nunca invente sons, objetos, distâncias ou ações. Nunca diga que fez algo que não fez.';
+  /** Latência observada entre dois eventos monotônicos do navegador; null para medições inválidas. */
+  function latenciaEmMs(inicio, fim) {
+    return Number.isFinite(inicio) && Number.isFinite(fim) && fim >= inicio ? Math.round((fim - inicio) * 10) / 10 : null;
+  }
 
   function mensagemDeSetup({ modelo, sistema = '' } = {}) {
     const m = typeof modelo === 'string' ? modelo.replace(/^models\//, '') : '';
@@ -151,7 +155,7 @@
 
   return {
     TAXA_ENTRADA, TAXA_SAIDA, HOST, CAMINHO_WS, VERSOES, TOKEN_OK, MODELO_OK, INSTRUCAO, pedidoDeToken,
-    floatParaPcm16, pcm16ParaFloat, base64DeBytes, bytesDeBase64, audioParaMandar, escolherModeloAoVivo, enderecoDoSocket,
+    floatParaPcm16, pcm16ParaFloat, base64DeBytes, bytesDeBase64, audioParaMandar, escolherModeloAoVivo, enderecoDoSocket, latenciaEmMs,
     mensagemDeSetup, mensagemDeAudio, mensagemDeQuadro, mensagemDeTexto, lerMensagem,
   };
 });
