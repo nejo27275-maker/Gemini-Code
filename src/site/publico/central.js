@@ -40,6 +40,17 @@
      li.append(b);list.append(li);
    }
  }
+ $('ai-send').onclick=async()=>{
+   const prompt=$('ai-prompt').value.trim(),button=$('ai-send');
+   if(!prompt){$('ai-status').textContent='Escreva uma mensagem.';return}
+   button.disabled=true;$('ai-status').textContent='Aguardando resposta…';$('ai-answer').hidden=true;
+   try{
+     const d=await api('ai',{method:'POST',body:JSON.stringify({provedor:$('ai-provider').value,prompt})});
+     $('ai-answer').textContent=d.resposta;$('ai-answer').hidden=false;
+     $('ai-status').textContent='Respondido por '+(d.provedor==='anthropic'?'Claude':'OpenAI')+' · '+d.modelo;
+   }catch(e){$('ai-status').textContent=e.message;status(e.message,true)}
+   finally{button.disabled=false}
+ };
  $('google-connect').onclick=()=>{location.href='/api/gc-backend/google'};
  $('automation-form').onsubmit=async ev=>{ev.preventDefault();try{await api('automations',{method:'POST',body:JSON.stringify({acao:'salvar',nome:$('automation-name').value,descricao:$('automation-description').value})});$('automation-name').value='';$('automation-description').value='';await loadAutomations();status('Automação salva.')}catch(e){status(e.message,true)}};
  try{await api('session',{method:'POST'});await Promise.all([loadDay(),loadAutomations(),loadPlugins()]);status('Backend conectado.')}catch(e){status(e.message,true)}
