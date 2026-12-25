@@ -1816,6 +1816,8 @@ test('Live 1.0: a interface exige confirmação por sessão porque a API não re
   assert.match(html, /id="modelo"/);
   assert.match(html, /id="confirmar-free-tier"/);
   assert.match(html, /sem faturamento vinculado/);
+  assert.match(html, /podem ser usados pelo Google para melhorar produtos/);
+  assert.match(html, /Não mostre senhas, dados pessoais ou conteúdo confidencial/);
   assert.match(pagina, /if \(!elConfirmarFreeTier\.checked\)/);
   assert.match(pagina, /elConfirmarFreeTier\.checked = false/, 'a confirmação não fica reaproveitada entre sessões');
   assert.match(pagina, /cobrança depende do nível real do projeto/);
