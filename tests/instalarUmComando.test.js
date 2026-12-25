@@ -28,13 +28,14 @@ function github() {
     git('add', '-A'); git('commit', '--quiet', '-m', v);
   };
   fs.copyFileSync(path.join(RAIZ, 'src', 'atualizar.js'), path.join(pasta, 'src', 'atualizar.js'));
+  fs.writeFileSync(path.join(pasta, 'install.sh'), 'echo "install.sh em $(dirname "$0")"\n');
   versao('1.0.0');
   return { url: `file://${pasta}`, versao };
 }
-function rodar(casa, repo, { args = [], env = {}, entrada = fs.readFileSync(SH, 'utf8') } = {}) {
+function rodar(casa, repo, { args = [], env = {}, entrada = fs.readFileSync(SH, 'utf8'), bash = 'bash' } = {}) {
   const { PREFIX, ...limpo } = process.env; // no Termux de verdade, o caminho é o outro (o install.sh)
   assert.ok(PREFIX === undefined || typeof PREFIX === 'string');
-  return spawnSync('bash', ['-s', '--', ...args], { input: entrada, encoding: 'utf8', timeout: 120000, cwd: casa, env: { ...limpo, HOME: casa, GEMINI_CODE_REPO: repo, ...env } });
+  return spawnSync(bash, ['-s', '--', ...args], { input: entrada, encoding: 'utf8', timeout: 120000, cwd: casa, env: { ...limpo, HOME: casa, GEMINI_CODE_REPO: repo, ...env } });
 }
 const casaNova = () => fs.mkdtempSync(path.join(BASE, 'casa com espaço e acento é-'));
 
@@ -85,6 +86,32 @@ test('instalar.sh: cada erro diz o que houve e o que fazer, e não deixa nada pe
     rodar(casa, g.url, { entrada: inteiro.slice(0, Math.floor(inteiro.length * parte)) });
     assert.deepEqual(fs.readdirSync(casa), [], `cortado em ${parte * 100}%`);
   }
+});
+
+test('instalar.sh no Termux (de mentira): sem o git, atualiza os pacotes primeiro e só depois instala; e termina no install.sh da pasta baixada', { skip: pular, timeout: 180000 }, () => {
+  const g = github();
+  const casa = casaNova();
+  const dir = path.join(BASE, 'termux');
+  const ferramentas = path.join(dir, 'ferramentas');
+  fs.mkdirSync(ferramentas, { recursive: true });
+  const achar = (n) => String(process.env.PATH).split(path.delimiter).map((d) => path.join(d, n)).find((p) => fs.existsSync(p));
+  // sem o git e sem o curl do sistema; o pkg de mentira "instala" o git
+  for (const n of ['bash', 'sh', 'ls', 'mv', 'rm', 'rmdir', 'mkdir', 'dirname', 'uname', 'grep', 'cat', 'chmod', 'node']) if (achar(n)) fs.symlinkSync(achar(n), path.join(ferramentas, n));
+  const registro = path.join(dir, 'registro');
+  fs.writeFileSync(path.join(ferramentas, 'pkg'), `#!/bin/sh\necho "pkg $*" >> "${registro}"\n[ "$FALHAR" = 1 ] && exit 1\n[ "$1" = install ] && printf '#!/bin/sh\\nexec "${achar('git')}" "$@"\\n' > "${ferramentas}/git" && chmod +x "${ferramentas}/git"\nexit 0\n`, { mode: 0o755 });
+  const env = { PREFIX: path.join(dir, 'usr'), PATH: ferramentas };
+  let r = rodar(casa, g.url, { env: { ...env, FALHAR: '1' }, bash: achar('bash') });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /o Termux não conseguiu se atualizar[\s\S]*O que fazer: .*termux-change-repo/);
+  assert.deepEqual(fs.readdirSync(casa), []);
+  fs.rmSync(registro);
+  r = rodar(casa, g.url, { env, bash: achar('bash') });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  const chamadas = fs.readFileSync(registro, 'utf8').trim().split('\n');
+  assert.match(chamadas[0], /^pkg upgrade -y /);
+  assert.equal(chamadas[1], 'pkg install -y git');
+  assert.match(r.stdout, /install\.sh em .*\/gemini-code\n/);
+  assert.ok(!fs.existsSync(path.join(casa, '.local')), 'no Termux, o comando é do install.sh');
 });
 
 test('os instaladores: só endereços oficiais em https, o Node conferido pelo SHA-256, sem administrador, e o do Windows só com ASCII', () => {
