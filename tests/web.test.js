@@ -1819,13 +1819,20 @@ test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, a
   assert.equal(AV.bytesDeBase64('não é base64!').length, 0);
   assert.equal(AV.bytesDeBase64({}).length, 0);
   // o modelo ao vivo da chave (bidiGenerateContent), o estável e o maior primeiro
-  assert.equal(AV.escolherModeloAoVivo([
+  const catalogoLive = [
     { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/gemini-3.1-flash-live-preview', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/gemini-3.8-live', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-live-misterioso', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/evil/../x', supportedGenerationMethods: ['bidiGenerateContent'] },
-  ]), 'gemini-4-live');
+  ];
+  assert.equal(AV.escolherModeloAoVivo(catalogoLive), 'gemini-4-live', 'prefere o modelo gratuito e não presume custo de nomes desconhecidos');
+  assert.equal(AV.escolherModeloAoVivo(catalogoLive, { permitirPago: true }), 'gemini-4-live', 'mesmo com permissão, o grátis tem prioridade');
+  assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }]), '', 'não ativa modelo pago sem permissão');
+  assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }], { permitirPago: true }), 'gemini-live-1');
+  assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-live-misterioso']);
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }]), '');
   assert.equal(AV.escolherModeloAoVivo('x'), '');
   // a URL só com o token (de uso único), na versão da API em que ele foi feito
