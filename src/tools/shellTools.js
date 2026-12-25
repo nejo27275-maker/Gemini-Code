@@ -238,7 +238,9 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
     }
   } else fs.closeSync(fd);
   if (prep) { filho.stdio[3].on('error', () => { /* bwrap saiu antes de ler o filtro */ }); filho.stdio[3].end(prep.bpf); }
-  const item = { id, command, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
+  // O comando pode conter partes de um segredo (por exemplo, a senha extraída de uma URI); não guarde o texto cru no histórico exibido.
+  const comandoExibido = segredos ? segredos.mascara.aplicar(command) : command;
+  const item = { id, command: comandoExibido, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
   filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
   filho.on('error', (err) => { item.codigo = `erro: ${err.message}`; });
   segundoPlano.set(id, item);
