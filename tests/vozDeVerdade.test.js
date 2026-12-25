@@ -38,7 +38,7 @@ function volumes(pcm, taxa) {
 /** O quanto o desenho de um som se parece com o do outro no melhor encaixe: 1 é igual, 0 é nada a ver. */
 function parecenca(a, b) {
   let melhor = 0;
-  for (let d = -300; d <= 300; d++) {
+  for (let d = -300; d <= Math.max(300, b.length - a.length); d++) { // a frase inteira, onde quer que ela comece na gravação
     const x = []; const y = [];
     for (let i = 0; i < a.length; i++) { x.push(a[i]); y.push(b[i + d] || 0); }
     const media = (l) => l.reduce((s, v) => s + v, 0) / l.length;
@@ -118,7 +118,7 @@ test('calar: a voz para na hora em que a pessoa manda, e a próxima frase sai no
     assert.ok(Math.max(...v) > 0.01, 'a voz saiu antes de parar');
     assert.ok(ultimo < pedido / 1000 + 3, `ainda falava aos ${ultimo} s`);
     const certo = await comoDeveSoar('Pronto.');
-    const depois = mic.gravar(certo.length / 100 + 5);
+    const depois = mic.gravar(certo.length / 100 + 10); // num Mac lento a voz levou 4 s para começar
     await espera(600);
     await V.falar(c, 'Pronto.');
     const igual = parecenca(certo, volumes((await depois).som, F.TAXA));
