@@ -553,7 +553,12 @@ class Navegador {
     // v0.76.0: os erros da página, para quem tira o print (o agente corrige o site)
     else if (metodo === 'Runtime.exceptionThrown') {
       const d = params.exceptionDetails || {};
-      const origem = d.url ? ` @ ${String(d.url).slice(0, 180)}:${Number(d.lineNumber || 0) + 1}:${Number(d.columnNumber || 0) + 1}` : '';
+      let endereco = '';
+      if (d.url) {
+        try { const url = new URL(String(d.url)); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; endereco = `${url.origin}${url.pathname}`.slice(0, 180); }
+        catch { endereco = String(d.url).split(/[?#]/, 1)[0].slice(0, 180); }
+      }
+      const origem = endereco ? ` @ ${endereco}:${Number(d.lineNumber || 0) + 1}:${Number(d.columnNumber || 0) + 1}` : '';
       this.erroDaPagina(`${(d.exception && d.exception.description) || d.text || 'exceção'}${origem}`);
     } else if (metodo === 'Runtime.consoleAPICalled' && (params.type === 'error' || params.type === 'assert')) {
       this.erroDaPagina((params.args || []).map((a) => (a.value !== undefined ? String(a.value) : a.description || '')).join(' '));
