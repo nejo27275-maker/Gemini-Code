@@ -731,7 +731,7 @@
         }
         // Nunca presumir preço: o núcleo só escolhe o modelo gratuito conhecido.
         const modelo = AV.escolherModeloAoVivo(todos);
-        if (!modelo) throw Object.assign(new Error('a sua chave não tem um modelo gratuito compatível com voz ao vivo (Live API)'), { status: 400 });
+        if (!modelo) throw Object.assign(new Error('a sua chave não tem um modelo de voz ao vivo elegível ao Free Tier; modelos pagos ficam bloqueados'), { status: 400 });
         for (const versao of AV.VERSOES) {
           const raiz = W.API.replace(/\\/v1beta$/, `/${versao}`);
           const res = await fetch(`${raiz}/auth_tokens`, {

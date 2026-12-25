@@ -76,7 +76,7 @@
   // O catálogo models.list informa capacidades, mas não informa preço nem elegibilidade de faturamento.
   // Classificação conservadora baseada nos modelos Live documentados: não presumir que um modelo desconhecido é grátis.
   const NIVEL_CUSTO_AOVIVO = Object.freeze({
-    'gemini-4-live': 'gratuito',
+    'gemini-4-live': 'elegivel-free-tier',
     'gemini-live-1': 'pago',
   });
   function modelosAoVivo(lista) {
@@ -91,7 +91,7 @@
       || (Number(!/live/.test(a.nome)) - Number(!/live/.test(b.nome)))
       || (versao(b.nome) - versao(a.nome)) || a.nome.localeCompare(b.nome);
     return {
-      gratuitos: candidatos.filter((m) => m.custo === 'gratuito').sort(ordenar),
+      elegiveisFreeTier: candidatos.filter((m) => m.custo === 'elegivel-free-tier').sort(ordenar),
       pagos: candidatos.filter((m) => m.custo === 'pago').sort(ordenar),
       desconhecidos: candidatos.filter((m) => m.custo === 'desconhecido').sort(ordenar),
     };
@@ -99,7 +99,7 @@
   /** Escolhe grátis primeiro. Pago só entra quando a chamada recebe permissão explícita. */
   function escolherModeloAoVivo(lista, { permitirPago = false } = {}) {
     const disponiveis = modelosAoVivo(lista);
-    return (disponiveis.gratuitos[0] || (permitirPago ? disponiveis.pagos[0] : null))?.nome || '';
+    return (disponiveis.elegiveisFreeTier[0] || (permitirPago ? disponiveis.pagos[0] : null))?.nome || '';
   }
 
   /** O endereço do WebSocket com o token (só o token: a chave nunca vai na URL). '' se o token não presta. */

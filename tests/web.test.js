@@ -1809,6 +1809,16 @@ test('Live 1.0: a medição monotônica da primeira resposta é numérica, não 
   assert.equal(AV.latenciaEmMs(1, Infinity), null);
 });
 
+test('Live 1.0: a interface exige confirmação do Free Tier porque a API não revela o nível de faturamento', () => {
+  const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(publico, 'aovivo.html'), 'utf8');
+  const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
+  assert.match(html, /id="confirmar-free-tier"/);
+  assert.match(html, /sem faturamento vinculado/);
+  assert.match(pagina, /if \(!elConfirmarFreeTier\.checked\)/);
+  assert.match(pagina, /cobrança depende do nível real do projeto/);
+});
+
 test('Live 1.0: captura não bloqueia a interface, gravação é explícita e o setup tem prazo', () => {
   const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
   const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
@@ -1851,8 +1861,8 @@ test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, a
     { name: 'models/gemini-live-misterioso', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/evil/../x', supportedGenerationMethods: ['bidiGenerateContent'] },
   ];
-  assert.equal(AV.escolherModeloAoVivo(catalogoLive), 'gemini-4-live', 'prefere o modelo gratuito e não presume custo de nomes desconhecidos');
-  assert.equal(AV.escolherModeloAoVivo(catalogoLive, { permitirPago: true }), 'gemini-4-live', 'mesmo com permissão, o grátis tem prioridade');
+  assert.equal(AV.escolherModeloAoVivo(catalogoLive), 'gemini-4-live', 'prefere o modelo elegível ao Free Tier e não presume custo de nomes desconhecidos');
+  assert.equal(AV.escolherModeloAoVivo(catalogoLive, { permitirPago: true }), 'gemini-4-live', 'mesmo com permissão, o elegível ao Free Tier tem prioridade');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }]), '', 'não ativa modelo pago sem permissão');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }], { permitirPago: true }), 'gemini-live-1');
   assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-live-misterioso']);

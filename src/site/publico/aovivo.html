@@ -44,7 +44,12 @@
       </button>
       <button id="btn-gravar" class="botao" type="button" disabled aria-pressed="false">Gravar vídeo</button>
       <span id="indicador-gravacao" class="indicador-gravacao" hidden>● GRAVANDO</span>
+      <output id="modelo" class="latencia" aria-live="polite">Modelo: aguardando seleção</output>
       <output id="latencia" class="latencia" aria-live="polite">Primeira resposta: aguardando medição</output>
+      <label class="confirmacao-custo">
+        <input id="confirmar-free-tier" type="checkbox">
+        <span>Confirmei no Google AI Studio que este projeto está no Free Tier, sem faturamento vinculado. A API não permite ao Gemini Code verificar isso; em projeto pago, o uso pode gerar cobrança.</span>
+      </label>
 
     </div>
     <video id="previa" class="previa" muted playsinline hidden></video>

@@ -16,6 +16,8 @@
   const elParar = $('btn-parar');
   const elGravar = $('btn-gravar');
   const elIndicadorGravacao = $('indicador-gravacao');
+  const elModelo = $('modelo');
+  const elConfirmarFreeTier = $('confirmar-free-tier');
   const elLatencia = $('latencia');
   const elPrevia = $('previa');
   const elFalas = $('falas');
@@ -148,6 +150,11 @@
 
   async function comecar() {
     if (ws) return;
+    if (!elConfirmarFreeTier.checked) {
+      status('Confirme primeiro que o projeto da chave está no Free Tier e sem faturamento vinculado.', true);
+      elConfirmarFreeTier.focus();
+      return;
+    }
     if (G.modo !== 'web') { status('A voz ao vivo é da versão web (no navegador).', true); return; }
     if (!AV || !window.WebSocket) { status('Este navegador não tem o que a voz ao vivo precisa.', true); return; }
     elComecar.disabled = true;
@@ -163,6 +170,7 @@
       const res = await api('/api/aovivo/token', {});
       d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.erro || `HTTP ${res.status}`);
+      elModelo.textContent = `Modelo: ${d.modelo} · elegível ao Free Tier; cobrança depende do nível real do projeto`;
     } catch (e) {
       status(`Não deu para abrir: ${e.message}`, true);
       parar(false);
