@@ -733,7 +733,7 @@
         const modelo = AV.escolherModeloAoVivo(todos);
         if (!modelo) throw Object.assign(new Error('a sua chave não tem um modelo de voz ao vivo elegível ao Free Tier; modelos pagos ficam bloqueados'), { status: 400 });
         for (const versao of AV.VERSOES) {
-          const raiz = W.API.replace(/\\/v1beta$/, `/${versao}`);
+          const raiz = W.API.replace(/\/v1beta$/, `/${versao}`);
           const res = await fetch(`${raiz}/auth_tokens`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
