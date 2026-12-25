@@ -1813,6 +1813,7 @@ test('Live 1.0: a interface exige confirmação do Free Tier porque a API não r
   const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
   const html = fs.readFileSync(path.join(publico, 'aovivo.html'), 'utf8');
   const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
+  assert.match(html, /id="modelo"/);
   assert.match(html, /id="confirmar-free-tier"/);
   assert.match(html, /sem faturamento vinculado/);
   assert.match(pagina, /if \(!elConfirmarFreeTier\.checked\)/);

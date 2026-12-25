@@ -96,7 +96,7 @@
       desconhecidos: candidatos.filter((m) => m.custo === 'desconhecido').sort(ordenar),
     };
   }
-  /** Escolhe grátis primeiro. Pago só entra quando a chamada recebe permissão explícita. */
+  /** Escolhe modelo elegível ao Free Tier primeiro; elegibilidade não garante que o projeto esteja no Free Tier. */
   function escolherModeloAoVivo(lista, { permitirPago = false } = {}) {
     const disponiveis = modelosAoVivo(lista);
     return (disponiveis.elegiveisFreeTier[0] || (permitirPago ? disponiveis.pagos[0] : null))?.nome || '';
