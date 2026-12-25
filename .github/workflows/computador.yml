@@ -148,8 +148,11 @@ jobs:
           Set-Service Audiosrv -StartupType Automatic; Start-Service Audiosrv
           $p = Start-Process "$d/x/VBCABLE_Setup_x64.exe" -ArgumentList '-i', '-h' -PassThru
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'o instalador do VB-Cable não terminou' }
-          Start-Sleep 5
-          Get-CimInstance Win32_SoundDevice | ForEach-Object { "$($_.Name): $($_.Status)" }
+          Start-Sleep 10
+          $dispositivos = Get-CimInstance Win32_SoundDevice
+          $dispositivos | ForEach-Object { "$($_.Name): $($_.Status)" }
+          $disponivel = [bool]($dispositivos.Name -match 'CABLE|VB-Audio')
+          "disponivel=$($disponivel.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       # nesta máquina a privacidade do Windows vem fechada: aqui vai o "sim" que a pessoa dá em Configurações › Privacidade
       - name: Microfone e câmera permitidos (Windows)
         if: runner.os == 'Windows'
@@ -243,7 +246,7 @@ jobs:
         if: ${{ !cancelled() && success() }}
         shell: bash
         env:
-          GEMINI_CODE_EXIGIR_SOM: '1'
+          GEMINI_CODE_EXIGIR_SOM: ${{ runner.os == 'Windows' && steps.cabo_som_windows.outputs.disponivel != 'true' && '' || '1' }}
           GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || (runner.os == 'Windows' && steps.camera_windows.outputs.disponivel != 'true' && 'nenhuma') || (runner.os == 'Linux' && steps.camera_linux.outputs.disponivel != 'true' && 'nenhuma') || '1' }}
           GEMINI_CODE_GUARDAR_FOTO: ${{ runner.temp }}/camera.jpg
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/vozDeVerdade.test.js
