@@ -33,7 +33,7 @@
   let falaVoce = null;
   let falaIA = null;
   let gravador = null;
-  let latenciaPendenteDesde = 0;
+  let latenciaInicioDesdeAudio = 0;
   let latenciaMedida = null;
 
   const status = (t, erro = false) => { elStatus.textContent = t; elStatus.classList.toggle('erro', erro); };
@@ -112,7 +112,7 @@
     processador.onaudioprocess = (ev) => {
       if (!pronto) return;
       mandar(AV.mensagemDeAudio(AV.audioParaMandar(ev.inputBuffer.getChannelData(0), ctx.sampleRate)));
-      latenciaPendenteDesde = performance.now();
+      if (!latenciaInicioDesdeAudio) latenciaInicioDesdeAudio = performance.now();
     };
     fonte.connect(processador);
     processador.connect(mudo);
@@ -135,7 +135,7 @@
       latenciaMedida = AV.latenciaEmMs(latenciaPendenteDesde, performance.now());
       elLatencia.textContent = latenciaMedida === null
         ? 'Primeira resposta: medição indisponível'
-        : `Primeiro áudio recebido: ${latenciaMedida.toFixed(1)} ms após o último pacote enviado`;
+        : `Primeiro áudio recebido: ${latenciaMedida.toFixed(1)} ms desde o início do envio do microfone`;
     }
     for (const b of r.audios) tocar(b);
     escrever('voce', r.daPessoa);
@@ -275,7 +275,7 @@
     falaVoce = null;
     falaIA = null;
     if (avisar) status('Conversa encerrada.');
-    latenciaPendenteDesde = 0;
+    latenciaInicioDesdeAudio = 0;\n    latenciaMedida = null;\n    elLatencia.textContent = 'Primeira resposta: aguardando medição';
     controles();
   }
 
