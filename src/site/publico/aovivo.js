@@ -312,6 +312,7 @@
     latenciaInicioDesdeAudio = 0;
     latenciaMedida = null;
     elLatencia.textContent = 'Primeira resposta: aguardando medição';
+    elConfirmarFreeTier.checked = false; // cada nova sessão exige confirmar novamente o nível do projeto
     controles();
   }
 

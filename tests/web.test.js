@@ -1817,6 +1817,7 @@ test('Live 1.0: a interface exige confirmação do Free Tier porque a API não r
   assert.match(html, /id="confirmar-free-tier"/);
   assert.match(html, /sem faturamento vinculado/);
   assert.match(pagina, /if \(!elConfirmarFreeTier\.checked\)/);
+  assert.match(pagina, /elConfirmarFreeTier\.checked = false/, 'a confirmação não fica reaproveitada entre sessões');
   assert.match(pagina, /cobrança depende do nível real do projeto/);
 });
 
