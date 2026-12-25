@@ -181,7 +181,12 @@
     }
     const denovo = criarEl('button', botao);
     denovo.type = 'button';
-    denovo.addEventListener('click', () => location.reload());
+    denovo.addEventListener('click', async () => {
+      // v0.110.0: o rascunho que ainda está sendo gravado (cifrado, na versão web) termina antes de a página sair
+      document.dispatchEvent(new Event('gc-saindo'));
+      await Promise.race([filaDosRascunhos, new Promise((ok) => { setTimeout(ok, 1500); })]);
+      location.reload();
+    });
     estiloBotao(denovo);
     const fechar = criarEl('button', '✕');
     fechar.type = 'button';

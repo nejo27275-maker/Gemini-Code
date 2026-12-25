@@ -46,6 +46,9 @@
   `avisarAoTerminar` na config muda os segundos; 0 desliga.
 - **A trava dos arquivos protegidos ficou 3 vezes mais rápida** (1,46 ms → 0,49 ms por arquivo, medido no mesmo computador),
   com o mesmo resultado. Era ela que fazia a engenharia reversa estourar o tempo com a máquina ocupada.
+- **O texto pela metade não some mais** se você trocar de app enquanto a página abre: ela gravava a caixa ainda vazia por cima
+  do que você tinha escrito.
+- **Com as animações do aparelho desligadas,** cada mudança na tela vale na hora.
 - **Marcar a prova sem o ano:** em dezembro, `--prova 10/02` agora é o fevereiro que vem; antes dizia que já tinha passado.
 - **`<br>` no título de uma tabela** quebra a linha, também quando a IA manda a marca já escapada (`&lt;br&gt;`).
 

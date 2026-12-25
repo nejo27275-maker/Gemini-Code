@@ -2798,6 +2798,26 @@ test('versão web (v0.110.0): avisar ao terminar — só com o toque e a permiss
   assert.equal(await js(nav, 'window.__avisos.length'), 1);
 });
 
+test('Gemini Code Web no navegador (v0.110.0): o que a pessoa escreveu volta mesmo se ela trocar de app enquanto a página abre; apagar o texto apaga o rascunho', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/chat`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  const digitar = (v) => js(nav, `(() => { const c = document.getElementById('texto'); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await digitar('um texto pela metade');
+  await js(nav, 'new Promise((ok) => setTimeout(() => ok(true), 900))');
+  // a página abre e, antes de ela ler o que estava guardado, a pessoa troca de app (o navegador avisa com o "pagehide")
+  const { identifier } = await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: "document.addEventListener('DOMContentLoaded', () => setTimeout(() => window.dispatchEvent(new Event('pagehide')), 0));" });
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, "document.getElementById('texto').value === 'um texto pela metade'", 10000);
+  await nav.enviar('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  await digitar('');
+  await js(nav, 'new Promise((ok) => setTimeout(() => ok(true), 900))');
+  await ir(nav, `${base}/chat`);
+  await js(nav, 'new Promise((ok) => setTimeout(() => ok(true), 1200))');
+  assert.equal(await js(nav, "document.getElementById('texto').value"), '');
+});
+
 test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso único (a chave nunca na URL), o setup, o microfone em PCM de 16 kHz, a resposta falada e escrita, a câmera e o texto', { skip: pular, timeout: 180000 }, async (t) => {
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);

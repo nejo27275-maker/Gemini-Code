@@ -2051,6 +2051,7 @@
     guardarRascunho(true);
   }
   let esperaDoRascunho = 0;
+  let lendoRascunho = 1; // o guardado que ainda não voltou para a caixa (começa em 1: o da abertura da página)
   // o rascunho nunca guarda uma chave colada (v0.105.0): com uma, ele é apagado
   const temSegredo = (t) => Boolean(window.GeminiSegredos && t && window.GeminiSegredos.acharSegredos(t).length);
   /** O rascunho desta conversa: o que está na fila e na caixa (se a página fechar agora, os dois voltam para a caixa). */
@@ -2058,6 +2059,9 @@
     clearTimeout(esperaDoRascunho);
     const gravar = () => {
       const t = [...fila, elTexto.value].filter((x) => x.trim()).join('\n\n');
+      // v0.110.0: a caixa vazia porque o rascunho ainda não voltou não é a pessoa apagando o texto: trocar de app logo
+      // depois de abrir a página gravava esse vazio por cima do que ela tinha escrito
+      if (!t && lendoRascunho) return;
       G.rascunhos.guardar(conversaAtual ? conversaAtual.id : '', temSegredo(t) ? '' : t);
     };
     if (agora === true) gravar(); else esperaDoRascunho = setTimeout(gravar, 400);
@@ -2072,12 +2076,15 @@
   }
   async function voltarRascunho() {
     const id = conversaAtual ? conversaAtual.id : '';
+    lendoRascunho = 1;
     const t = await G.rascunhos.ler(id) || rascunhoDeAntes();
+    if (id === (conversaAtual ? conversaAtual.id : '')) lendoRascunho = 0;
     if (t && !elTexto.value && !fila.length && id === (conversaAtual ? conversaAtual.id : '')) { elTexto.value = t; ajustarAltura(); }
   }
-  elTexto.addEventListener('input', () => { ajustarAltura(); guardarRascunho(); G.esquentar({ ultra }); });
+  elTexto.addEventListener('input', () => { lendoRascunho = 0; ajustarAltura(); guardarRascunho(); G.esquentar({ ultra }); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardarRascunho(true); });
   window.addEventListener('pagehide', () => guardarRascunho(true));
+  document.addEventListener('gc-saindo', () => guardarRascunho(true));
 
   // a fila: até MAX_FILA mensagens escritas enquanto a IA responde
   const MAX_FILA = 5;
