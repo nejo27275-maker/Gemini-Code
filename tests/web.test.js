@@ -1792,6 +1792,15 @@ test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa
   assert.ok(fs.existsSync(path.join(HOME, 'sem-vtuber', 'vtuber.html')));
 });
 
+test('Live 1.0: a medição monotônica da primeira resposta é numérica, não negativa e rejeita relógio inválido', () => {
+  const AV = require('../src/site/publico/aovivo-nucleo');
+  assert.equal(AV.latenciaEmMs(100, 850.25), 750.3);
+  assert.equal(AV.latenciaEmMs(10, 10), 0);
+  assert.equal(AV.latenciaEmMs(11, 10), null);
+  assert.equal(AV.latenciaEmMs(NaN, 20), null);
+  assert.equal(AV.latenciaEmMs(1, Infinity), null);
+});
+
 test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, as mensagens da Live API e o token na URL (nunca a chave)', () => {
   const AV = require('../src/site/publico/aovivo-nucleo');
   // 48 kHz -> 16 kHz: um terço das amostras, sem estourar
