@@ -179,13 +179,19 @@ jobs:
       - name: Câmera de teste (Linux)
         id: camera_linux
         if: runner.os == 'Linux'
+        continue-on-error: true
         run: |
           uname -r
           sudo apt-get install -y -q --no-install-recommends "linux-modules-extra-$(uname -r)" || apt-cache search linux-modules-extra | head
           sudo modprobe vivid n_devs=1 node_types=0x1 num_inputs=1 input_types=0x0
           for _ in $(seq 20); do [ -e /dev/video0 ] && break; sleep 0.5; done
-          sudo chmod a+rw /dev/video*
-          grep . /sys/class/video4linux/*/name /sys/class/video4linux/*/index
+          if [ -e /dev/video0 ]; then
+            sudo chmod a+rw /dev/video*
+            grep . /sys/class/video4linux/*/name /sys/class/video4linux/*/index
+            echo 'disponivel=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'disponivel=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Câmera de teste (Windows)
         id: camera_windows
         if: runner.os == 'Windows'
@@ -227,7 +233,7 @@ jobs:
           echo "pronto em cerca de $((n * 3)) s"
           pkill -f chrome-aquecer || true
       - name: Pelo ícone de verdade
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && success() }}
         shell: bash
         env:
           GEMINI_CODE_EXIGIR_PC: '1'
@@ -238,7 +244,7 @@ jobs:
         shell: bash
         env:
           GEMINI_CODE_EXIGIR_SOM: '1'
-          GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || (runner.os == 'Windows' && steps.camera_windows.outputs.disponivel != 'true' && 'nenhuma') || '1' }}
+          GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || (runner.os == 'Windows' && steps.camera_windows.outputs.disponivel != 'true' && 'nenhuma') || (runner.os == 'Linux' && steps.camera_linux.outputs.disponivel != 'true' && 'nenhuma') || '1' }}
           GEMINI_CODE_GUARDAR_FOTO: ${{ runner.temp }}/camera.jpg
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/vozDeVerdade.test.js
       - name: As imagens, no registro
