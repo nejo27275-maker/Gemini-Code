@@ -747,10 +747,19 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 }
 /* v0.110.0: no computador, o nome, as escolhas e os botões numa linha só; "Nova conversa" já está na lista ao lado */
 @media (min-width: 901px) { .app:not([data-lateral="fechada"]) #btn-nova { display: none; } }
-@media (min-width: 1180px) {
+@media (min-width: 561px) and (max-width: 700px) { .escolhas-topo:has(#aliado-caixa:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .escolhas-topo > .aliado-caixa { max-width: none; } }
+/* só quando cada valor cabe inteiro: com o "Com" (os aliados) são quatro caixas, e a linha precisa de mais largura */
+@media (min-width: 1270px) {
+  .topo:not(:has(#aliado-caixa:not([hidden]))) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .topo:not(:has(#aliado-caixa:not([hidden]))) .identidade { grid-area: 1 / 1; }
+  .topo:not(:has(#aliado-caixa:not([hidden]))) .topo-acoes { grid-area: 1 / 3; }
+  .topo:not(:has(#aliado-caixa:not([hidden]))) .escolhas-topo { grid-area: 1 / 2; justify-content: center; }
+  .topo:not(:has(#aliado-caixa:not([hidden]))) .escolhas-topo > .aliado-caixa { max-width: 190px; }
+}
+@media (min-width: 1440px) {
   .topo { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .identidade { grid-area: 1 / 1; }
-  .topo-acoes { grid-area: 1 / 3; }
-  .escolhas-topo { grid-area: 1 / 2; justify-content: center; }
-  .escolhas-topo > .aliado-caixa { max-width: 190px; }
+  .topo .identidade { grid-area: 1 / 1; }
+  .topo .topo-acoes { grid-area: 1 / 3; }
+  .topo .escolhas-topo { grid-area: 1 / 2; justify-content: center; }
+  .topo .escolhas-topo > .aliado-caixa { max-width: 190px; }
 }

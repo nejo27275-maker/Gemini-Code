@@ -97,20 +97,26 @@ test('falar e ouvir: a frase que sai do alto-falante chega inteira pelo microfon
 test('calar: a voz para na hora em que a pessoa manda, e a próxima frase sai normalmente', { skip: semSom, timeout: 120000 }, async (t) => {
   const mic = V.criarMicrofone(c);
   try {
-    const gravando = mic.gravar(8);
-    const ctrl = new AbortController();
-    const antes = Date.now();
-    setTimeout(() => ctrl.abort(), 3500);
-    const r = await V.falar(c, 'Esta é uma frase muito comprida, que continua por bastante tempo, para dar tempo de alguém mandar parar bem no meio dela, muito antes de ela chegar ao fim, porque ainda falta muita coisa para dizer.', { signal: ctrl.signal });
-    const calou = Date.now() - antes;
-    const g = await gravando;
-    const v = volumes(g.som, F.TAXA);
-    const ultimo = v.findLastIndex((x) => x > 0.003) / 100;
-    t.diagnostic(`calou em ${calou} ms (o pedido foi aos 3500); o último som ficou aos ${ultimo} s de ${g.segundos}; ${duracao(g.som)}`);
+    // num computador lento, a voz pode levar mais de 3,5 s para começar: aí o "parar" chega antes dela, e não há o que medir;
+    // uma segunda vez, com mais tempo, mede
+    let pedido; let r; let calou; let v; let ultimo;
+    for (pedido of [3500, 9000]) {
+      const gravando = mic.gravar(pedido / 1000 + 4.5);
+      const ctrl = new AbortController();
+      const antes = Date.now();
+      setTimeout(() => ctrl.abort(), pedido);
+      r = await V.falar(c, `Esta é uma frase muito comprida, ${'que continua por bastante tempo, para dar tempo de alguém mandar parar bem no meio dela, '.repeat(pedido > 3500 ? 3 : 1)}muito antes de ela chegar ao fim, porque ainda falta muita coisa para dizer.`, { signal: ctrl.signal });
+      calou = Date.now() - antes;
+      const g = await gravando;
+      v = volumes(g.som, F.TAXA);
+      ultimo = v.findLastIndex((x) => x > 0.003) / 100;
+      t.diagnostic(`calou em ${calou} ms (o pedido foi aos ${pedido}); o último som ficou aos ${ultimo} s de ${g.segundos}; ${duracao(g.som)}`);
+      if (Math.max(...v) > 0.01) break;
+    }
     assert.equal(r.parado, true);
-    assert.ok(calou < 5000, `demorou ${calou} ms`);
+    assert.ok(calou < pedido + 1500, `demorou ${calou} ms`);
     assert.ok(Math.max(...v) > 0.01, 'a voz saiu antes de parar');
-    assert.ok(ultimo < 6.5, `ainda falava aos ${ultimo} s`);
+    assert.ok(ultimo < pedido / 1000 + 3, `ainda falava aos ${ultimo} s`);
     const certo = await comoDeveSoar('Pronto.');
     const depois = mic.gravar(certo.length / 100 + 5);
     await espera(600);

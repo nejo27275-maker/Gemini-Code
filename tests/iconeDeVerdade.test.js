@@ -159,7 +159,8 @@ test('o ícone: criar, abrir pelo menu, a janela na tela, clicar de novo, deslig
   assert.notEqual(outro.pid, site.pid);
   await ate('a segunda janela', async () => (await janelas(CHAT)).length === 2 || (SISTEMA === 'mac' && (await janelas(CHAT)).length));
   gemini('app', 'desligar');
-  for (const j of [...await janelas(CHAT), ...await janelas(DESIGN)]) await c.fazer('fechar', j.id);
+  // uma de cada vez, lendo a lista de novo: no Mac, o número de cada janela muda quando outra do mesmo app fecha
+  for (let vez = 0; vez < 5; vez++) { const [j] = [...await janelas(CHAT), ...await janelas(DESIGN)]; if (!j) break; await c.fazer('fechar', j.id); await espera(700); }
   await ate('as janelas fecharem', async () => !(await janelas(CHAT)).length && !(await janelas(DESIGN)).length, 15000);
 
   assert.match(gemini('app', 'atalho', 'remover'), /Suas conversas e arquivos ficaram como estavam/);
