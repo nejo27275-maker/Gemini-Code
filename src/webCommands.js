@@ -248,6 +248,8 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  * comum.js; um script do motor que a página já carregava depois (o segredos-nucleo do chat) sai, para rodar uma vez só.
  */
 function paginaWeb(nome, html) {
+  // A Central é uma página serverless independente: tem CSP e scripts próprios, sem o motor do chat.
+  if (nome === 'central.html') return html;
   const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
