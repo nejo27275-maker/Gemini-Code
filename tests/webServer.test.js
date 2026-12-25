@@ -342,7 +342,7 @@ test('o servidor substitui SHA-256 legado por scrypt com a senha configurada e m
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
   const migradoNoInicio = JSON.parse(fs.readFileSync(authStorePath, 'utf8'));
-  assert.equal(migradoNoInicio.algorithm, 'scrypt', 'o hash legado é atualizado ao iniciar quando a senha configurada confere');
+  assert.equal(migradoNoInicio.algorithm, 'scrypt', 'o hash legado é substituído pela senha configurada ao iniciar');
   assert.equal(migradoNoInicio.digest, undefined);
 
   const headers = { 'content-type': 'application/json', origin: base.replace(/^http:/, 'https:'), 'x-forwarded-proto': 'https' };
