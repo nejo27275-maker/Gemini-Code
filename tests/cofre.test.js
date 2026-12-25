@@ -507,9 +507,7 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   assert.ok(!listaBg.includes(SENHA_DB), 'a listagem geral de shell_status também não pode expor o segredo');
   assert.ok(st.includes('bg «segredo MONGODB_URI»'), 'a saída do processo é mascarada');
   assert.ok(st.includes('senha «segredo MONGODB_URI»'), 'a senha isolada também é mascarada');
-  assert.ok(!st.includes(SENHA_DB), 'o cabeçalho de shell_status não pode repetir o segredo do comando');
-  const listaBg = await sh.execute('shell_status', {});
-  assert.ok(!listaBg.includes(SENHA_DB), 'a listagem geral de shell_status também não pode expor o segredo');
+
   const pastaLogs = path.join(require('../src/config').HOME_DIR, 'shells');
   for (const f of fs.readdirSync(pastaLogs)) assert.ok(!fs.readFileSync(path.join(pastaLogs, f), 'utf8').includes(SENHA_DB), f);
 });
