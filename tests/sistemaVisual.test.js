@@ -76,3 +76,8 @@ test('sistema visual: o chat tem as mesmas cores, e nenhuma outra folha define d
     }
   }
 });
+
+test('sistema visual: com as animações do aparelho desligadas, nada ganha uma transição (nem a mínima, que atrasa cada mudança um quadro)', () => {
+  for (const nome of fs.readdirSync(PUB).filter((n) => n.endsWith('.css'))) assert.doesNotMatch(ler(PUB, nome), /transition-duration/, nome);
+  assert.match(ler(PUB, 'sistema.css'), /prefers-reduced-motion: reduce\) \{ \*, ::before, ::after \{ transition: none !important; \} \}/);
+});

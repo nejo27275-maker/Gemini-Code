@@ -142,6 +142,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 
 /* ---- estados ---- */
 .status.erro, .erro { color: var(--perigo); }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; } }
+/* "none", e não uma duração mínima: com a duração, todo elemento passaria a ter transição de tudo (o padrão é "all"), e
+ * cada mudança chegaria um quadro depois (foi o que o Windows e o Mac do GitHub, com as animações desligadas, acusaram) */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
 /* o contraste alto do sistema (Windows, Android): as bordas viram as dele */
 @media (forced-colors: active) { .botao, .cartao, .aba[role="tab"][aria-selected="true"] { border: 1px solid; } }
