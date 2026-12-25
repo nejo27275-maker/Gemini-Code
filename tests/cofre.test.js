@@ -402,7 +402,12 @@ test('MCP: "${segredo:NOME}" vem do cofre na hora de ligar; num cabeçalho, só 
   assert.throws(() => mcp.comSegredos('${segredo:NAO_TEM}', { servidor: 'x' }), /Servidor MCP "x": o cofre não tem NAO_TEM/);
   // o servidor local recebe o valor no ambiente (um programa de verdade, que só conta o tamanho)
   const script = path.join(HOME, 'mcp-falso.js');
-  fs.writeFileSync(script, 'const uri = new URL(process.env.MONGODB_URI);\nconsole.log("u=" + process.env.MONGODB_URI);\nconsole.log("s=" + decodeURIComponent(uri.password));\n');
+  fs.writeFileSync(script, [
+    'const uri = new URL(process.env.MONGODB_URI);',
+    'console.log("u=" + process.env.MONGODB_URI);',
+    'console.log("s=" + decodeURIComponent(uri.password));',
+    ''
+  ].join(String.fromCharCode(10)));
   const conn = new mcp.McpConnection('mongodb', { command: process.execPath, args: [script], env: { MDB_MCP_CONNECTION_STRING: '${segredo:MONGODB_URI}' } });
   conn.start();
   const ferramentas = await conn.initialize();
