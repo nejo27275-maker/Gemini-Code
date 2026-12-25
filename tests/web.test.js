@@ -1801,6 +1801,21 @@ test('Live 1.0: a medição monotônica da primeira resposta é numérica, não 
   assert.equal(AV.latenciaEmMs(1, Infinity), null);
 });
 
+test('Live 1.0: captura não bloqueia a interface, gravação é explícita e o setup tem prazo', () => {
+  const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
+  const motor = fs.readFileSync(path.join(__dirname, '..', 'src', 'web', 'publico', 'web-base.js'), 'utf8');
+  assert.match(pagina, /createScriptProcessor\(2048, 1, 1\)/, 'blocos menores reduzem a espera no envio de áudio');
+  assert.match(pagina, /tela\.toBlob\(/, 'a codificação do quadro é assíncrona');
+  assert.match(pagina, /quadroPendente/, 'não acumula codificações de quadros');
+  assert.doesNotMatch(pagina, /tela\.toDataURL\(/, 'não codifica JPEG de forma síncrona');
+  assert.match(pagina, /new window\.MediaRecorder\(fluxoGravacao/, 'a gravação só é criada pelo botão');
+  assert.match(pagina, /microfone\.stream\.getAudioTracks\(\)/, 'inclui o microfone já autorizado no vídeo gravado');
+  assert.match(pagina, /window\.GeminiApp[\s\S]*Gravação enviada ao app/, 'usa o caminho de Downloads do app Android');
+  assert.match(motor, /setTimeout\(\(\) => ctrl\.abort\(\), 15000\)/, 'a descoberta/token não pode ficar pendurada indefinidamente');
+  assert.match(motor, /signal: ctrl\.signal/, 'o prazo cancela a requisição de rede');
+});
+
 test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, as mensagens da Live API e o token na URL (nunca a chave)', () => {
   const AV = require('../src/site/publico/aovivo-nucleo');
   // 48 kHz -> 16 kHz: um terço das amostras, sem estourar
