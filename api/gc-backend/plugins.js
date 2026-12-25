@@ -9,7 +9,7 @@ const C=[
 {id:'mcp',nome:'Conectores MCP',descricao:'Ainda requer registro seguro de servidores e permissões por conector.',pronto:()=>false}
 ];
 module.exports=async function(req,res){try{
- if(!req.headers.origin||!B.sameOrigin(req))return B.send(res,403,{erro:'Origem não permitida.'});
+ if(req.method==='POST'&&(!req.headers.origin||!B.sameOrigin(req)))return B.send(res,403,{erro:'Origem não permitida.'});
  const user=B.requireSession(req),key='gc:plugins:'+user;
  if(req.method==='GET'){const on=await B.read(key,['gemini']);return B.send(res,200,{plugins:C.map(p=>({id:p.id,nome:p.nome,descricao:p.descricao,ligado:on.includes(p.id),pronto:p.pronto()}))})}
  if(req.method!=='POST'){res.setHeader('allow','GET, POST');return B.send(res,405,{erro:'Método não permitido.'})}
