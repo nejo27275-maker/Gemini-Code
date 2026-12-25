@@ -19,8 +19,19 @@
 <div id="day-content" hidden><h3>Agenda de hoje e amanhã</h3><ul id="events"></ul><h3>Tarefas</h3><ul id="tasks"></ul><p id="emails"></p><small id="updated"></small></div>
 </section>
 <section class="card">
+<h2>Assistentes de IA</h2>
+<p>Converse com OpenAI ou Claude usando as chaves configuradas com segurança no servidor.</p>
+<label for="ai-provider">Provedor</label>
+<select id="ai-provider"><option value="openai">OpenAI</option><option value="anthropic">Claude</option></select>
+<label for="ai-prompt">Mensagem</label>
+<textarea id="ai-prompt" maxlength="12000" rows="4" placeholder="Escreva sua mensagem…" required></textarea>
+<button id="ai-send" type="button">Enviar mensagem</button>
+<p id="ai-status" role="status" aria-live="polite"></p>
+<pre id="ai-answer" aria-live="polite" hidden></pre>
+</section>
+<section class="card">
 <h2>Automações</h2>
-<p>Crie e guarde automações na sua conta web. A execução automática ainda depende de configurar o executor no servidor.</p>
+<p>Crie e guarde automações na sua conta web. A execução automática agendada ainda depende de configurar o executor no servidor.</p>
 <form id="automation-form"><label>Nome<input id="automation-name" maxlength="80" required></label><label>Descrição<input id="automation-description" maxlength="500"></label><button type="submit">Salvar automação</button></form>
 <ul id="automations"></ul>
 </section>
