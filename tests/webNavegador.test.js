@@ -41,7 +41,7 @@ const CHAVE_RUIM = `AIza${'R'.repeat(35)}`;
 // v0.96.0: as imagens que o Nano Banana "faz" (PNGs de verdade): a final e um rascunho do pensamento, que não é o resultado
 const PNG_DA_IA = require('../src/site/icones').icone(48);
 const PNG_RASCUNHO = require('../src/site/icones').icone(16);
-const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.push(String(e.message))); addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && e.reason.message) || e.reason)));';
+const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.push(`${String(e.message)} @ ${e.filename || location.href}:${e.lineno || 0}:${e.colno || 0}`)); addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));';
 // o Gemini de mentira: a lista de modelos e as respostas da fila (__respostas), em pedaços (um por leitura). A fila vive
 // no sessionStorage da aba: ela passa de uma página para a outra, como a conversa.
 const GEMINI_FALSO = `
