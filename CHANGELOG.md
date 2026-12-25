@@ -49,6 +49,9 @@
 - **O texto pela metade não some mais** se você trocar de app enquanto a página abre: ela gravava a caixa ainda vazia por cima
   do que você tinha escrito.
 - **Com as animações do aparelho desligadas,** cada mudança na tela vale na hora.
+- **O topo do chat numa janela média** (1200 px, com os aliados) cortava o nome das escolhas; agora cada uma aparece inteira.
+- **Comando em segundo plano com segredos:** a última linha da saída podia faltar logo depois de ele terminar.
+- **No Mac,** fechar uma janela que já tinha fechado dizia que faltava permissão; agora diz que ela já não está aberta.
 - **Marcar a prova sem o ano:** em dezembro, `--prova 10/02` agora é o fevereiro que vem; antes dizia que já tinha passado.
 - **`<br>` no título de uma tabela** quebra a linha, também quando a IA manda a marca já escapada (`&lt;br&gt;`).
 

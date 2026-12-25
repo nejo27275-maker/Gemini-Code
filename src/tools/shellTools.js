@@ -237,8 +237,10 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
       fluxo.on('close', () => { escrever(f.fim()); if (--abertos === 0) { try { fs.closeSync(fd); } catch { /* já fechado */ } } });
     }
   } else fs.closeSync(fd);
+  // com segredos, a saída passa por aqui e pode chegar um instante depois de o comando terminar (v0.110.0: shell_status espera)
+  const saidaInteira = comSegredos ? Promise.all([filho.stdout, filho.stderr].map((x) => new Promise((ok) => { x.once('close', ok); }))) : null;
   if (prep) { filho.stdio[3].on('error', () => { /* bwrap saiu antes de ler o filtro */ }); filho.stdio[3].end(prep.bpf); }
-  const item = { id, command, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
+  const item = { id, command, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null, saidaInteira };
   filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
   filho.on('error', (err) => { item.codigo = `erro: ${err.message}`; });
   segundoPlano.set(id, item);
@@ -266,7 +268,7 @@ function estadoDe(item, prefixo = '') {
   return grupoVivo(item) ? `${fim}, mas deixou processos rodando no grupo — encerre com encerrar: true` : fim;
 }
 
-function statusSegundoPlano(args) {
+async function statusSegundoPlano(args) {
   if (!args.id) {
     if (!segundoPlano.size) return 'Nenhum comando em segundo plano nesta sessão.';
     return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${mascararSegredos(i.command)}`).join('\n');
@@ -275,6 +277,8 @@ function statusSegundoPlano(args) {
   if (!item) return `Erro: não há comando em segundo plano com id "${args.id}". Chame shell_status sem id para listar.`;
   if (args.encerrar) encerrarGrupo(item);
   const n = Math.min(400, Math.max(1, Math.floor(Number(args.linhas)) || 40));
+  // terminou: espera o fim da saída (no máximo 1 s: um processo que ele deixou rodando pode segurar a saída aberta)
+  if (item.codigo !== null && item.saidaInteira) await Promise.race([item.saidaInteira, new Promise((ok) => { setTimeout(ok, 1000).unref(); })]);
   // o grupo pode morrer antes do evento 'exit' chegar: sem código ainda, é "encerrando", não "rodando"
   const estado = args.encerrar && (item.codigo === null || grupoVivo(item)) ? 'encerrando (sinal enviado)' : estadoDe(item, 'exit ');
   return `${item.id}: ${estado} — ${mascararSegredos(item.command)}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
