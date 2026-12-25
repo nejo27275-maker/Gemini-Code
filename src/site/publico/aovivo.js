@@ -131,8 +131,8 @@
       controles();
     }
     if (r.interrompido) { calar(); falaIA = null; }
-    if (r.audios.length && latenciaPendenteDesde && latenciaMedida === null) {
-      latenciaMedida = AV.latenciaEmMs(latenciaPendenteDesde, performance.now());
+    if (r.audios.length && latenciaInicioDesdeAudio && latenciaMedida === null) {
+      latenciaMedida = AV.latenciaEmMs(latenciaInicioDesdeAudio, performance.now());
       elLatencia.textContent = latenciaMedida === null
         ? 'Primeira resposta: medição indisponível'
         : `Primeiro áudio recebido: ${latenciaMedida.toFixed(1)} ms desde o início do envio do microfone`;
@@ -275,7 +275,9 @@
     falaVoce = null;
     falaIA = null;
     if (avisar) status('Conversa encerrada.');
-    latenciaInicioDesdeAudio = 0;\n    latenciaMedida = null;\n    elLatencia.textContent = 'Primeira resposta: aguardando medição';
+    latenciaInicioDesdeAudio = 0;
+    latenciaMedida = null;
+    elLatencia.textContent = 'Primeira resposta: aguardando medição';
     controles();
   }
 
