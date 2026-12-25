@@ -76,6 +76,7 @@ test('estudo no terminal: "gemini-code estudo plano" monta o plano até a prova 
   // a data como a pessoa escreve (o ano é o de agora) e em AAAA-MM-DD
   assert.equal(C.diaDaProva('10/12', agora), '2026-12-10');
   assert.equal(C.diaDaProva('2027-01-15', agora), '2027-01-15');
+  assert.equal(C.diaDaProva('10/02', agora), '2027-02-10', 'sem o ano, em dezembro, fevereiro é o que vem');
   // os erros dizem o que fazer
   const erro = async (args, re) => { const x = await C.executar(['plano', ...args], { agora }); assert.equal(x.codigo, 1); assert.match(textos(x), re); };
   await erro([], /data da prova/);

@@ -46,7 +46,29 @@
   `avisarAoTerminar` na config muda os segundos; 0 desliga.
 - **A trava dos arquivos protegidos ficou 3 vezes mais rápida** (1,46 ms → 0,49 ms por arquivo, medido no mesmo computador),
   com o mesmo resultado. Era ela que fazia a engenharia reversa estourar o tempo com a máquina ocupada.
+- **Marcar a prova sem o ano:** em dezembro, `--prova 10/02` agora é o fevereiro que vem; antes dizia que já tinha passado.
 - **`<br>` no título de uma tabela** quebra a linha, também quando a IA manda a marca já escapada (`&lt;br&gt;`).
+
+**Instalar com um comando, e atualizar sem medo**
+
+- **Uma linha instala tudo:** `instalar.sh` no Termux, no Linux e no Mac; `instalar.ps1` no Windows. Se faltar o Node 22 ou
+  o Git, ele diz e pergunta antes. No Linux e no Mac, o Node vem do nodejs.org, conferido pelo SHA-256, numa pasta só dele.
+- **Cada erro diz o que houve e o que fazer.** Rodar de novo atualiza e não apaga nada seu; um download cortado no meio não
+  instala pela metade.
+- **`gemini-code atualizar` confere a versão nova antes de ficar com ela:** se ela não abrir no seu aparelho, volta sozinho
+  para a de antes. Se ela precisar de um Node mais novo, avisa e não muda nada. Se as dependências mudaram, instala.
+- **Testado em máquinas limpas do GitHub** (Windows, Mac e Linux) a cada mudança: `.github/workflows/instalar.yml`.
+
+**README e guia novos**
+
+- O README diz em uma tela o que é, como instalar e como fica. `docs/GUIA.md` tem um exemplo de cada função principal, e os
+  marcados rodam de verdade na suíte. O texto antigo está inteiro em `docs/HISTORICO.md`.
+
+**Voz ao vivo 1.0**
+
+- **Só com modelos que o Google põe no plano grátis,** e você confirma antes de cada conversa que o projeto da chave não tem
+  cobrança. O modelo usado e o tempo até a primeira resposta aparecem na tela.
+- **Gravar a câmera ou a tela com o microfone,** só com o toque no botão e com o aviso à vista; o vídeo fica no aparelho.
 
 **A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
 

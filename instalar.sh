@@ -58,8 +58,7 @@ baixar_codigo() {
   if [ -d "$PASTA/.git" ]; then
     passo "O gemini-code já está em $PASTA: trazendo a versão nova"
     # só avança: um arquivo mexido à mão nunca é descartado por aqui
-    if git -C "$PASTA" fetch --quiet --depth 1 origin "+refs/heads/$RAMO:refs/remotes/origin/$RAMO" </dev/null \
-      && { [ "$(git -C "$PASTA" rev-parse HEAD)" = "$(git -C "$PASTA" rev-parse "refs/remotes/origin/$RAMO")" ] || atualizar_pasta; }; then
+    if atualizar_pasta; then
       diz 'Pronto.'
     else
       diz 'Aviso: não deu para trazer a versão nova agora; sigo com a que já está aqui. Depois: gemini-code atualizar'
@@ -81,8 +80,10 @@ baixar_codigo() {
 }
 
 atualizar_pasta() { # o "gemini-code atualizar" confere a versão nova antes de ficar com ela; sem um Node que sirva, o git
-  if [ -n "${NODE:-}" ] && [ -f "$PASTA/src/atualizar.js" ]; then "$NODE" "$PASTA/bin/gemini-code.js" atualizar --ramo "$RAMO" </dev/null
-  else git -C "$PASTA" merge --quiet --ff-only "refs/remotes/origin/$RAMO" </dev/null; fi
+  if [ -n "${NODE:-}" ] && [ -f "$PASTA/src/atualizar.js" ]; then "$NODE" "$PASTA/bin/gemini-code.js" atualizar --ramo "$RAMO" </dev/null; return $?; fi
+  # sem --depth: numa cópia rasa, ele cortaria a ligação entre a versão daqui e a nova, e o git não saberia avançar
+  git -C "$PASTA" fetch --quiet origin "+refs/heads/$RAMO:refs/remotes/origin/$RAMO" </dev/null \
+    && git -C "$PASTA" merge --quiet --ff-only "refs/remotes/origin/$RAMO" </dev/null
 }
 
 achar_node() {

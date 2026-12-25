@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 
 const RAIZ = path.join(__dirname, '..');
 const PASTAS = ['src', 'bin', 'app', 'docs', 'scripts', 'evals', '.github'];
-const SOLTOS = ['README.md', 'CHANGELOG.md', 'AGENTS.md', 'install.sh', 'package.json', 'eslint.config.js'];
+const SOLTOS = ['README.md', 'CHANGELOG.md', 'AGENTS.md', 'install.sh', 'instalar.sh', 'instalar.ps1', 'package.json', 'eslint.config.js'];
 const EXTENSOES = /\.(js|cjs|mjs|json|md|html|css|sh|java|xml|yml|yaml|webmanifest)$/;
 // os de formatação (categoria Cf), menos o hífen suave (U+00AD), e os separadores de linha e de parágrafo
 const INVISIVEL = /[\p{Cf}\u2028\u2029]/u;
