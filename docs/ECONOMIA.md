@@ -20,25 +20,36 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
   - o modelo continua vendo tudo, porque o resultado anterior segue no histórico;
   - se o arquivo mudou, o resultado é outro e vai inteiro;
   - quando o histórico é resumido para caber, a memória das leituras é esquecida e a leitura vai inteira de novo.
+- **Uma pergunta é um pedido só (v0.107.0):** o "Melhorar o pedido" era um pedido a mais em toda mensagem; agora só
+  entra quando você pede para criar algo.
+- **Aprender sozinha (v0.107.0) quase nunca custa um pedido a mais:** só quando você ensinou, corrigiu ou disse como quer a
+  resposta, e no máximo 30 por dia, com o modelo rápido. As anotações que vão com a pergunta têm teto (cerca de 3.600
+  letras no total). Um estudo gasta 3 pedidos. Para desligar: `gemini-code aprender desligar`. Veja `docs/APRENDER.md`.
 - **Ferramentas sob demanda:** saúde, câmera, redes, celular, video game, proteção, design e as outras só entram
   quando um aliado ou a página precisa delas.
-- **Medir:** o `/custo` mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.
+- **Medir:** embaixo de cada resposta do chat, o tempo e os tokens (v0.107.0); o `/custo` do terminal mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.
 
 ## O pensamento (você escolhe)
 
 ```bash
-gemini-code config set-pensamento auto        # o padrão: o modelo decide (esforço máximo)
+gemini-code config set-pensamento auto        # o padrão: na medida do pedido (um pedido simples pensa pouco)
 gemini-code config set-pensamento economico   # pensa à vontade no começo de cada pedido e pouco nos passos de ferramenta
 gemini-code config set-pensamento baixo       # pouco pensamento em tudo: o mais barato
 gemini-code config set-pensamento alto        # muito pensamento em tudo: o mais caro
 ```
 
+- **O "auto" (v0.107.0):** o gemini-code olha o pedido no aparelho, sem gastar nada:
+  - um pedido simples ("oi", "qual é a capital da Austrália?") pensa pouco, então responde logo e custa menos;
+  - conta, código, análise, saúde, lei e dinheiro ficam com o modelo, que pensa o que precisar;
+  - na dúvida, o pedido conta como mais difícil do que é;
+  - depois do primeiro passo (uma ferramenta), quem decide é o modelo.
 - **Por que "economico" quase não perde nada:** o plano da tarefa é feito no primeiro passo, com o pensamento livre.
   Os passos seguintes (ler um arquivo, rodar um teste, editar) raramente precisam pensar muito.
 - **O campo certo para cada família:**
   - Gemini 3 em diante: `thinkingLevel` `low`/`high`, os dois níveis que todos os modelos aceitam;
   - Gemini 2.5: `thinkingBudget` 1024 ou dinâmico;
-  - os outros modelos ficam como estão.
+  - Gemma (v0.107.0): só o `high`, no Ultra ou no `alto`;
+  - as outras IAs: o esforço de cada uma (`docs/IAS.md`).
 - **Se a API recusar** o campo num modelo, o pedido vai de novo sem ele, e o modelo fica anotado para não receber mais
   nesta execução.
 

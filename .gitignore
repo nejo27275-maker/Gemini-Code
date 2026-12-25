@@ -23,3 +23,7 @@ teste-design/
 
 # a versão web montada (npm run build:vercel; a Vercel monta a dela)
 /dist/
+
+# o app do Android montado (app/android/construir.sh): a pasta de trabalho tem a chave de assinatura de teste
+/app/android/build/
+/app/android/gemini-code.apk*

@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Bichinho</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-bichinho-192.png">
 <link rel="apple-touch-icon" href="/icone-bichinho-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/bichinho.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -62,7 +64,7 @@
       <h2 id="t-conversa" class="secao-titulo">Conversar</h2>
       <form id="form" class="conversa-form">
         <label for="texto" class="so-leitor">Mensagem para o bichinho</label>
-        <textarea id="texto" rows="2" maxlength="4000" placeholder="Fale com o seu bichinho…"></textarea>
+        <textarea id="texto" rows="2" placeholder="Fale com o seu bichinho…" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
         <div class="conversa-botoes">
           <button id="btn-mic" class="botao icone" type="button" aria-label="Falar" title="Falar (o reconhecimento de voz do navegador)" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -132,6 +134,9 @@
 </dialog>
 
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/bichinho-nucleo.js"></script>
 <script src="/bichinho.js"></script>
 </body>

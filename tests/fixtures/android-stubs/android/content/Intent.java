@@ -1,6 +1,8 @@
 package android.content;
 
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Parcelable;
 
 public class Intent {
     public static final String ACTION_VIEW = "android.intent.action.VIEW";
@@ -17,5 +19,7 @@ public class Intent {
     public Intent putExtra(String name, String value) { return this; }
     public Intent putExtra(String name, String[] value) { return this; }
     public Intent putExtra(String name, boolean value) { return this; }
+    public Intent putExtra(String name, Parcelable value) { return this; }
+    public Bundle getBundleExtra(String name) { return null; }
     public Intent addFlags(int flags) { return this; }
 }

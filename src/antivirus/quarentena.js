@@ -18,7 +18,7 @@ const dir = () => require('../config').QUARENTENA_DIR;
 
 function sha256DoArquivo(p) {
   const h = crypto.createHash('sha256');
-  const fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+  const fd = require('../caminhos').abrirSemLink(p);
   try {
     const buf = Buffer.alloc(1024 * 1024);
     let n;

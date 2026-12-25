@@ -800,7 +800,7 @@ test('ferramentas (0.95.0): o convidado não gera nem recupera vídeo nem gera f
   assert.match(await midia.execute('video', { acao: 'recuperar' }), /precisa de "id"/);
   assert.match(await midia.execute('video', { acao: 'recuperar', id: { toString: 1 } }), /precisa de "id"/);
   assert.equal(await midia.execute('video', { acao: 'recuperar', id: ' v1_abcdef12 ' }),
-    `Vídeo recuperado (sem gerar de novo nem cobrar): ${path.join('videos', 'video-recuperado.mp4')}`);
+    'Vídeo recuperado (sem gerar de novo nem cobrar): videos/video-recuperado.mp4');
   assert.deepEqual(usos, [['recuperar', 'v1_abcdef12']]);
 
   imagemTools._testar({ papel: () => 'guest', loadConfig: () => ({ confirmarMidia: false }) });

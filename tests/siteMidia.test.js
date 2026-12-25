@@ -12,6 +12,7 @@ process.env.USERPROFILE = HOME;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const site = require('../src/site/servidor');
 const midiaGerada = require('../src/midiaGerada');
 
@@ -151,8 +152,8 @@ test('envio: guarda em midia-recebida (com .gitignore), nunca sobrescreve, e ví
   assert.ok(fs.readFileSync(path.join(s.recebida, 'praia.png')).equals(PNG));
   assert.equal(fs.readFileSync(path.join(s.recebida, '.gitignore'), 'utf8').trim().split('\n').pop(), '*', 'as fotos não vão para o git');
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(path.join(s.recebida, 'praia.png')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(s.recebida).mode & 0o777, 0o700);
+    conferirModo(path.join(s.recebida, 'praia.png'), 0o600);
+    conferirModo(s.recebida, 0o700);
   }
   const r2 = json(await enviar(s.porta, Buffer.concat([PNG, Buffer.from([0])]), { nome: 'praia.png' }));
   assert.equal(r2.caminho, 'midia-recebida/praia-2.png', 'mesmo nome: vira -2');

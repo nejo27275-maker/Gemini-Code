@@ -12,13 +12,18 @@ const android = path.join(root, 'app', 'android');
 const source = path.join(android, 'src', 'br', 'geminicode', 'app');
 const temJava = spawnSync('javac', ['-version'], { encoding: 'utf8' }).status === 0;
 
-test('Camera2 nativa exige permissão, não abre câmera externa e não pede internet', () => {
+test('Camera2 nativa exige permissão, não abre câmera externa e não manda nada pela internet', () => {
   const manifest = fs.readFileSync(path.join(android, 'AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /uses-permission android:name="android\.permission\.CAMERA"/);
   assert.match(manifest, /uses-feature android:name="android\.hardware\.camera\.any" android:required="false"/);
   assert.match(manifest, /android:name="\.CameraNativa"/);
   assert.match(manifest, /android:label="@string\/nome_camera"/);
-  assert.doesNotMatch(manifest, /android\.permission\.INTERNET/);
+  // v0.107.0: o app passou a ter o chat dentro, e o chat precisa da internet. O que vale para a câmera continua valendo:
+  // o código dela não tem como mandar nada (nenhuma classe de rede, de página ou de compartilhar)
+  for (const nome of ['CameraNativa', 'CameraMonitorService', 'FrameMotionDetector']) {
+    const classe = fs.readFileSync(path.join(source, `${nome}.java`), 'utf8');
+    assert.doesNotMatch(classe, /java\.net\.|javax\.net|HttpURLConnection|\bSocket\b|\bURL\(|openConnection|DownloadManager|WebView|ACTION_SEND|https?:\/\//, nome);
+  }
   const java = fs.readFileSync(path.join(source, 'CameraNativa.java'), 'utf8');
   assert.match(java, /CameraManager/);
   assert.match(java, /openCamera\(/);

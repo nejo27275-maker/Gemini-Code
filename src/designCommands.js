@@ -52,7 +52,7 @@ const CSP_SOZINHO = [
 function htmlSozinho(html, { modelo }) {
   let s = html
     .replace('<meta name="gc-modo" content="site">', `<meta name="gc-modo" content="sozinho">\n<meta name="gc-modelo" content="${modelo}">\n<meta http-equiv="Content-Security-Policy" content="${CSP_SOZINHO}">`)
-    .replace(/(href|src)="\/(design\.css|design\.js|design-nucleo\.js|comum\.js|manifest\.webmanifest|icone-192\.png)"/g, '$1="$2"')
+    .replace(/(href|src)="\/(design\.css|escrita\.css|sistema\.css|design\.js|design-nucleo\.js|comum\.js|markdown-nucleo\.js|formula-nucleo\.js|manifest\.webmanifest|icone-192\.png)"/g, '$1="$2"')
     .replace('<title>Gemini Code — Design</title>', '<title>Gemini Design</title>');
   if (!s.includes('content="sozinho"')) throw new Error('a página de design mudou: não achei a marca do modo');
   if (/(href|src)="\/(?!\/)/.test(s.replace(/href="\/chat"/, ''))) throw new Error('a página de design ainda tem um caminho absoluto');
@@ -71,8 +71,8 @@ const MANIFESTO_SOZINHO = {
 };
 const SW_SOZINHO = `/* sw.js — o Gemini Design sozinho abre sem internet (os designs ficam no aparelho; só a IA precisa de rede). */
 'use strict';
-const CACHE = 'gemini-design-0.59.0';
-const ARQUIVOS = ['./', 'index.html', 'design.js', 'design-nucleo.js', 'design.css', 'comum.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
+const CACHE = 'gemini-design-0.110.0';
+const ARQUIVOS = ['./', 'index.html', 'design.js', 'design-nucleo.js', 'design.css', 'escrita.css', 'sistema.css', 'comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
@@ -118,6 +118,8 @@ function exportarApp(pasta, { modelo = 'gemini-3.6-flash' } = {}) {
   const arquivos = {
     'index.html': htmlSozinho(ler('design.html').toString('utf8'), { modelo: modeloOk }),
     'design.js': ler('design.js'), 'design-nucleo.js': ler('design-nucleo.js'), 'design.css': ler('design.css'), 'comum.js': ler('comum.js'),
+    // v0.107.0: o que a IA escreve (o Markdown, as contas e a aparência deles)
+    'markdown-nucleo.js': ler('markdown-nucleo.js'), 'formula-nucleo.js': ler('formula-nucleo.js'), 'escrita.css': ler('escrita.css'), 'sistema.css': ler('sistema.css'),
     'manifest.webmanifest': `${JSON.stringify(MANIFESTO_SOZINHO, null, 2)}\n`, 'sw.js': SW_SOZINHO,
     'icone-192.png': icone(192), 'icone-512.png': icone(512), 'icone-mascara-512.png': icone(512, { mascaravel: true }),
     'LEIA-ME.txt': LEIA_ME(pasta),

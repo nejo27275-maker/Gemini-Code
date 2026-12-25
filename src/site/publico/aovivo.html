@@ -11,6 +11,7 @@
 <link rel="icon" href="/icone-192.png">
 <link rel="stylesheet" href="/dia.css">
 <link rel="stylesheet" href="/aovivo.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div class="app">
@@ -38,9 +39,18 @@
         <span>Tela</span>
       </button>
       <button id="btn-parar" class="botao" type="button" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg>
         <span>Parar</span>
       </button>
+      <button id="btn-gravar" class="botao" type="button" disabled aria-pressed="false">Gravar vídeo</button>
+      <span id="indicador-gravacao" class="indicador-gravacao" hidden>● GRAVANDO</span>
+      <output id="modelo" class="latencia" aria-live="polite">Modelo: aguardando seleção</output>
+      <output id="latencia" class="latencia" aria-live="polite">Primeira resposta: aguardando medição</output>
+      <label class="confirmacao-custo">
+        <input id="confirmar-free-tier" type="checkbox">
+        <span>Confirmei no Google AI Studio que este projeto está no Free Tier, sem faturamento vinculado. A API não permite ao Gemini Code verificar isso; em projeto pago, o uso pode gerar cobrança. No Free Tier, áudio, vídeo, texto e respostas podem ser usados pelo Google para melhorar produtos e podem passar por revisão humana. Não mostre senhas, dados pessoais ou conteúdo confidencial.</span>
+      </label>
+
     </div>
     <video id="previa" class="previa" muted playsinline hidden></video>
     <ol id="falas" class="falas" aria-live="polite" aria-label="O que foi dito"></ol>

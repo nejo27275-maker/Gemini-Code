@@ -189,6 +189,26 @@ test('falha de gravação no meio restaura os arquivos já gravados', async () =
   assert.equal(ler(b), 'dois');
 });
 
+test('dois arquivos com números que só diferem depois de 53 bits (NTFS) são dois arquivos: cada um recebe a sua edição', async () => {
+  const dir = projeto();
+  const a = criar(dir, 'a.txt', 'um');
+  const b = criar(dir, 'b.txt', 'dois');
+  const original = fs.statSync;
+  const base = 2n ** 60n;
+  fs.statSync = function (p, o) {
+    const st = original.call(this, p, o);
+    const n = path.basename(String(p)) === 'a.txt' ? 1n : path.basename(String(p)) === 'b.txt' ? 2n : 0n;
+    if (n) Object.defineProperty(st, 'ino', { value: o && o.bigint ? base + n : Number(base + n) });
+    return st;
+  };
+  let r;
+  try {
+    r = await editar([{ path: a, old_text: 'um', new_text: 'UM' }, { path: b, old_text: 'dois', new_text: 'DOIS' }]);
+  } finally { fs.statSync = original; }
+  assert.match(r, /^Editado: /, r);
+  assert.deepEqual([ler(a), ler(b)], ['UM', 'DOIS']);
+});
+
 test('se a restauração também falhar, avisa e aponta o backup', async () => {
   const dir = projeto();
   const a = criar(dir, 'a.txt', 'um');

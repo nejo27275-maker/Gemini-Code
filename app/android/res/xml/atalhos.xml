@@ -1,21 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Os atalhos do ícone "Gemini Code" (v0.105.0; segurar o ícone): as conversas, o modo voz e os modos do chat. Cada um
-     abre uma atividade deste app com o comando fixo dela (nada de fora entra no comando). -->
+<!-- Os atalhos do ícone "Gemini Code" (v0.105.0; segurar o ícone): as conversas, o modo voz, os modos do chat e uma
+     conversa nova. Cada um abre um lugar fixo deste app (App.lugarDe): nada de fora entra no endereço. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="conversas" android:enabled="true" android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/atalho_conversas" android:shortcutLongLabel="@string/w_conversas_desc">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirConversas" />
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="conversas"
+        android:shortcutLongLabel="@string/w_conversas_desc"
+        android:shortcutShortLabel="@string/atalho_conversas">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="br.geminicode.app.AbrirConversas"
+            android:targetPackage="br.geminicode.app" />
     </shortcut>
-    <shortcut android:shortcutId="voz" android:enabled="true" android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/w_voz" android:shortcutLongLabel="@string/w_voz_desc">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirVoz" />
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="voz"
+        android:shortcutLongLabel="@string/w_voz_desc"
+        android:shortcutShortLabel="@string/w_voz">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="br.geminicode.app.AbrirVoz"
+            android:targetPackage="br.geminicode.app" />
     </shortcut>
-    <shortcut android:shortcutId="medicina" android:enabled="true" android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/atalho_medicina" android:shortcutLongLabel="@string/atalho_medicina_desc">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirMedicina" />
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="medicina"
+        android:shortcutLongLabel="@string/atalho_medicina_desc"
+        android:shortcutShortLabel="@string/atalho_medicina">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="br.geminicode.app.AbrirMedicina"
+            android:targetPackage="br.geminicode.app" />
     </shortcut>
-    <shortcut android:shortcutId="cyber" android:enabled="true" android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/atalho_cyber" android:shortcutLongLabel="@string/atalho_cyber_desc">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirCyber" />
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="cyber"
+        android:shortcutLongLabel="@string/atalho_cyber_desc"
+        android:shortcutShortLabel="@string/atalho_cyber">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="br.geminicode.app.AbrirCyber"
+            android:targetPackage="br.geminicode.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="nova"
+        android:shortcutLongLabel="@string/atalho_nova"
+        android:shortcutShortLabel="@string/atalho_nova">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="br.geminicode.app.AbrirNova"
+            android:targetPackage="br.geminicode.app" />
     </shortcut>
 </shortcuts>

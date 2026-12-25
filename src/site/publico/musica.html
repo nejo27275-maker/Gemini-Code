@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#2e1065">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Estúdio de música</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-musica-192.png">
 <link rel="apple-touch-icon" href="/icone-musica-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/musica.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -48,7 +50,7 @@
     <section id="painel-criar" class="painel" role="tabpanel" aria-labelledby="aba-criar">
       <div class="cartao">
         <div class="campos">
-          <label class="campo largo2">Nome<input id="m-titulo" type="text" maxlength="60" autocomplete="off"></label>
+          <label class="campo largo2">Nome<input id="m-titulo" type="text" maxlength="60" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
           <label class="campo">Andamento (bpm)<input id="m-bpm" type="number" min="40" max="220" step="1" inputmode="numeric"></label>
           <label class="campo">Compassos<input id="m-compassos" type="number" min="1" max="64" step="1" inputmode="numeric"></label>
           <label class="campo">Tempos por compasso<select id="m-compasso"></select></label>
@@ -98,7 +100,7 @@
         </div>
         <p class="explica pequeno">Toque num quadrado para pôr uma nota (e ouvir); toque de novo para tirar. As linhas claras são as notas do tom.</p>
         <div class="grade-rolagem">
-          <div id="grade" class="grade" role="grid" aria-label="Notas da faixa"></div>
+          <div id="grade" class="grade" role="group" aria-label="Notas da faixa"></div>
         </div>
         <canvas id="visual" class="visual" width="600" height="80" aria-hidden="true"></canvas>
       </div>
@@ -120,7 +122,7 @@
         <p class="explica pequeno">Teste o instrumento:</p>
         <div id="c-teclado" class="teclado" aria-label="Teclado de teste"></div>
         <div class="campos">
-          <label class="campo largo2">Nome do instrumento<input id="c-nome" type="text" maxlength="30" value="Meu instrumento" autocomplete="off"></label>
+          <label class="campo largo2">Nome do instrumento<input id="c-nome" type="text" maxlength="30" value="Meu instrumento" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         </div>
         <div class="botoes">
           <button id="btn-usar-amostra" class="botao primario" type="button">Usar na música</button>
@@ -157,9 +159,9 @@
     <section id="painel-efeitos" class="painel" role="tabpanel" aria-labelledby="aba-efeitos" hidden>
       <div class="cartao">
         <p class="explica">Escreva o som que você quer: ele é feito aqui no aparelho, sem IA e sem internet. Dá para juntar até 4 sons ("chuva forte com trovão") e dizer a força, quantas vezes, o ritmo, grave ou agudo e os segundos.</p>
-        <form id="ef-form">
+        <form id="ef-form" autocomplete="off">
           <div class="campos">
-            <label class="campo largo2">O som<input id="ef-descricao" type="text" maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="chuva forte com trovão"></label>
+            <label class="campo largo2">O som<input id="ef-descricao" type="text" maxlength="300" enterkeyhint="go" placeholder="chuva forte com trovão" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
             <label class="campo">Segundos (se quiser)<input id="ef-segundos" type="number" min="0.1" max="60" step="0.1" inputmode="decimal"></label>
           </div>
           <div class="botoes">
@@ -239,12 +241,14 @@
       <button class="chip" type="button" data-pedido="Explique esta música como um professor: o tom, os acordes, o ritmo e o que eu posso tentar mudar.">Explicar a música</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Peça uma música, uma melodia, acordes…" aria-label="Pergunta para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Peça uma música, uma melodia, acordes…" aria-label="Pergunta para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/musica-nucleo.js"></script>
 <script src="/descricao-nucleo.js"></script>
 <script src="/efeitos-nucleo.js"></script>

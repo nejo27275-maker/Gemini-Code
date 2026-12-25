@@ -1,12 +1,12 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora)
 
 ## 1. A versão web: `gemini-code webapp`
 
 É o gemini-code para **qualquer navegador**, sem Termux. Desde a v0.88.0 ela é **o próprio site do celular**, com as
 mesmas páginas e o mesmo jeito de usar: o chat é a página principal, e o menu (☰) leva às conversas guardadas, ao
-Estudo, ao Xadrez, à Música, ao Treino, ao Design, à Bíblia (v0.101.0), ao Criar site, à Chave e senha e aos Ajustes.
-Não tem as ferramentas do celular (arquivos, comandos, TV, Google, automações): essas são só do gemini-code do Termux,
-e os botões delas não aparecem.
+Estudo, ao Xadrez, à Música, ao Treino, ao Design, à Bíblia (v0.101.0), ao Meu dia, às Automações, ao editor de vídeo, às
+Chaves (v0.105.0), ao Criar site, à Chave e senha e aos Ajustes. O que precisa do aparelho (arquivos, comandos, TV,
+câmeras) funciona com o gemini-code dele ligado na página **Aparelho** (v0.105.0): cada pedido só roda com o seu "s" lá.
 
 **Usar neste aparelho:**
 
@@ -30,8 +30,8 @@ gemini-code webapp exportar ./gemini-web
 - **O comando não publica nada sozinho:** publicar é com a sua conta no serviço que você escolher.
 - A pasta não pode ser a da configuração (`~/.gemini-code`), nem ter coisa dentro.
 
-**O site não tem servidor:** a conversa vai do navegador direto para o Google, com a chave de quem usa. Quem publica não
-vê a chave de ninguém.
+**O site não tem servidor:** a conversa vai do navegador direto para o Google (ou para a IA que a pessoa escolheu), com a
+chave de quem usa. Quem publica não vê a chave de ninguém.
 
 ### As páginas (v0.88.0)
 
@@ -46,12 +46,19 @@ vê a chave de ninguém.
 | `/voz` | o modo voz (v0.99.0): a esfera animada, o microfone, a fala e o holograma | a conversa, falada (as figurinhas viram o nome delas) |
 | `/bichinho` | o bichinho companheiro (v0.99.0): o Tuim, os nomes, chamar pelo nome, levar para outro aparelho | responde como o companheiro (o estado dele vai junto, como dado) |
 | `/biblia` | a Bíblia (v0.101.0): ler, ouvir, buscar, o versículo do dia, o plano de leitura e os favoritos, com a tradução que você escolhe (abaixo) | lê o capítulo aberto e usa a ferramenta `biblia` (a mesma do celular) para ler e buscar outros trechos |
+| `/aprendizado` | "O que eu aprendi" (v0.107.0): o que a IA anotou com você, ensinar, estudar um assunto, corrigir, desfazer, apagar e levar para outro aparelho (`docs/APRENDER.md`) | estuda com a IA que responde no chat |
+| `/aliados` | os aliados (v0.110.0): criar com a IA ou à mão, 12 prontos, a memória e os arquivos de cada um | no chat, o aliado escolhido (ou `@nome`) responde com o papel, a memória e os arquivos dele |
+| `/oficina` | a Oficina (v0.110.0): É golpe?, senha, cofre de arquivos, foto, vídeo com fotos, holograma, prancheta, agenda, telefone, projeto e dúvidas de código | não usa IA |
+| `/minha-voz` | a cópia da própria voz (v0.110.0), pela ElevenLabs, com a frase de autorização | o Gemini só transcreve a frase, para conferir |
+| `/estudo-gamer` e `/missao-saber` | os dois apps de estudo em forma de jogo (v0.110.0, a pasta `site/`) | o tutor, com a chave do Gemini guardada no site |
 | `/web` | o app: Criar site, Chave e senha, Ajustes | o criador de sites |
 
 - **O "servidor" fica no próprio navegador** (`web-api.js`): as páginas fazem os mesmos pedidos que fazem no celular
   (`/api/conversa`, `/api/historico`, `/api/conversas/...`), e ele responde ali mesmo, conferindo o que cada página
-  manda com os mesmos núcleos do celular (`contexto-nucleo.js`, `conversas-nucleo.js`, os das páginas). A única
-  conexão que sai é com o Google: a CSP de cada página só deixa `generativelanguage.googleapis.com`.
+  manda com os mesmos núcleos do celular (`contexto-nucleo.js`, `conversas-nucleo.js`, os das páginas). A CSP de cada
+  página só deixa `generativelanguage.googleapis.com`, e mais o que ela precisa: o chat, a voz e as Chaves, os endereços
+  oficiais das outras IAs; o chat, a voz e "O que eu aprendi", a Wikipédia (só o assunto do estudo, sem cookie); o Meu dia
+  e as Automações, o Google e a previsão do tempo.
 - **Cada página** (sem as ferramentas do celular; o chat tem uma só, a de criar imagem, explicada abaixo em "Criar
   imagem no chat"):
   - **o tutor do estudo** escreve os cartões num bloco ` ```cartoes ` (um por linha, "pergunta ; resposta"); o núcleo
@@ -69,25 +76,27 @@ vê a chave de ninguém.
     favoritos são botões da página.
 - **A conversa é da aba**, como no celular: passar do chat para o xadrez continua a mesma conversa. Uma aba nova começa
   uma conversa nova, e as anteriores ficam na lista do menu.
-- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, as Automações e os Plugins. Uma rota dessas
-  responde "isso é só no gemini-code do celular". (Fotos, áudios e vídeos no chat funcionam aqui: v0.101.0 e v0.102.0,
-  abaixo.) Por quê:
-  - **Automações:** uma automação ligada precisa do serviço de rotinas rodando no aparelho; num navegador não há onde
-    rodar o que ficou marcado.
-  - **Meu dia:** a entrada no Google é por um endereço local (`http://127.0.0.1:porta/`), que uma página na internet não
-    tem, e o tempo vem de outro site (`api.open-meteo.com`), que a CSP da versão web não deixa (só o Google).
-  - **Chaves e Plugins:** mexem no `~/.gemini-code` (a chave do Google, o cofre, as ferramentas extras), que só existe
-    no celular. A chave do Gemini da versão web fica no cofre do navegador, na aba "Chave e senha".
-  - **Editar, cortar e legendar vídeo e áudio:** no celular são programas do aparelho (ffmpeg, Whisper), que não
-    existem no navegador. Mandar uma foto, um áudio ou um vídeo para a IA ver e ouvir funciona aqui: o próprio
-    navegador abre e prepara (v0.101.0 e v0.102.0). Um áudio de mais de 10 minutos e o som de um vídeo de mais de 15
-    minutos continuam pelo celular.
-  - **As outras IAs (v0.100.0):** o Claude, o GPT, o DeepSeek, o OpenRouter, o Groq, a Mistral e o Grok funcionam
-    no terminal e no site do celular (`docs/IAS.md`). Aqui, a CSP só deixa falar com o Google, e cada página
-    conversa só com o Gemini.
+- **Quem responde (v0.107.0):** o botão no topo do chat abre a janela com todos os modelos das suas chaves, uma escolha para
+  o Normal e outra para o Ultra: os do Gemini e os das outras 47 IAs, com a chave posta em Chaves. Veja `docs/IAS.md`.
+- **As ferramentas do chat que rodam no site:** compras, desafios, tarefas, subagente, skills, o modelo 3D, a voz da IA e a saúde
+  (no modo medicina); desde a v0.110.0, também o futebol, a academia, a música, o vídeo com IA, o telefone, o golpe, os slides
+  e o documento. Cada uma só entra no pedido quando a conversa fala do assunto dela, e o código das grandes
+  (`extras-web.js`) só é baixado quando a IA chama uma. O vídeo e o instrumental perguntam antes, com o preço.
+- **O que precisa do aparelho:** uma página na internet não alcança os arquivos, os comandos, a TV nem as câmeras da casa.
+  - **Com o aparelho ligado** (`gemini-code ponte`, página **Aparelho**, v0.105.0), a IA do chat usa as ferramentas dele, e
+    cada pedido só roda com o seu "s" no terminal de lá.
+  - **O que fica só no aparelho:** o cofre de segredos dos projetos e os conectores MCP. Os botões disso não aparecem aqui.
+- **O que mudou de jeito na versão web (v0.105.0):**
+  - **Automações:** as agendadas rodam com uma página do site aberta. Com tudo fechado, só no aparelho.
+  - **Meu dia:** o Google entra com um ID do cliente do tipo "Aplicativo da Web", e os avisos chegam com o site aberto.
+  - **Editar e legendar vídeo e áudio:** quem grava é o próprio navegador, em tempo real, na página do editor.
+- **Um áudio de mais de 10 minutos** e o som de um vídeo de mais de 15 minutos, no chat, continuam pelo celular.
 - **O modo voz e o "até terminar"** eram só do celular até a v0.96.0; desde a v0.99.0 funcionam aqui também.
 - **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
   motor, o estúdio, o treino, o design e a Bíblia (depois de guardada) abrem e funcionam. Só a IA precisa da internet.
+- **Abre na hora (v0.107.0):** da segunda visita em diante, a página abre da cópia do aparelho, sem esperar a rede. Uma
+  versão nova do site é baixada em segundo plano (só o que mudou), e a página avisa: "Uma versão nova do site está
+  pronta", com o botão **Atualizar**. Uma página aberta fica com os arquivos da versão dela até você atualizar.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
 - **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos
@@ -100,7 +109,7 @@ vê a chave de ninguém.
 A página `/biblia` do celular, com o mesmo código (`src/biblia` e a ferramenta `biblia`, montados no `biblia-web.js`
 pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde vem o texto:
 
-- **O navegador não baixa a Bíblia de outro site:** a CSP só deixa falar com o Google. A página mostra o link do
+- **O navegador não baixa a Bíblia de outro site:** a CSP desta página só deixa falar com o Google. Ela mostra o link do
   arquivo da Bíblia Livre (CC BY 4.0) no eBible.org (`porbr2018_usfm.zip`): você baixa, toca em "Escolher o arquivo
   baixado" e escolhe ele. Também entra outra tradução que você tenha o direito de usar (USFM, um ZIP com USFM, ou o
   formato "Livro 1:1 texto").
@@ -321,6 +330,32 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
   para pegar senha, cartão ou dados (golpe), e formulários que mandam os dados de alguém para fora. É uma regra para o
   modelo, não um filtro que lê o site.
 
+### A escrita e a resposta no chat (v0.107.0)
+
+O mesmo no site do celular; aqui, o que é da versão web:
+
+- **O que a IA escreve** aparece desenhado: títulos, listas dentro de listas, tabelas, código e contas (frações, raízes,
+  potências), sem baixar nada. Os sinais não piscam enquanto a resposta chega. "Copiar resposta" leva o texto limpo.
+- **"Corrigir a escrita"** (o botão **A✓** da caixa): um pedido curto ao Gemini, só com o texto da caixa, que conserta
+  acentos, vírgulas e ortografia. A página mostra o que mudou e tem **Desfazer**. A correção não entra se mudar um
+  número, um link, um código ou o sentido. Um texto com uma chave dentro não sai do navegador.
+- **O rascunho** de cada conversa fica cifrado neste navegador e volta depois de recarregar.
+- **O que você escreve enquanto a IA responde** vai em seguida, na ordem (até 5 mensagens), ou agora, se você tocar em
+  "Mandar agora". Se você parar a resposta, o texto volta para a caixa.
+- **Mais rápida:**
+  - a pergunta vai direto, sem passar antes pelo "Melhorar o pedido";
+  - quando você começa a escrever, a página já abre a conexão com o Google. Vai só a conexão: nem a chave, nem o texto;
+  - o navegador guarda por uma hora a permissão que o Google dá para esta página. Antes ele a pedia de novo a cada
+    mensagem;
+  - um pedido simples pensa pouco antes da primeira palavra. Conta, código, saúde e dinheiro pensam o que precisarem.
+- **O tamanho da resposta** (curta, na medida, completa): no topo do chat ou em **Ajustes** (é o mesmo).
+- **Embaixo da resposta:** quanto demorou (tocando: a primeira palavra, o modelo e os tokens que o Google contou) e, na
+  última, "Mais detalhes", "Dê um exemplo", "Mais simples" ou "Resuma".
+
+Medido com um Gemini de mentira que responde sempre em 300 ms e uma rede simulada de 150 ms, do toque em "Enviar" à
+primeira palavra: de uns 1,8 s para 0,6 s na primeira mensagem, e de 1,3 s para 0,5 s nas seguintes. O tempo do Google
+de verdade não foi medido (a rede de desenvolvimento não alcança a API).
+
 ### Melhorar o pedido (web)
 
 - Em **Ajustes**, a caixa **"✨ Melhorar cada pedido automaticamente"** (ligada por padrão).
@@ -394,18 +429,18 @@ Também pelo link "Chaves" na lista do chat e na página "Meu dia".
 - A chave secreta do Google nunca volta numa resposta nem vai para o log.
 - **Outras chaves (v0.75.0):** a string do MongoDB, as chaves de APIs e as senhas de banco vão para o cofre de
   segredos (cifrado), e a IA usa sem ver. Veja `docs/SEGREDOS.md`.
-- **Outras IAs (v0.100.0):** a chave do Claude, do GPT, do DeepSeek, do OpenRouter, do Groq, da Mistral ou do Grok.
-  O site confere a chave antes de guardar (pela lista de modelos, sem gastar crédito); uma recusada não fica. No
-  mesmo cartão: qual IA responde ("Usar", "Voltar ao de antes") e o modelo de cada uma. Veja `docs/IAS.md`.
+- **Outras IAs:** a chave de qualquer uma das 47 (v0.107.0; eram 7). O site confere a chave antes de guardar (pela lista de
+  modelos, sem gastar crédito), e uma recusada não fica. No mesmo cartão, "Escolher quem responde" abre a lista com todos
+  os modelos. Veja `docs/IAS.md`.
 
 ## 4. O modo Ultra no Termux
 
 - **No site:** o botão **Ultra** no topo do chat (fica lembrado na aba).
 - **No chat do terminal:** `/ultra on` e `/ultra off`.
-- **O modelo:** `gemini-code config set-modelo-ultra auto` (o "pro" mais novo da sua chave) ou um nome
-  (`gemini-code config set-modelo-ultra gemini-3.6-pro`).
-- Sem cota para o pro: o modelo de sempre, pensando no máximo, com um aviso.
-- Fora do Gemini (só o modelo local, ou a nuvem OpenAI), o Ultra é só o pensamento no máximo.
+- **O modelo:** o "pro" mais novo da sua chave, ou o que você escolher, de qualquer IA: na aba **Ultra** da janela "Quem
+  responde" (o botão no topo do chat) ou com `gemini-code modelos ultra`. "Automático" volta ao de sempre.
+- Sem cota para ele (ou com a chave recusada): responde o modelo do Normal, pensando no máximo, com um aviso.
+- Quem usa outra IA no Normal e não escolheu nada para o Ultra fica com ela, pensando no máximo.
 
 ## 5. Continuar depois de um erro (Termux)
 
@@ -480,7 +515,7 @@ ficar **na raiz** do endereço (`https://exemplo.com/`, não `https://exemplo.co
 - **Netlify ou Cloudflare Pages:** arraste ou envie a pasta. Eles leem o `_headers` e mandam os cabeçalhos de
   segurança (a CSP com `frame-ancestors 'none'`, o `X-Frame-Options`, o `nosniff`).
 - **Atualizar:** exporte de novo (`gemini-code webapp exportar ./nova-pasta`) e troque os arquivos no repositório (na
-  Vercel, basta o push). O service worker troca o cache sozinho a cada versão.
+  Vercel, basta o push). Quem já usou o site abre primeiro a versão guardada e vê o aviso com **Atualizar** (v0.107.0).
 
 ## 8. Melhorar o pedido (v0.74.0)
 
@@ -490,7 +525,9 @@ restrições e o formato da resposta. É automático e vale no chat do site, no 
 - **A IA recebe os dois:** o seu original e o melhorado, com o aviso de que, se discordarem, vale o original. A tela
   mostra o seu original, e o melhorado embaixo ("Pedido melhorado", fechado).
 - **Quando melhora:** só quando vale a pena. Não mexe em "ok", "sim", "continue", comandos com `/`, aliados com `@`,
-  código colado nem texto com mais de 2000 letras.
+  código colado nem texto com mais de 2000 letras. **Desde a v0.107.0, só quando você pede para criar algo** (um texto,
+  um site, um plano, uma música) com um pedido ainda curto: melhorar é um pedido inteiro antes da resposta, e uma
+  pergunta esperava duas vezes à toa.
 - **O que ele pede a mais:**
   - em programação, código completo com tratamento de erros, segurança e testes;
   - num site, as seções, o visual e que funcione no celular.

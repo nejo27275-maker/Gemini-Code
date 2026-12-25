@@ -320,7 +320,7 @@ async function exportar(a, aberto, q, N, arq) {
   if (recusa) return recusa;
   fs.mkdirSync(path.dirname(destino), { recursive: true });
   fs.writeFileSync(destino, texto, { flag: 'wx' });
-  const rel = path.relative(process.cwd(), destino) || destino;
+  const rel = require('../caminhos').paraMostrar(destino);
   const extra = formato === 'html' ? ' É um site de uma página: abra no navegador ou publique (os textos são texto de verdade, com as fontes).' : formato === 'svg' ? ' Abre em qualquer navegador e em editores de vetor.' : '';
   return `Exportado: ${rel} (${formato.toUpperCase()}, ${Math.round(Buffer.byteLength(texto) / 1024)} KB).${extra} Para PNG, use o botão Exportar da página.`;
 }

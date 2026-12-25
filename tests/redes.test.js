@@ -13,6 +13,7 @@ const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-redes-proj-'));
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const config = require('../src/config');
 const redes = require('../src/redes');
 const redesCmd = require('../src/redesCommands');
@@ -127,8 +128,8 @@ test('contas: segredos só no arquivo 0600 (pasta 0700); validação de cada red
   assert.equal(store.conectar('bluesky', { usuario: '@maria.bsky.social', senha: SENHA_BSKY }), '@maria.bsky.social');
   assert.equal(store.conta('bluesky').servidor, 'https://bsky.social');
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(store.caminho).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(path.dirname(store.caminho)).mode & 0o777, 0o700);
+    conferirModo(store.caminho, 0o600);
+    conferirModo(path.dirname(store.caminho), 0o700);
   }
   assert.throws(() => store.conectar('telegram', { token: 'abc', chat: '@meucanal' }), /formato 123456789:AA/);
   assert.throws(() => store.conectar('telegram', { token: TOKEN_TG, chat: 'meu canal' }), /--chat/);
@@ -170,7 +171,7 @@ test('a gravação cria o temporário JÁ com a permissão final (antes nascia 0
   try { escreverJson(path.join(HOME, 'perm', 'x.json'), { a: 1 }, { mode: 0o600 }); } finally { fs.openSync = abrir; }
   const tmp = vistos.find((v) => v.alvo.includes('.tmp-'));
   assert.ok(tmp && tmp.flags === 'wx' && tmp.modo === 0o600, JSON.stringify(vistos));
-  assert.equal(fs.statSync(path.join(HOME, 'perm', 'x.json')).mode & 0o777, 0o600);
+  conferirModo(path.join(HOME, 'perm', 'x.json'), 0o600);
 });
 
 test('tamanho do jeito de cada rede; links e #hashtags clicáveis no Bluesky (posição em bytes)', () => {

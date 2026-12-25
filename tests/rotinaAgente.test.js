@@ -133,19 +133,27 @@ test('o modelo não grava o routines.json (senão agendaria a si mesmo)', async 
   assert.match(r, /^Bloqueado/);
 });
 
-test('notificação: comando certo por sistema, texto sempre como argumento', async () => {
-  const vistos = [];
-  const exec = (cmd, args, opts, cb) => { vistos.push([cmd, args]); cb(null); };
-  assert.equal(await notificarSistema('-titulo', 'olá‮', { execFileFn: exec, plataforma: 'android' }), 'enviada');
-  assert.deepEqual(vistos[0], ['termux-notification', ['--title', 'titulo', '--content', 'olá']]);
-  await notificarSistema('t', 'texto"; do shell script "rm', { execFileFn: exec, plataforma: 'darwin' });
-  assert.equal(vistos[1][0], 'osascript');
-  assert.ok(!vistos[1][1].slice(0, 6).some((a) => a.includes('rm')), 'o texto não entra no código AppleScript');
-  assert.equal(vistos[1][1].at(-1), 'texto"; do shell script "rm');
-  await notificarSistema('t', 'c', { execFileFn: exec, plataforma: 'linux' });
-  assert.deepEqual(vistos[2], ['notify-send', ['--', 't', 'c']]);
-  assert.equal(await notificarSistema('t', 'c', { execFileFn: exec, plataforma: 'win32' }), 'indisponível');
-  assert.equal(await notificarSistema('t', 'c', { execFileFn: (c, a, o, cb) => cb(new Error('ENOENT')), plataforma: 'linux' }), 'indisponível');
+test('notificação: em cada sistema, o texto sempre como dado; sem quem a mostre, "indisponível"', async () => {
+  const { sistemaFalso } = require('./pcFalso');
+  // as mesmas opções que a função passa adiante, num sistema de mentira
+  const avisar = async (plataforma, titulo, texto, o = {}) => {
+    const f = sistemaFalso(plataforma, { env: {}, ...o });
+    const r = await notificarSistema(titulo, texto, { plataforma, env: {}, ...f.opcoes });
+    return [r, f.feitos[0]];
+  };
+  const MAU = 'texto"; do shell script "rm';
+  const [r, noCelular] = await avisar('android', '-titulo', 'olá\u202e');
+  assert.deepEqual([r, noCelular.arquivo, noCelular.args], ['enviada', 'termux-notification', ['--title', 'titulo', '--content', 'olá']]);
+  const [, noMac] = await avisar('darwin', 't', MAU);
+  assert.equal(noMac.args.at(-1), `T:${MAU}`);
+  assert.ok(!noMac.args.slice(0, -1).some((a) => a.includes('rm')), 'o texto não entra no código AppleScript');
+  const [, noLinux] = await avisar('linux', 't', 'c');
+  assert.deepEqual([noLinux.arquivo, noLinux.args.slice(-3)], ['notify-send', ['--', 't', 'c']]);
+  const [noWindowsFoi, noWindows] = await avisar('win32', 't', MAU);
+  assert.deepEqual([noWindowsFoi, JSON.parse(noWindows.entrada)], ['enviada', { titulo: 't', texto: MAU }]);
+  assert.ok(!noWindows.script.includes('rm'));
+  assert.equal((await avisar('linux', 't', 'c', { tem: [] }))[0], 'indisponível');
+  assert.equal((await avisar('linux', 't', 'c', { responder: () => ({ erro: 'ninguém mostra' }) }))[0], 'indisponível');
 });
 
 test('notificar: a rotina avisa com o resultado (e avisa também quando falha)', async () => {

@@ -85,7 +85,7 @@ async function iniciar({ url, ctx, status, esperaMs = 120000, log = () => {}, sp
     // Evita o Android matar o processo com a tela apagada (best-effort; só existe no Termux).
     try { spawnSync('termux-wake-lock', [], { timeout: 3000 }); } catch { /* fora do Termux */ }
     const out = fs.openSync(logPath(), 'a');
-    const filho = spawnFn(servidor, montarArgs({ modelo, mmproj, ctx, host: end.host, port: end.port, threads: threadsPadrao(env) }), { detached: true, stdio: ['ignore', out, out] });
+    const filho = spawnFn(servidor, montarArgs({ modelo, mmproj, ctx, host: end.host, port: end.port, threads: threadsPadrao(env) }), { detached: true, stdio: ['ignore', out, out], windowsHide: true });
     filho.on && filho.on('error', () => {});
     if (filho.unref) filho.unref();
     fs.writeFileSync(pidPath(), String(filho.pid || ''), { mode: 0o600 });

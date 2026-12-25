@@ -7,6 +7,8 @@
 const PROVEDORES = ['gemini', 'openai', 'ollama', 'llamacpp', 'code-ia', 'hybrid'];
 const MH = require('./modeloHydrogen');
 const ias = require('./ias');
+const MN = require('./site/publico/modelos-nucleo');
+const E = require('./escolhaDeModelo');
 
 // v0.100.0: as outras IAs (src/ias.js) também valem como provedor e como lado nuvem do modo híbrido, pelo id ou por um
 // apelido ("chatgpt" é o gpt). Devolve o id, ou null. "openai" continua sendo o provedor de antes (a API compatível com
@@ -180,10 +182,10 @@ function aplicar(sub, args, saveConfig) {
   }
   if (sub === 'set-pensamento') {
     const { MODOS_PENSAMENTO } = require('./economia');
-    if (!MODOS_PENSAMENTO.includes(a[0])) return 'Uso: gemini-code config set-pensamento auto|economico|baixo|alto   (auto: o modelo decide, esforço máximo — o padrão; economico: pensa no 1º passo de cada pedido e pouco nos passos de ferramenta; baixo/alto: fixo)';
+    if (!MODOS_PENSAMENTO.includes(a[0])) return 'Uso: gemini-code config set-pensamento auto|economico|baixo|alto   (auto: na medida do pedido: um simples pensa pouco, o resto fica com o modelo — o padrão; economico: pensa no 1º passo de cada pedido e pouco nos passos de ferramenta; baixo/alto: fixo)';
     saveConfig({ pensamento: a[0] });
     return {
-      auto: 'Pensamento: o modelo decide (esforço máximo).',
+      auto: 'Pensamento: na medida do pedido (uma pergunta simples pensa pouco e responde logo; no resto, o modelo decide).',
       economico: 'Pensamento econômico: pensa à vontade no começo de cada pedido e pouco nos passos de ferramenta (bem menos crédito).',
       baixo: 'Pensamento baixo em tudo: o mais barato (respostas mais rasas em tarefa difícil).',
       alto: 'Pensamento alto em tudo: o mais caro.',
@@ -202,21 +204,36 @@ function aplicar(sub, args, saveConfig) {
   }
   if (sub === 'set-modelo-ultra') {
     const nome = String(a[0] || '');
-    if (nome !== 'auto' && !/^gemini-[a-z0-9.-]{1,60}$/.test(nome)) return 'Uso: gemini-code config set-modelo-ultra auto|NOME   (auto: o "pro" mais novo que a sua chave enxerga; ex.: gemini-3.6-pro)';
-    saveConfig({ modeloUltra: nome === 'auto' ? '' : nome });
-    return nome === 'auto' ? 'Modo Ultra: o modelo "pro" mais novo que a sua chave enxerga.' : `Modo Ultra: ${nome}, pensando no máximo.`;
+    // v0.107.0: também um modelo de outra IA (ID:MODELO) ou um local (src/escolhaDeModelo.js); a lista: gemini-code modelos
+    const e = nome && !ias.pareceChave(nome.slice(nome.indexOf(':') + 1), {}) ? MN.lerEscolha(nome, E.existe) : null;
+    if (!e) return 'Uso: gemini-code config set-modelo-ultra auto|NOME|ID:NOME   (auto: o "pro" mais novo que a sua chave enxerga; ex.: gemini-3.6-pro, claude:NOME-DO-MODELO; a lista: gemini-code modelos)';
+    saveConfig({ modeloUltra: MN.escreverEscolha(e.ia, e.modelo) });
+    return e.ia ? `Modo Ultra: ${MN.escreverEscolha(e.ia, e.modelo)}, pensando no máximo.${ias.existe(e.ia) ? faltaChave(e.ia) : ''}` : 'Modo Ultra: o modelo "pro" mais novo que a sua chave enxerga.';
   }
   if (sub === 'set-palavroes') {
     if (!['filtrar', 'mostrar'].includes(a[0])) return 'Uso: gemini-code config set-palavroes filtrar|mostrar   (filtrar: o que aparece sai sem palavrão — o padrão)';
     saveConfig({ filtroPalavroes: a[0] === 'filtrar' });
     return a[0] === 'filtrar' ? 'Palavrões filtrados no que aparece (terminal e site).' : 'Palavrões não são mais filtrados no que aparece (as regras de respeito continuam valendo).';
   }
-  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): todo pedido do chat fica mais claro antes de ir para a IA
+  // v0.107.0: o tamanho da resposta (src/site/publico/resposta-nucleo.js)
+  if (sub === 'set-resposta') {
+    const T = Object.assign(Object.create(null), { curta: 'curta', normal: 'normal', medida: 'normal', completa: 'completa', longa: 'completa' });
+    const t = T[String(a[0] || '').toLowerCase()];
+    if (!t) return 'Uso: gemini-code config set-resposta curta|normal|completa   (normal: a resposta primeiro e depois o que ajuda, no tamanho do pedido — o padrão)';
+    saveConfig({ tamanhoResposta: t });
+    return {
+      curta: 'Tamanho da resposta: curta. Só o essencial, em poucas frases.',
+      normal: 'Tamanho da resposta: na medida. A resposta primeiro; depois o porquê, os números, o exemplo e os passos que ajudam.',
+      completa: 'Tamanho da resposta: completa. Vai fundo: exemplos, comparação, erros comuns e cuidados.',
+    }[t];
+  }
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): o pedido de criar algo fica mais claro antes de ir para a IA
+  // (v0.107.0: as perguntas vão direto, sem esperar outro pedido)
   if (sub === 'set-melhorar') {
-    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-melhorar on|off   (on: todo pedido do chat e do site fica mais claro antes de ir para a IA — o padrão)';
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-melhorar on|off   (on: quando você pede para criar algo, o pedido fica mais claro antes de ir para a IA — o padrão)';
     saveConfig({ melhorarPedido: a[0] === 'on' });
     return a[0] === 'on'
-      ? 'Melhorar o pedido: ligado. Antes de ir para a IA, cada pedido fica mais claro e completo (a IA recebe o seu original junto, e ele sempre vale).'
+      ? 'Melhorar o pedido: ligado. Quando você pede para criar algo (um site, um texto, um programa), o pedido fica mais claro e completo antes de ir para a IA (o seu original vai junto e sempre vale). As perguntas vão direto, sem espera.'
       : 'Melhorar o pedido: desligado. Os pedidos vão como você escreveu.';
   }
   // v0.84.0: o modo contínuo (src/gemini.js): quando o Gemini recusa por cota, sem capacidade ou um modelo que sumiu,
@@ -265,7 +282,7 @@ function aplicar(sub, args, saveConfig) {
   }
   if (sub === 'set-hybrid-cloud') {
     const ia = iaDoTexto(a[0], ['gemini', 'openai']);
-    if (!['gemini', 'openai'].includes(a[0]) && !ia) return `Uso: gemini-code config set-hybrid-cloud gemini|openai|${ias.IDS.join('|')}`;
+    if (!['gemini', 'openai'].includes(a[0]) && !ia) return `Uso: gemini-code config set-hybrid-cloud gemini|openai|${ias.USO_DOS_IDS}`;
     const lado = ia || a[0];
     saveConfig({ hybridCloud: lado });
     return `Lado nuvem do modo hybrid: ${ia ? ias.info(ia).nome : lado}.${ia ? faltaChave(ia) : ''}`;
@@ -273,7 +290,7 @@ function aplicar(sub, args, saveConfig) {
   if (sub === 'set-provider') {
     if (require('./solo').ativo() && a[0] !== 'code-ia') return 'Modo solo ligado: só o code-ia é usado. Para trocar de provedor, rode antes: gemini-code solo off';
     const ia = iaDoTexto(a[0], PROVEDORES);
-    if (!PROVEDORES.includes(a[0]) && !ia) return `Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia|${ias.IDS.join('|')}`;
+    if (!PROVEDORES.includes(a[0]) && !ia) return `Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia|${ias.USO_DOS_IDS}`;
     const provedor = ia || a[0];
     saveConfig({ provider: provedor });
     return `Provedor definido: ${ia ? `${ias.info(ia).nome} (${ia})` : provedor}${ia ? `.${faltaChave(ia)}` : ''}`;

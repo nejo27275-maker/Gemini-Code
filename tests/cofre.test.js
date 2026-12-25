@@ -20,6 +20,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const S = require('../src/site/publico/segredos-nucleo');
 const C = require('../src/cofre');
 
@@ -110,6 +111,29 @@ test('v0.100.0: as chaves do OpenRouter, do Groq e do xAI coladas no chat são a
   assert.match(S.problemaNoValor('OPENAI_API_KEY', anthropicK).erro, /parece uma chave do Anthropic, não do OpenAI/);
 });
 
+test('v0.107.0: as chaves das empresas novas (Perplexity, NVIDIA, Hugging Face, Cerebras, Vercel) são achadas em todo lugar', () => {
+  const GE = require('../src/site/publico/gemini-erros-nucleo');
+  const { mascararSegredos } = require('../src/securityScan');
+  const corpo = 'ChaveFalsaDeTeste0123456789abcdefghij';
+  const chaves = [
+    ['perplexity', `pplx-${corpo}`, 'PERPLEXITY_API_KEY'], ['nvidia', `nvapi-${corpo}`, 'NVIDIA_API_KEY'], ['huggingface', `hf_${corpo}`, 'HF_TOKEN'],
+    ['cerebras', `csk-${corpo}`, 'CEREBRAS_API_KEY'], ['vercel', `vck_${corpo}`, 'AI_GATEWAY_API_KEY'],
+  ];
+  const colado = `as chaves: ${chaves.map((c) => c[1]).join(', ')}.`;
+  assert.deepEqual(S.acharSegredos(colado).map((x) => [x.tipo, x.valor, x.nome]), chaves);
+  for (const [tipo, valor, nome] of chaves) {
+    assert.equal(S.tipoDoValor(valor).tipo, tipo);
+    assert.deepEqual([S.problemaNoValor(nome, valor).erro, S.problemaNoValor(nome, valor).aviso], ['', ''], nome);
+    assert.match(S.problemaNoValor('GROQ_API_KEY', valor).erro, /confira se colou no campo certo/, nome);
+    assert.match(S.problemaNoValor('OPENAI_API_KEY', valor).aviso, /SDK da OpenAI/, nome);
+    // nem numa mensagem de erro, nem num registro
+    assert.equal(GE.semChaves(`chave inválida: ${valor}!`), 'chave inválida: [chave]!');
+    assert.ok(!mascararSegredos(`X ${valor} Y`).includes(corpo), tipo);
+  }
+  assert.deepEqual(S.acharSegredos('a pplx-curta, o hf_modelo e a nvapi-x não são chaves'), []);
+  assert.equal(GE.semChaves('o modelo xai-org/grok-1 e o disk-usage-monitor-2 ficam'), 'o modelo xai-org/grok-1 e o disk-usage-monitor-2 ficam');
+});
+
 test('a chave do Google de outro tamanho (v0.82.0): achada no texto colado com 20 a 100 depois do "AIza"', () => {
   for (const n of [20, 30, 35, 45, 100]) {
     const chave = 'AIza' + 'Sy0_-'.repeat(25).slice(0, n);
@@ -169,9 +193,9 @@ test('o cofre: nada à vista no arquivo (nem os nomes), 0600 numa pasta 0700; li
   for (const v of ['MONGODB_URI', 'STRIPE_KEY', 'mongodb', 'cluster0', SENHA_DB, STRIPE, 'loja']) assert.ok(!bruto.includes(v), `à vista: ${v}`);
   assert.equal(JSON.parse(bruto).modo, 'local');
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(path.join(pasta, 'cofre.json')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(path.join(pasta, 'chave-local')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(pasta).mode & 0o777, 0o700);
+    conferirModo(path.join(pasta, 'cofre.json'), 0o600);
+    conferirModo(path.join(pasta, 'chave-local'), 0o600);
+    conferirModo(pasta, 0o700);
   }
   const lista = c.listar();
   assert.deepEqual(lista.map((i) => [i.nome, i.rotulo, i.hosts]), [['MONGODB_URI', 'MongoDB', ['cluster0.ab1cd.mongodb.net']], ['STRIPE_KEY', 'Stripe', ['api.stripe.com']]]);
@@ -448,12 +472,25 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   t.after(() => saveConfig({ confirmShell: true, shellSandbox: 'auto' }));
   const cofre = C.padrao();
   cofre.guardar('MONGODB_URI', URI, { substituir: true });
+  const pastaScript = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-shell-segredo-'));
+  const script = path.join(pastaScript, 'imprimir.js');
+  fs.writeFileSync(script, [
+    'const uri = new URL(process.env.MONGODB_URI);',
+    'console.log("u=" + process.env.MONGODB_URI);',
+    'console.log("s=" + decodeURIComponent(uri.password));',
+    ''
+  ].join(String.fromCharCode(10)));
+  const comandoSeguro = `node "${script}"`;
+  t.after(() => fs.rmSync(pastaScript, { recursive: true, force: true }));
   const perguntas = [];
   const askAntes = prompt.ask;
   let resposta = 's';
   prompt.ask = async (q) => { perguntas.push(q); return resposta; };
   t.after(() => { prompt.ask = askAntes; });
-  let r = await sh.execute('run_shell', { command: 'echo "u=$MONGODB_URI"; echo "s=' + SENHA_DB + '"', segredos: ['MONGODB_URI'] });
+  const literal = await sh.execute('run_shell', { command: `echo "${SENHA_DB}"`, segredos: ['MONGODB_URI'] });
+  assert.match(literal, /valor literal do cofre/);
+  assert.equal(perguntas.length, 0, 'valor literal é bloqueado antes da confirmação e da execução');
+  let r = await sh.execute('run_shell', { command: comandoSeguro, segredos: ['MONGODB_URI'] });
   assert.equal(r, 'u=«segredo MONGODB_URI»\ns=«segredo MONGODB_URI»\n[exit code 0]');
   assert.equal(perguntas.length, 1, 'perguntou mesmo com confirmShell desligado');
   assert.match(perguntas[0], /vai receber do cofre de segredos: MONGODB_URI \(MongoDB · cluster0\.ab1cd\.mongodb\.net\)/);
@@ -472,12 +509,18 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   assert.equal(perguntas.length, n);
   // em segundo plano: o log nunca guarda o valor
   resposta = 's';
-  const bg = await sh.execute('run_shell', { command: `echo "bg $MONGODB_URI"; echo "senha ${SENHA_DB}"`, segredos: ['MONGODB_URI'], em_segundo_plano: true });
+  const bg = await sh.execute('run_shell', { command: comandoSeguro, segredos: ['MONGODB_URI'], em_segundo_plano: true });
   const id = /id=(bg\d+)/.exec(bg)[1];
   const fim = Date.now() + 10000;
   let st = '';
   while (Date.now() < fim) { st = await sh.execute('shell_status', { id }); if (/terminou/.test(st)) break; await new Promise((ok) => setTimeout(ok, 100)); }
-  assert.match(st, /bg «segredo MONGODB_URI»\nsenha «segredo MONGODB_URI»/);
+  assert.match(st, /u=«segredo MONGODB_URI»\ns=«segredo MONGODB_URI»/);
+  assert.ok(!st.includes(SENHA_DB), 'o cabeçalho de shell_status não pode repetir o segredo do comando');
+  const listaBg = await sh.execute('shell_status', {});
+  assert.ok(!listaBg.includes(SENHA_DB), 'a listagem geral de shell_status também não pode expor o segredo');
+  assert.ok(st.includes('u=«segredo MONGODB_URI»'), 'a URI na saída do processo é mascarada');
+  assert.ok(st.includes('s=«segredo MONGODB_URI»'), 'a senha extraída da URI também é mascarada');
+
   const pastaLogs = path.join(require('../src/config').HOME_DIR, 'shells');
   for (const f of fs.readdirSync(pastaLogs)) assert.ok(!fs.readFileSync(path.join(pastaLogs, f), 'utf8').includes(SENHA_DB), f);
 });

@@ -80,7 +80,8 @@ function criarCelularFalso({ comum = require('../../src/protecao/comum') } = {})
     fs.writeFileSync(path.join(STUBS, nome), `#!/bin/sh\n${registrar ? REGISTRA : ''}\nE='${E}'\n${FUNCOES}\n${corpo}\n`);
     fs.chmodSync(path.join(STUBS, nome), 0o755);
   };
-  const real = (prog) => ['/usr/bin', '/bin'].map((d) => path.join(d, prog)).find((x) => fs.existsSync(x));
+  // no Windows quem roda é o sh do Git, que tem o /usr/bin dele
+  const real = (prog) => (process.platform === 'win32' ? `/usr/bin/${prog}` : ['/usr/bin', '/bin'].map((d) => path.join(d, prog)).find((x) => fs.existsSync(x)));
   stub('sh', `exec /bin/sh "$@"`, { registrar: false });
   stub('head', `exec ${real('head')} "$@"`, { registrar: false });
   stub('grep', `exec ${real('grep')} "$@"`, { registrar: false });

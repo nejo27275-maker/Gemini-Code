@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- as mesmas cores do chat (src/site/publico/chat.css), claras aqui e escuras em values-night -->
 <resources>
     <color name="fundo_icone">#0E1226</color>
+    <color name="fundo">#F6F7F9</color>
+    <color name="superficie">#FFFFFF</color>
+    <color name="superficie_2">#F0F2F5</color>
+    <color name="borda">#E2E5EA</color>
+    <color name="texto">#1C2026</color>
+    <color name="texto_2">#5D6673</color>
+    <color name="acento">#2563EB</color>
+    <color name="acento_texto">#FFFFFF</color>
+    <color name="voce">#E8EFFF</color>
+    <color name="voce_texto">#11295A</color>
+    <color name="erro_texto">#B42318</color>
+    <color name="tocado">#1F000000</color>
 </resources>

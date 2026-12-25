@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { abrirSemLink } = require('./caminhos');
 
 const FORMATO = 'GCCRYPT';
 const VERSAO = 2;
@@ -173,8 +174,7 @@ function lerArquivoRegular(caminho, limite) {
   const absoluto = path.resolve(caminho);
   let fd;
   try {
-    const noFollow = fs.constants.O_NOFOLLOW || 0;
-    fd = fs.openSync(absoluto, fs.constants.O_RDONLY | noFollow);
+    fd = abrirSemLink(absoluto);
     const st = fs.fstatSync(fd);
     if (!st.isFile()) throw new Error('A origem precisa ser um arquivo comum, sem link simbólico.');
     if (st.size > limite) throw new Error('Arquivo maior que o limite de ' + limite + ' bytes.');
@@ -192,8 +192,7 @@ function gravarArquivoNovo(caminho, dados) {
   let fd;
   let criado = false;
   try {
-    const noFollow = fs.constants.O_NOFOLLOW || 0;
-    fd = fs.openSync(absoluto, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | noFollow, 0o600);
+    fd = abrirSemLink(absoluto, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
     criado = true;
     fs.writeFileSync(fd, dados);
     try { fs.fsyncSync(fd); } catch { /* alguns sistemas de arquivos não oferecem fsync */ }

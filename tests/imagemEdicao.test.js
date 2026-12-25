@@ -226,12 +226,13 @@ test('de verdade (v0.51.0): foto de iPhone (Display P3) sai em sRGB com as cores
   const esperado = p3ParaSrgb(cor);
   assert.ok(esperado[0] - cor[0] >= 12, `em sRGB o vermelho é bem mais forte (${esperado}): por isso sem converter desbota`);
   // e numa pasta temporária com caracteres que o ImageMagick poderia interpretar (o perfil sRGB vai para lá)
-  const estranha = p("tmp it's: a, [b]; c=d % ação");
+  const estranha = p(process.platform === 'win32' ? "tmp it's a, [b]; c=d % ação" : "tmp it's: a, [b]; c=d % ação"); // o Windows não deixa ":"
   fs.mkdirSync(estranha, { recursive: true });
-  const antes = process.env.TMPDIR;
-  process.env.TMPDIR = estranha;
+  const variaveis = ['TMPDIR', 'TEMP', 'TMP'];
+  const antes = variaveis.map((v) => process.env[v]);
+  require('./sistemaDoTeste').usarPastaTemporaria(estranha);
   let r;
-  try { r = await ie.ajustar(p('iphone.png'), {}, { cwd: PROJ }); } finally { if (antes === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = antes; }
+  try { r = await ie.ajustar(p('iphone.png'), {}, { cwd: PROJ }); } finally { variaveis.forEach((v, i) => { if (antes[i] === undefined) delete process.env[v]; else process.env[v] = antes[i]; }); }
   const saida = r.arquivos[0].arquivo;
   assert.equal(descricaoIcc(saida), '', 'sem perfil nenhum (lido como sRGB, o padrão)');
   assert.equal(im(saida, '-format', '%c', 'info:').trim(), '', 'a localização saiu');

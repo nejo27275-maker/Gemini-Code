@@ -34,9 +34,13 @@
     }).join('').replace(/\s+/g, ' ').trim().slice(0, max);
   }
 
-  /** A frase do Google sem chave do Google, token OAuth, "Bearer ..." nem o IP da pessoa. */
+  // v0.107.0: as chaves das outras empresas (o detector de chave colada, segredos-nucleo.js, conhece as mesmas)
+  const CHAVES_DAS_IAS = /\b(?:sk-|gsk_|xai-|pplx-|nvapi-|hf_|csk-|vck_|gh[pousr]_|github_pat_)[0-9A-Za-z_-]{12,}/g;
+
+  /** A frase da empresa sem chave nenhuma, token OAuth, "Bearer ..." nem o IP da pessoa. */
   function semChaves(texto) {
     let t = String(texto == null ? '' : texto)
+      .replace(CHAVES_DAS_IAS, '[chave]')
       .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]')
       .replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]') // v0.84.0: as chaves novas
       .replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]')
@@ -331,7 +335,7 @@
   }
 
   return {
-    lerErro, textoParaPessoa, semChaves, limpar, horaDaVolta, voltaDaCota, segundos, TEXTOS, TROCAR_CHAVE, DO_MOTIVO, MAX_ESPERA_S,
+    lerErro, textoParaPessoa, semChaves, CHAVES_DAS_IAS, limpar, horaDaVolta, voltaDaCota, segundos, TEXTOS, TROCAR_CHAVE, DO_MOTIVO, MAX_ESPERA_S,
     LINK_DO_CONSOLE, trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca, TROCA_RESOLVE,
   };
 });

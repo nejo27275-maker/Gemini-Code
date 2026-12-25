@@ -9,6 +9,7 @@ const path = require('path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-fallback-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 process.env.GEMINI_CODE_RETRY_MS = '0,0'; // sem esperar nos testes
 fs.mkdirSync(path.join(home, '.gemini-code'), { recursive: true });
 const cfgPath = path.join(home, '.gemini-code', 'config.json');

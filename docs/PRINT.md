@@ -59,6 +59,9 @@ Para conferir se ele funciona mesmo (v0.79.0): `gemini-code testar`, ou o botão
 "Navegador dos prints" abre o navegador de verdade e tira um print de uma página de teste, sem gravar nada. Um Chromium
 instalado que não abre (uma biblioteca faltando depois de uma atualização pela metade) aparece ali com o conserto.
 
+**Um site com 3D (WebGL)** aparece no print mesmo sem placa de vídeo (v0.107.0): quem desenha é o processador. Antes, ele
+saía em branco.
+
 ## Limites
 
 - **O Chromium no Termux não foi testado num celular de verdade.** Aqui ele rodou num Chromium de computador.

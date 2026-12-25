@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { isSecret, verificadorDeSegredos, foraDoProjetoParaConvidado, MSG_SEGREDO } = require('./protectedPaths');
+const { paraMostrar } = require('../caminhos');
 
 const SEMPRE_IGNORAR = new Set(['.git', 'node_modules']);
 // Objeto mutável só para os testes exercitarem os limites sem criar 50 000 arquivos.
@@ -472,7 +473,7 @@ async function execute(name, args) {
   }
 
   achados.sort((a, b) => b.mtime - a.mtime || (a.caminho < b.caminho ? -1 : a.caminho > b.caminho ? 1 : 0));
-  const lista = achados.slice(0, LIMITES.maxResultados).map((a) => path.relative(process.cwd(), a.caminho));
+  const lista = achados.slice(0, LIMITES.maxResultados).map((a) => paraMostrar(a.caminho));
   const avisoCorte = achados.length > LIMITES.maxResultados
     ? `\n[... mostrando os ${LIMITES.maxResultados} mais recentes de ${achados.length} arquivos; refine o padrão]`
     : '';

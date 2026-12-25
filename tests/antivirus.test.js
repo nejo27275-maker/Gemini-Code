@@ -14,6 +14,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo, comBarra } = require('./sistemaDoTeste');
 
 const comum = require('../src/antivirus/comum');
 const motores = require('../src/antivirus/motores');
@@ -216,7 +217,7 @@ test('VirusTotal: só o hash, no endereço fixo, a chave no cabeçalho; 404, 3+ 
   assert.throws(() => motores.salvarChaveVirusTotal('abc'), /não parece/);
   motores.salvarChaveVirusTotal(CHAVE);
   const { VIRUSTOTAL_PATH, QUARENTENA_DIR } = require('../src/config');
-  assert.equal(fs.statSync(VIRUSTOTAL_PATH).mode & 0o777, 0o600);
+  conferirModo(VIRUSTOTAL_PATH, 0o600);
   assert.equal(motores.lerChaveVirusTotal(), CHAVE);
   const { isSecret, isProtected } = require('../src/tools/protectedPaths');
   assert.ok(isSecret(VIRUSTOTAL_PATH) && isProtected(VIRUSTOTAL_PATH));
@@ -233,8 +234,8 @@ test('quarentena: isolar (sem execução), listar, devolver sem sobrescrever, ap
   const it = q.isolar(arq, { motivo: 'teste' });
   assert.ok(!fs.existsSync(arq));
   const bin = path.join(require('../src/config').QUARENTENA_DIR, `${it.id}.bin`);
-  assert.equal(fs.statSync(bin).mode & 0o777, 0o400);
-  assert.equal(fs.statSync(require('../src/config').QUARENTENA_DIR).mode & 0o777, 0o700);
+  conferirModo(bin, 0o400);
+  conferirModo(require('../src/config').QUARENTENA_DIR, 0o700);
   assert.deepEqual(q.listar().map((x) => x.id), [it.id]);
   fs.writeFileSync(arq, 'outro no lugar');
   assert.throws(() => q.restaurar(it.id), /já existe um arquivo/);
@@ -305,10 +306,10 @@ test('vigiar: o que já estava fica; o novo espera parar de crescer; PERIGO de m
 });
 
 test('a pasta de downloads: Termux (~/storage/downloads), o armazenamento do Android, ou a do computador', () => {
-  const tem = (lista) => (p) => lista.includes(p);
-  assert.equal(av.pastaDownloads({ home: '/h', existe: tem(['/h/storage/downloads', '/sdcard/Download']) }), '/h/storage/downloads');
-  assert.equal(av.pastaDownloads({ home: '/h', existe: tem(['/storage/emulated/0/Download']) }), '/storage/emulated/0/Download');
-  assert.equal(av.pastaDownloads({ home: '/h', existe: tem(['/h/Downloads']) }), '/h/Downloads');
+  const tem = (lista) => (p) => lista.includes(comBarra(p));
+  assert.equal(comBarra(av.pastaDownloads({ home: '/h', existe: tem(['/h/storage/downloads', '/sdcard/Download']) })), '/h/storage/downloads');
+  assert.equal(comBarra(av.pastaDownloads({ home: '/h', existe: tem(['/storage/emulated/0/Download']) })), '/storage/emulated/0/Download');
+  assert.equal(comBarra(av.pastaDownloads({ home: '/h', existe: tem(['/h/Downloads']) })), '/h/Downloads');
   assert.equal(av.pastaDownloads({ home: '/h', existe: () => false }), null);
 });
 

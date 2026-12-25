@@ -110,7 +110,7 @@ function criarRegistro({ pasta, agora = () => new Date(), armazem = null } = {})
     }
     if (!pastaPronta({ criar: false })) return null;
     try {
-      const fd = fs.openSync(arquivo, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      const fd = require('../caminhos').abrirSemLink(arquivo);
       try {
         const st = fs.fstatSync(fd);
         if (!st.isFile()) throw erro('o registro de treinos não é um arquivo comum', 500);

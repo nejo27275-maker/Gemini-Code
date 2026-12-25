@@ -1,4 +1,4 @@
-/* modos-nucleo.js (v0.105.0) — os modos do chat (medicina e cyber), no celular, no PC e na versão web, e a triagem de
+/* modos-nucleo.js (v0.105.0) — os modos do chat (medicina, cyber e ciência), no celular, no PC e na versão web, e a triagem de
  * emergência por regras fixas (antes de qualquer IA), que antes ficava só em src/saude.js. Um arquivo só para todos:
  * o servidor do site, o agente do terminal, a página e o motor da versão web usam estas mesmas regras.
  *   - um modo só muda o jeito da IA (uma instrução a mais); as ferramentas, a conduta e as confirmações continuam;
@@ -66,6 +66,30 @@
         'Nunca peça a senha, o código de verificação ou a chave da pessoa, e lembre que ninguém de verdade (banco, suporte) pede isso.',
       ].join(' '),
     }),
+    // v0.110.0: o "gemini-code ciencia" do terminal, agora também no chat do site
+    ciencia: Object.freeze({
+      rotulo: 'Ciência',
+      descricao: 'Curiosidade científica explicada sempre em três partes: os números, uma comparação do dia a dia e se dá para evitar',
+      instrucao: (
+        'MODO CIÊNCIA ativado. Responda a pergunta científica a seguir sempre com ' +
+        'estas seções, nesta ordem, em português, de forma direta e sem enrolação ' +
+        '(pule uma seção só se ela genuinamente não fizer sentido para o tema):\n\n' +
+        '📏 Os números — a grandeza física central da pergunta (tempo, distância, ' +
+        'energia, velocidade etc.), com o valor aproximado e a fórmula ou o motivo ' +
+        'físico por trás, sem inventar precisão que a física não garante (deixe ' +
+        'claro quando é uma estimativa ou depende de premissas, ex.: massa do ' +
+        'buraco negro, distância ao horizonte de eventos).\n' +
+        '🔍 Na prática, o que isso significa — uma comparação concreta do dia a dia ' +
+        '(ex.: "1 segundo lá equivale a X aqui", "isso é Y vezes mais rápido que Z") ' +
+        'para dar noção real de escala, não só o número seco.\n' +
+        '🚪 Dá para sair/reverter/evitar? — responda objetivamente se existe algum ' +
+        'jeito de escapar, reverter ou evitar o fenômeno descrito, e por quê (ou por ' +
+        'que não), sem floreio.\n\n' +
+        'Tom: professor bom, não sensacionalista — sem clickbait, sem afirmar coisa ' +
+        'que a ciência atual não sabe responder (nesse caso, diga que é desconhecido ' +
+        'ou hipotético).'
+      ),
+    }),
   });
   const NOMES = Object.freeze(Object.keys(MODOS));
 
@@ -79,18 +103,5 @@
     return m ? MODOS[m].instrucao : '';
   }
 
-  // v0.107.0: o tamanho da resposta (o seletor do chat): uma lista fechada; o que não é dela fica "Na medida".
-  // v0.108.0: aqui, para o servidor do celular e a versão web usarem o mesmo texto
-  const TAMANHOS = Object.freeze({
-    resumida: 'TAMANHO DA RESPOSTA: seja breve e direto. Dê apenas a informação essencial, sem introdução longa, repetição ou detalhes secundários. Preserve avisos importantes e todos os passos necessários.',
-    medida: 'TAMANHO DA RESPOSTA: use uma extensão equilibrada, proporcional à pergunta. Explique o necessário com clareza, sem alongar nem omitir pontos importantes.',
-    completa: 'TAMANHO DA RESPOSTA: dê uma explicação completa e bem estruturada, cobrindo contexto, etapas, exemplos e ressalvas relevantes. Evite repetição e não invente detalhes.',
-  });
-  const nivelDaResposta = (n) => (typeof n === 'string' && Object.prototype.hasOwnProperty.call(TAMANHOS, n) ? n : 'medida');
-  const instrucaoDoTamanho = (n) => TAMANHOS[nivelDaResposta(n)];
-  // v0.108.0: só quem manda a escolha (a página do chat) ganha a instrução; as outras páginas (o bichinho, que fala em
-  // frases curtas, o estudo, o modo voz) e os clientes antigos ficam como estavam
-  const instrucaoDoPedido = (corpo) => (corpo && typeof corpo === 'object' && corpo.nivelResposta !== undefined && corpo.nivelResposta !== null ? instrucaoDoTamanho(corpo.nivelResposta) : '');
-
-  return { EMERGENCIA, LIGUE_192, ALERTAS, MAX_TRIAGEM, semAcentos, sinaisDeAlerta, textoDoAlerta, MODOS, NOMES, modoValido, instrucao, TAMANHOS, nivelDaResposta, instrucaoDoTamanho, instrucaoDoPedido };
+  return { EMERGENCIA, LIGUE_192, ALERTAS, MAX_TRIAGEM, semAcentos, sinaisDeAlerta, textoDoAlerta, MODOS, NOMES, modoValido, instrucao };
 });

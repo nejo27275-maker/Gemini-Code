@@ -75,7 +75,7 @@ const HOST_DO_CHROME = /^(?:accounts\.google\.com|clients\d*\.google\.com|update
 
 /** O texto para a IA: os prints (já no chat), o título, os erros do console (conteúdo da página) e o que ficou de fora. */
 function resumo(r, cwd) {
-  const rel = (p) => path.relative(cwd, p) || p;
+  const rel = (p) => require('../caminhos').paraMostrar(p, cwd);
   const linhas = [];
   if (r.prints.length) {
     linhas.push('Prints prontos (a pessoa já vê no chat do site; no terminal, estão nestes arquivos):');

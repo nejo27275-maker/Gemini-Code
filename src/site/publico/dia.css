@@ -1,16 +1,5 @@
 /* "Meu dia" do gemini-code (v0.69.0): a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google */
-:root {
-  --fundo: #f6f7f9; --superficie: #ffffff; --superficie-2: #f0f2f5; --borda: #e2e5ea; --texto: #1c2026; --texto-2: #5d6673;
-  --acento: #2563eb; --acento-texto: #ffffff; --ok: #15803d; --alerta: #b45309; --alerta-fundo: #fef3c7; --perigo: #dc2626;
-  --sombra: 0 1px 2px rgba(16, 24, 40, 0.05), 0 2px 8px rgba(16, 24, 40, 0.06);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fundo: #0f1115; --superficie: #171a20; --superficie-2: #1f232b; --borda: #2b3039; --texto: #e6e8ec; --texto-2: #9ba4b0;
-    --acento: #6f9dff; --acento-texto: #0b1222; --ok: #4ade80; --alerta: #fbbf24; --alerta-fundo: #2a2210; --perigo: #f87171;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.3);
-  }
-}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--fundo); color: var(--texto); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
@@ -107,3 +96,5 @@ pre code { background: none; padding: 0; }
   .linhas > li { grid-template-columns: minmax(0, 1fr) auto; }
   .linhas > li .quando { grid-column: 1 / -1; }
 }
+/* v0.107.0: um botão no meio de uma frase (o aviso de dentro do app do Android) */
+.botao-link { display: inline-block; min-height: 24px; padding: 0 2px; border: 0; background: none; font: inherit; color: var(--acento); text-decoration: underline; cursor: pointer; }

@@ -94,7 +94,7 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal(pre.headers['access-control-allow-origin'], undefined, 'nunca libera CORS');
   assert.equal((await api(porta, '/api/conversa', { texto: 'oi' }, { 'content-type': 'text/plain' })).status, 415);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/conversa', corpo: '{quebrado', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` } })).status, 400);
-  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); o texto continua com 16 mil caracteres
+  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); v0.107.0: o texto, até 100 mil letras
   assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(7 * 1024 * 1024) })).status, 413);
   assert.equal((await api(porta, '/api/historico', { x: 'x'.repeat(70 * 1024) })).status, 413, 'as outras rotas seguem com 64 KB');
   assert.equal((await api(porta, '/api/conversa', { texto: '   ' })).status, 400);
@@ -108,7 +108,12 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
 
 test('limite por endereço: só a API com a chave conta; os arquivos do site e um pedido sem a chave nunca gastam a cota', async () => {
   const { porta } = await subir({ conversar: async () => ({ texto: 'x', historico: [] }) });
-  const juntos = (n, fazer) => Promise.all(Array.from({ length: n }, fazer));
+  // de 100 em 100: 250 conexões no mesmo instante passam da fila de espera do Windows e do Mac antes de o site as ver
+  const juntos = async (n, fazer) => {
+    const r = [];
+    while (r.length < n) r.push(...await Promise.all(Array.from({ length: Math.min(100, n - r.length) }, fazer)));
+    return r;
+  };
   // o app instalado pede todos os arquivos do site de uma vez: nenhum conta
   const arquivos = await juntos(250, () => pedir(porta, { caminho: '/comum.js' }));
   assert.deepEqual([...new Set(arquivos.map((r) => r.status))], [200]);
@@ -125,21 +130,18 @@ test('limite por endereço: só a API com a chave conta; os arquivos do site e u
   assert.ok(rajada.every((r) => r.status === 200 || r.status === 429));
 });
 
-test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar; tamanho da resposta', async () => {
+test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar', async () => {
   const historicos = [];
-  const instrucoes = [];
   const { porta } = await subir({
-    conversar: async (texto, { historico, onText, onFerramenta, instrucaoExtra }) => {
+    conversar: async (texto, { historico, onText, onFerramenta }) => {
       historicos.push(historico.length);
-      instrucoes.push(instrucaoExtra || '');
       onFerramenta('web_fetch');
       onText('Olá, ');
       onText('mundo\u001b[2J');
       return { texto: `resposta a "${texto}"`, historico: [...historico, { role: 'user' }, { role: 'model' }] };
     },
   });
-  let r = await api(porta, '/api/conversa', { texto: 'primeira', nivelResposta: 'resumida' });
-  assert.match(instrucoes[0], /TAMANHO DA RESPOSTA: seja breve e direto/);
+  let r = await api(porta, '/api/conversa', { texto: 'primeira' });
   assert.match(r.headers['content-type'], /application\/x-ndjson/);
   // v0.73.0: o filtro de palavrões segura o fim de uma palavra até o próximo pedaço: os parciais podem vir em mais
   // pedaços, com o mesmo texto
@@ -148,14 +150,11 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
   assert.equal(eventos(r).filter((e) => e.tipo === 'parcial').map((e) => e.texto).join(''), 'Olá, mundo\u001b[2J');
   assert.equal(eventos(r)[1].nome, 'web_fetch');
   assert.equal(eventos(r).find((e) => e.tipo === 'resposta').texto, 'resposta a "primeira"');
-  await api(porta, '/api/conversa', { texto: 'segunda', nivelResposta: 'completa' });
-  assert.match(instrucoes[1], /explicação completa e bem estruturada/);
-  await api(porta, '/api/conversa', { texto: 'terceira', nivelResposta: 'inventado' });
-  assert.match(instrucoes[2], /extensão equilibrada/);
-  assert.deepEqual(historicos, [0, 2, 4], 'cada mensagem leva o histórico acumulado');
+  await api(porta, '/api/conversa', { texto: 'segunda' });
+  assert.deepEqual(historicos, [0, 2], 'a segunda mensagem leva o histórico da primeira');
   assert.equal((await api(porta, '/api/limpar', {})).status, 200);
-  await api(porta, '/api/conversa', { texto: 'quarta' });
-  assert.deepEqual(historicos, [0, 2, 4, 0]);
+  await api(porta, '/api/conversa', { texto: 'terceira' });
+  assert.deepEqual(historicos, [0, 2, 0]);
 });
 
 test('uma conversa por vez (409); erro do agente vira evento de erro, e a próxima funciona', async () => {
@@ -461,11 +460,13 @@ test('/api/historico: a conversa volta para a página (e diz se ainda está resp
   assert.deepEqual(JSON.parse((await api(porta, '/api/historico', {})).corpo).mensagens, []);
 });
 
-/** Carrega comum.js (o script da página) num contexto isolado, sem navegador: só as funções puras. */
+/** Os scripts da página num contexto isolado, sem navegador, na ordem em que ela os carrega: só as funções puras. */
 function carregarComum() {
   const vm = require('vm');
-  const ctx = { window: {}, URL, TextDecoder, setTimeout, clearTimeout };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), ctx);
+  const ctx = { URL, TextDecoder, setTimeout, clearTimeout };
+  ctx.window = ctx; // como no navegador: window é o global
+  // v0.107.0: o Markdown e as contas moram em arquivos próprios (toda página que mostra uma resposta os carrega)
+  for (const arq of ['comum.js', 'markdown-nucleo.js', 'formula-nucleo.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', arq), 'utf8'), ctx);
   return ctx.window.GeminiSite;
 }
 /** Todos os nós (blocos e inline) de uma análise, para conferir que só existem tipos conhecidos. */
@@ -476,7 +477,7 @@ function nos(blocos) {
     out.push(b.tipo);
     inl(b.inline);
     if (b.blocos) out.push(...nos(b.blocos));
-    for (const it of b.itens || []) inl(it.inline);
+    for (const it of b.itens || []) out.push(...nos(it.blocos)); // v0.107.0: o item da lista tem blocos dentro
     for (const c of b.cabecalho || []) inl(c);
     for (const l of b.linhas || []) for (const c of l) inl(c);
   }
@@ -506,8 +507,13 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   // listas: ordenada com sublista e continuação; tarefas; numeração que não começa em 1
   const l = simples(md('Passos:\n1. um\n2. dois\n   - dois-a\n   continua\n\n3. três\n\n- [x] feito\n- [ ] falta\n\n5. cinco'));
   assert.deepEqual(l.map((b) => b.tipo), ['paragrafo', 'lista', 'lista', 'lista']);
-  assert.deepEqual(l[1].itens.map((i) => [i.nivel, i.ordenada, i.numero]), [[0, true, 1], [0, true, 2], [1, false, 0], [0, true, 3]]);
-  assert.deepEqual(l[1].itens[2].inline, [{ t: 'texto', v: 'dois-a' }, { t: 'quebra' }, { t: 'texto', v: 'continua' }]);
+  // v0.107.0: a sublista (e o que vier: código, tabela, outro parágrafo) mora dentro do item, e não solta ao lado dele
+  assert.equal(l[1].ordenada, true);
+  assert.deepEqual(l[1].itens.map((i) => i.numero), [1, 2, 3]);
+  assert.deepEqual(l[1].itens.map((i) => i.blocos.map((b) => b.tipo)), [['paragrafo'], ['paragrafo', 'lista'], ['paragrafo']]);
+  const sub = l[1].itens[1].blocos[1];
+  assert.equal(sub.ordenada, false);
+  assert.deepEqual(sub.itens.map((i) => i.blocos), [[{ tipo: 'paragrafo', inline: [{ t: 'texto', v: 'dois-a' }, { t: 'quebra' }, { t: 'texto', v: 'continua' }] }]]);
   assert.deepEqual(l[2].itens.map((i) => i.marcado), [true, false]);
   assert.equal(l[3].itens[0].numero, 5);
   // tabela com alinhamento; citação; régua
@@ -589,6 +595,7 @@ test('Markdown seguro: texto hostil ou enorme não trava a página', () => {
 
 test('navegador real: a versão chat — Markdown, ferramenta, permissão no meio, recarregar e parar', { skip: pular }, async (t) => {
   const { criarFerramenta } = require('../src/tools/browserTools');
+  const PACIENCIA = process.platform === 'darwin' ? 30 : 10; // o Mac do GitHub, com várias páginas abertas, demora
   const respostas = [];
   const sinais = [];
   const s = await subir({
@@ -615,24 +622,24 @@ test('navegador real: a versão chat — Markdown, ferramenta, permissão no mei
   assert.ok(!r.includes(TOKEN), 'a chave sai da barra de endereço');
   await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'faz a lista' });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: PACIENCIA });
   assert.match(r, /Lista de compras:/, 'o Markdown virou formatação (sem os asteriscos)');
   assert.match(r, /\[\d+\] botão "Copiar"/, 'o bloco de código tem o botão de copiar');
   assert.match(r, /web_fetch/);
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Permitir"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /Você permitiu\./);
   assert.deepEqual(respostas, ['s']);
   // recarregar: a conversa volta
   await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${s.porta}/chat` });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /faz a lista/);
   // parar no meio
   await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'longa' });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Procurando', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Procurando', segundos: PACIENCIA });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Parar a resposta \(Esc\)"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Você parou a resposta.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Você parou a resposta.', segundos: PACIENCIA });
   assert.match(r, /"Você parou a resposta\." apareceu/);
   assert.equal(sinais.at(-1).aborted, true, 'o servidor parou o agente');
 });
@@ -669,11 +676,12 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
   const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8');
   const lista = JSON.parse(`[${/const ARQUIVOS = \[([\s\S]*?)\];/.exec(sw)[1].replace(/'/g, '"')}]`);
   const faltam = [];
+  const soDaWeb = ['/estudo-gamer', '/missao-saber']; // v0.110.0: os apps de estudo só são publicados na versão web (o link só aparece lá)
   for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.html'))) {
     const html = fs.readFileSync(path.join(pub, nome), 'utf8');
     const usados = [...html.matchAll(/(?:src|href)="(\/[^"#?]*)"/g)].map((m) => m[1]);
     assert.ok(usados.length >= 3, `${nome}: achei só ${usados.length} arquivos`);
-    for (const u of usados) if (!lista.includes(u)) faltam.push(`${nome}: ${u}`);
+    for (const u of usados) if (!lista.includes(u) && !soDaWeb.includes(u)) faltam.push(`${nome}: ${u}`);
   }
   for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.js'))) {
     const js = fs.readFileSync(path.join(pub, nome), 'utf8');
@@ -707,26 +715,25 @@ test('v0.105.1: funções do menu lateral começam recolhidas e não escondem as
   assert.match(css, /\.lateral-funcoes-titulo\s*\{[^}]*cursor:\s*pointer/s, 'o controle é acionável em PC e celular');
 });
 
-test('v0.108.1: o topo do chat é o de antes (logo e só o modo), e a IA e o tamanho da resposta ficam no menu', () => {
+test('v0.109.0: o topo do chat é o do app 0.107.0 (modo, quem responde e tamanho), e o menu fica com o título em cima', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
   const html = fs.readFileSync(path.join(pub, 'chat.html'), 'utf8');
   const css = fs.readFileSync(path.join(pub, 'chat.css'), 'utf8');
   const topo = html.slice(html.indexOf('<header class="topo">'), html.indexOf('</header>'));
   const menu = html.slice(html.indexOf('<details id="menu-funcoes"'), html.indexOf('</details>'));
-  assert.match(topo, /<span class="logo"/);
-  assert.doesNotMatch(css, /\.logo\s*\{[^}]*display:\s*none/, 'o logo aparece no celular');
-  for (const id of ['btn-ultra', 'btn-ate', 'btn-modo-voz', 'btn-nova', 'sel-modo', 'sel-ia']) assert.ok(topo.includes(`id="${id}"`), `${id} no topo`);
-  assert.match(topo, /<label id="ia-caixa"[^>]*\shidden>/, 'a caixa da IA começa escondida');
-  for (const id of ['btn-ia-picker', 'ia-picker-nome', 'sel-resposta']) {
-    assert.ok(!topo.includes(`id="${id}"`), `${id} fora do topo`);
-    assert.ok(menu.includes(`id="${id}"`), `${id} no menu`);
+  for (const id of ['btn-ultra', 'btn-ate', 'btn-modo-voz', 'btn-nova', 'sel-modo', 'btn-quem', 'quem-nome', 'sel-resposta']) {
+    assert.ok(topo.includes(`id="${id}"`), `${id} no topo`);
+    assert.ok(!menu.includes(`id="${id}"`), `${id} num lugar só`);
   }
-  for (const v of ['resumida', 'medida', 'completa']) assert.ok(menu.includes(`<option value="${v}"`), v);
+  for (const v of ['curta', 'normal', 'completa']) assert.ok(topo.includes(`<option value="${v}"`), v);
+  assert.match(css, /@media \(max-width: 420px\) \{[^\n]*\.logo \{ display: none; \}/, 'no celular estreito o nome cabe inteiro');
+  assert.match(css, /\.lateral-funcoes-links \{ grid-template-columns: repeat\(2/, 'as duas colunas são da lista');
+  assert.doesNotMatch(css, /\.lateral-rodape \{ grid-template-columns/, 'e não do menu inteiro (o título ficava do lado)');
 });
 
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'aprendizado.js': 'aprendizado.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html', 'aliados.js': 'aliados.html', 'oficina.js': 'oficina.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {
@@ -741,69 +748,82 @@ test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML
   }
 });
 
-test('v0.105.0: o tempo medido da resposta (1ª palavra e total) e a pré-conexão só na versão web', () => {
-  const G = carregarComum();
-  assert.equal(G.segundosParaLer(840), '0,8 s');
-  assert.equal(G.segundosParaLer(0), '0,0 s');
-  assert.equal(G.segundosParaLer(9949), '9,9 s');
-  assert.equal(G.segundosParaLer(12400), '12 s');
-  assert.equal(G.segundosParaLer(65000), '1 min 5 s');
-  assert.equal(G.segundosParaLer(120000), '2 min');
-  for (const ruim of [-1, NaN, Infinity, '5', null, undefined, {}]) assert.equal(G.segundosParaLer(ruim), '', String(ruim));
-  assert.equal(G.tempoDaResposta({ inicio: 1000, primeira: 1800, fim: 4400 }), '1ª palavra em 0,8 s · pronta em 3,4 s');
-  assert.equal(G.tempoDaResposta({ inicio: 1000, primeira: null, fim: 4400 }), 'Pronta em 3,4 s', 'sem pedaços (a resposta veio inteira)');
-  assert.equal(G.tempoDaResposta({ inicio: 1000, primeira: 5000, fim: 4400 }), 'Pronta em 3,4 s', 'uma marca fora da ordem não vale');
-  for (const ruim of [{}, { inicio: 5, fim: 1 }, { inicio: 'a', fim: 2 }, { inicio: 1, fim: NaN }, undefined]) assert.equal(G.tempoDaResposta(ruim), '');
-  // no modo site quem fala com o Gemini é o servidor: a página não abre conexão nenhuma
-  const head = { querySelector: () => null, append: () => { throw new Error('não devia'); } };
-  assert.equal(G.preconectarGemini(1e9, { head, createElement: () => ({ setAttribute() {} }) }), false);
+test('v0.105.0: o tempo medido da resposta (1ª palavra e total), uma conta só para o site, a web e o terminal (v0.107.0)', () => {
+  const R = require('../src/site/publico/resposta-nucleo');
+  assert.equal(R.tempoLegivel(840), '0,8 s');
+  assert.equal(R.tempoLegivel(0), '0,0 s');
+  assert.equal(R.tempoLegivel(9949), '9,9 s');
+  assert.equal(R.tempoLegivel(12400), '12 s');
+  assert.equal(R.tempoLegivel(65000), '1 min 5 s');
+  assert.equal(R.tempoLegivel(120000), '2 min');
+  for (const ruim of [-1, NaN, Infinity, '5', null, undefined, {}]) assert.equal(R.tempoLegivel(ruim), '', String(ruim));
+  assert.equal(R.tempoDaResposta({ inicio: 1000, primeira: 1800, fim: 4400 }), '1ª palavra em 0,8 s · pronta em 3,4 s');
+  assert.equal(R.tempoDaResposta({ inicio: 1000, primeira: null, fim: 4400 }), 'Pronta em 3,4 s', 'sem pedaços (a resposta veio inteira)');
+  assert.equal(R.tempoDaResposta({ inicio: 1000, primeira: 5000, fim: 4400 }), 'Pronta em 3,4 s', 'uma marca fora da ordem não vale');
+  for (const ruim of [{}, { inicio: 5, fim: 1 }, { inicio: 'a', fim: 2 }, { inicio: 1, fim: NaN }, undefined]) assert.equal(R.tempoDaResposta(ruim), '');
 });
 
-test('v0.105.0: na versão web, a página abre a conexão com o Gemini enquanto a pessoa escreve (no máximo a cada 10 s)', () => {
+test('v0.107.0: enquanto a pessoa escreve, a conexão com quem responde já se abre: a web chama a dela, o site pede ao servidor, no máximo a cada 9 s', () => {
   const vm = require('vm');
-  const ctx = { window: { GeminiWebApi: { pedir: () => {} } }, URL, TextDecoder, setTimeout, clearTimeout };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), ctx);
-  const G = ctx.window.GeminiSite;
-  const links = [];
-  const head = {
-    querySelector: (sel) => (sel === 'link[data-preconexao]' ? links.find((l) => !l.removido) || null : null),
-    append: (l) => links.push(l),
+  const comum = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8');
+  const montar = (janela, extra = {}) => {
+    const relogio = { agora: 100000 };
+    Object.assign(janela, { addEventListener: () => {} });
+    const ctx = { window: janela, URL, TextDecoder, setTimeout, clearTimeout, performance: { now: () => relogio.agora }, ...extra };
+    vm.runInNewContext(comum, ctx);
+    return { G: janela.GeminiSite, relogio };
   };
-  const doc = { head, createElement: (tag) => ({ tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.removido = true; } }) };
-  assert.equal(G.preconectarGemini(100000, doc), true);
-  assert.equal(links.length, 1);
-  assert.equal(links[0].tag, 'link');
-  assert.equal(links[0].rel, 'preconnect');
-  assert.equal(links[0].href, 'https://generativelanguage.googleapis.com', 'só o endereço fixo do Gemini');
-  assert.equal(links[0].crossOrigin, 'anonymous');
-  assert.equal(G.preconectarGemini(105000, doc), false, 'cada letra não abre outra conexão');
-  assert.equal(G.preconectarGemini(111000, doc), true, 'renova depois de 10 s');
-  assert.equal(links.length, 2);
-  assert.ok(links[0].removido && !links[1].removido, 'a antiga sai');
+  // a versão web: quem abre é o próprio navegador (web-base.js), sem tocar no servidor
+  let daWeb = 0;
+  const web = montar({ GeminiWebApi: { pedir: () => { throw new Error('não devia pedir nada'); } }, GeminiWebBase: { esquentar: () => { daWeb++; } } });
+  web.G.esquentar();
+  web.G.esquentar();
+  assert.equal(daWeb, 1, 'cada letra não abre outra conexão');
+  web.relogio.agora += 9001;
+  web.G.esquentar();
+  assert.equal(daWeb, 2, 'renova depois de 9 s');
+  // o site: um pedido curto ao nosso servidor (quem fala com a IA é ele), com a chave da página e nada do que foi escrito
+  const pedidos = [];
+  const site = montar({}, { fetch: async (url, o) => { pedidos.push({ url, o }); return { ok: true, status: 200, json: async () => ({}) }; }, document: { body: null, querySelector: () => null } });
+  site.G.esquentar();
+  assert.equal(pedidos.length, 0, 'sem a chave da página, nada sai');
+  site.G.criarApi('chave-da-pagina');
+  site.relogio.agora += 9001;
+  site.G.esquentar();
+  site.G.esquentar();
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].url, '/api/esquentar');
+  assert.equal(pedidos[0].o.headers.authorization, 'Bearer chave-da-pagina');
+  assert.deepEqual(JSON.parse(pedidos[0].o.body), {}, 'nada do que a pessoa escreveu');
 });
 
 test('v0.105.0: as contas da IA viram texto legível (x², a/b, √, π) e o dinheiro nunca vira conta', () => {
   const G = carregarComum();
-  const ver = (t) => G.analisarMarkdown(t)[0].inline.map((n) => (n.t === 'conta' ? `[${n.v}]` : n.t === 'texto' ? n.v : `<${n.t}>`)).join('');
-  assert.equal(ver('A área é $A = \\pi r^2$ e custa R$ 10.'), 'A área é [A = π r²] e custa R$ 10.');
-  assert.equal(ver('$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$'), '[x = (-b ± √(b² - 4ac))/2a]');
-  assert.equal(ver('Use \\(a_n = a_1 + (n-1)r\\) aqui'), 'Use [aₙ = a₁ + (n-1)r] aqui');
-  assert.equal(ver('\\[ \\sum_{i=1}^{n} i = \\frac{n(n+1)}{2} \\]'), '[∑ᵢ₌₁ⁿ i = (n(n+1))/2]');
-  assert.equal(ver('$\\text{H}_2\\text{O}$, $90^\\circ$, $\\sqrt[3]{8}=2$, $x \\geq 3$, $\\alpha + \\beta$'), '[H₂O], [90°], [∛8=2], [x ≥ 3], [α + β]');
+  // v0.107.0: na tela a conta é desenhada (MathML, tests/escritaNavegador.test.js); por escrito (a voz, a cópia, o
+  // terminal) é este texto, do mesmo núcleo
+  const F = require('../src/site/publico/formula-nucleo');
+  const ver = (t) => { const b = G.analisarMarkdown(t)[0]; return (b.inline || [{ ...b, t: b.tipo }]).map((n) => (n.t === 'formula' ? `[${F.paraTexto(n.tex)}]${n.depois || ''}` : n.t === 'texto' ? n.v : `<${n.t}>`)).join(''); };
+  assert.equal(ver('A área é $A = \\pi r^2$ e custa R$ 10.'), 'A área é [A = πr²] e custa R$ 10.');
+  assert.equal(ver('$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$'), '[x = (−b ± √(b² − 4ac))/(2a)]');
+  assert.equal(ver('Use \\(a_n = a_1 + (n-1)r\\) aqui'), 'Use [aₙ = a₁ + (n − 1)r] aqui');
+  assert.equal(ver('\\[ \\sum_{i=1}^{n} i = \\frac{n(n+1)}{2} \\]'), '[∑ᵢ₌₁ⁿ i = n(n + 1)/2]');
+  assert.equal(ver('$\\text{H}_2\\text{O}$, $90^\\circ$, $\\sqrt[3]{8}=2$, $x \\geq 3$, $\\alpha + \\beta$'), '[H₂O], [90°], [∛8 = 2], [x ≥ 3], [α + β]');
   // dinheiro e variáveis do shell ficam como estão
-  for (const t of ['custa $5 e $10 hoje', 'de R$ 10 a R$ 20', 'US$ 3 e US$ 4', 'preço $ 5 $', 'rode $HOME/$USER', 'a chave vai como $MONGODB_URI', '$5$', 'paguei $20,00$']) {
+  for (const t of ['custa $5 e $10 hoje', 'de R$ 10 a R$ 20', 'US$ 3 e US$ 4', 'preço $ 5 $', 'rode $HOME/$USER', 'a chave vai como $MONGODB_URI']) {
     assert.equal(ver(t), t, t);
   }
+  // v0.107.0: um número sozinho entre cifrões é o LaTeX de um número ("temos $5$ maçãs"), não dinheiro
+  assert.equal(ver('temos $5$ maçãs e $20{,}5$ litros'), 'temos [5] maçãs e [20,5] litros');
   // em destaque, com o LaTeX original guardado; o código continua código
-  const b = G.analisarMarkdown('$$E = mc^2$$')[0].inline[0];
-  assert.deepEqual([b.t, b.v, b.tex, b.bloco], ['conta', 'E = mc²', 'E = mc^2', true]);
-  assert.equal(ver('`$x^2$` e $x^2$'), '<codigo>e [x²]'.replace('<codigo>', '<codigo> '));
-  // a voz lê a conta legível; uma conta enorme ou hostil não trava
-  assert.match(G.paraFala('A fórmula é $a^2 + b^2 = c^2$.'), /a² \+ b² = c²/);
-  assert.equal(G.contaParaTexto('\\frac{1}{'), '1/()', 'a conta pela metade (a resposta ainda chegando) não quebra');
+  const b = G.analisarMarkdown('$$E = mc^2$$')[0];
+  assert.deepEqual([b.tipo, F.paraTexto(b.tex), b.tex], ['formula', 'E = mc²', 'E = mc^2']);
+  assert.equal(ver('`$x^2$` e $x^2$'), '<codigo> e [x²]');
+  // a voz lê a conta por extenso; uma conta enorme ou hostil não trava
+  assert.equal(G.paraFala('A fórmula é $a^2 + b^2 = c^2$.'), 'A fórmula é a ao quadrado mais b ao quadrado igual a c ao quadrado.', 'por extenso (v0.107.0): "a²" a voz lia de qualquer jeito');
+  assert.equal(F.paraTexto('\\frac{1}{'), '1/', 'a conta pela metade (a resposta ainda chegando) não quebra');
   const inicio = Date.now();
   G.analisarMarkdown('$'.repeat(20000) + '\\('.repeat(5000) + '{'.repeat(3000));
-  G.contaParaTexto('{'.repeat(1500) + '\\frac'.repeat(80));
+  F.paraTexto('{'.repeat(1500) + '\\frac'.repeat(80));
   assert.ok(Date.now() - inicio < 2000, 'sem travar');
 });
 
@@ -817,15 +837,15 @@ test('v0.105.0: /api/corrigir — o texto volta corrigido (nada vai para a conve
       vistos.push(t);
       assert.ok(signal && typeof signal.aborted === 'boolean', 'o pedido ao Gemini pode ser cancelado');
       if (t === 'devagar') await new Promise((ok) => { liberar = ok; });
-      if (t === 'certo') return { texto: t, mudou: false };
+      if (t === 'certo') return { igual: true };
       if (t === 'falha') throw new Error('rede');
-      return { texto: 'Olá, tudo bem?\u202e', mudou: true };
+      return { texto: 'Olá, tudo bem?\u202e', n: 2, trocas: [{ de: 'ola', para: 'Olá,\u202e' }, { de: 'bem', para: 'bem?' }] };
     },
   });
   const ler = async (corpo) => { const r = await api(porta, '/api/corrigir', corpo); return { status: r.status, d: JSON.parse(r.corpo) }; };
-  assert.deepEqual(await ler({ texto: 'ola tudo bem' }), { status: 200, d: { texto: 'Olá, tudo bem?', mudou: true } }, 'sem controle invisível');
-  assert.deepEqual(await ler({ texto: 'certo' }), { status: 200, d: { texto: 'certo', mudou: false } });
-  assert.deepEqual((await ler({ texto: 'falha' })).d, { texto: 'falha', mudou: false, motivo: 'não deu para corrigir agora' });
+  assert.deepEqual(await ler({ texto: 'ola tudo bem' }), { status: 200, d: { texto: 'Olá, tudo bem?', n: 2, trocas: [{ de: 'ola', para: 'Olá,' }, { de: 'bem', para: 'bem?' }] } }, 'sem controle invisível');
+  assert.deepEqual(await ler({ texto: 'certo' }), { status: 200, d: { igual: true } });
+  assert.deepEqual((await ler({ texto: 'falha' })).d, { motivo: 'não deu para corrigir agora' });
   for (const ruim of [{}, { texto: '   ' }, { texto: { toString: 1 } }, { texto: ['a'] }]) assert.equal((await ler(ruim)).status, 400);
   // um por vez
   const primeiro = api(porta, '/api/corrigir', { texto: 'devagar' });
@@ -849,9 +869,11 @@ test('v0.105.0: os modos do chat — medicina (com a triagem de emergência ante
   for (const ruim of [null, 5, { toString: 1 }, ['dor no peito']]) assert.deepEqual(Mo.sinaisDeAlerta(ruim), []);
   assert.match(Mo.textoDoAlerta(Mo.sinaisDeAlerta('dor no peito')), /^Atenção, isto pode ser uma emergência: dor ou aperto no peito .*SAMU 192/);
   assert.equal(Mo.textoDoAlerta([]), '');
-  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber']);
+  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber', 'ciencia']);
   for (const ruim of ['', 'toString', '__proto__', 'constructor', 'MEDICINA', 5, null]) assert.equal(Mo.modoValido(ruim), '', String(ruim));
   assert.match(Mo.instrucao('medicina'), /^MODO MEDICINA:.*NÃO é médico.*192/);
+  assert.match(Mo.instrucao('ciencia'), /^MODO CIÊNCIA.*Os números.*Na prática.*Dá para sair/s);
+  assert.equal(require('../src/modoCiencia').INSTRUCAO_MODO_CIENCIA, Mo.instrucao('ciencia'), 'o terminal e o site usam o mesmo texto');
   assert.match(Mo.instrucao('cyber'), /^MODO CYBER:.*DEFENSIVA.*Recuse ajudar a invadir/);
   const inicio = Date.now();
   Mo.sinaisDeAlerta('dor '.repeat(200000));

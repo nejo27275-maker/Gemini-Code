@@ -14,6 +14,11 @@
   const elCamera = $('btn-camera');
   const elTela = $('btn-tela');
   const elParar = $('btn-parar');
+  const elGravar = $('btn-gravar');
+  const elIndicadorGravacao = $('indicador-gravacao');
+  const elModelo = $('modelo');
+  const elConfirmarFreeTier = $('confirmar-free-tier');
+  const elLatencia = $('latencia');
   const elPrevia = $('previa');
   const elFalas = $('falas');
   const elForm = $('form');
@@ -29,6 +34,9 @@
   let video = null; // { stream, tipo: 'camera' | 'tela', relogio }
   let falaVoce = null;
   let falaIA = null;
+  let gravador = null;
+  let latenciaInicioDesdeAudio = 0;
+  let latenciaMedida = null;
 
   const status = (t, erro = false) => { elStatus.textContent = t; elStatus.classList.toggle('erro', erro); };
   function controles() {
@@ -38,6 +46,9 @@
     elCamera.disabled = !pronto;
     elTela.disabled = !pronto || !(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
     elTexto.disabled = !pronto;
+    elGravar.disabled = !pronto || !video || typeof window.MediaRecorder !== 'function';
+    elGravar.textContent = gravador && gravador.state === 'recording' ? 'Parar gravação' : 'Gravar vídeo';
+    elGravar.setAttribute('aria-pressed', String(Boolean(gravador && gravador.state === 'recording')));
     elMandar.disabled = !pronto;
     elCamera.setAttribute('aria-pressed', String(Boolean(video && video.tipo === 'camera')));
     elTela.setAttribute('aria-pressed', String(Boolean(video && video.tipo === 'tela')));
@@ -97,12 +108,15 @@
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {}); // o toque em Começar libera o som
     const fonte = ctx.createMediaStreamSource(stream);
-    const processador = ctx.createScriptProcessor(4096, 1, 1);
+    const processador = ctx.createScriptProcessor(2048, 1, 1);
     const mudo = ctx.createGain();
     mudo.gain.value = 0; // o processador só roda ligado a uma saída; o som do microfone não toca de volta
     processador.onaudioprocess = (ev) => {
       if (!pronto) return;
-      mandar(AV.mensagemDeAudio(AV.audioParaMandar(ev.inputBuffer.getChannelData(0), ctx.sampleRate)));
+      const amostras = ev.inputBuffer.getChannelData(0);
+      // Marca o primeiro bloco com energia de voz; é uma estimativa local, não uma medição acústica de laboratório.
+      if (!latenciaInicioDesdeAudio && AV.nivelRms(amostras) >= 0.018) latenciaInicioDesdeAudio = performance.now();
+      mandar(AV.mensagemDeAudio(AV.audioParaMandar(amostras, ctx.sampleRate)));
     };
     fonte.connect(processador);
     processador.connect(mudo);
@@ -121,6 +135,12 @@
       controles();
     }
     if (r.interrompido) { calar(); falaIA = null; }
+    if (r.audios.length && latenciaInicioDesdeAudio && latenciaMedida === null) {
+      latenciaMedida = AV.latenciaEmMs(latenciaInicioDesdeAudio, performance.now());
+      elLatencia.textContent = latenciaMedida === null
+        ? 'Primeira resposta: medição indisponível'
+        : `Primeiro áudio recebido: ${latenciaMedida.toFixed(1)} ms desde o início estimado da voz`;
+    }
     for (const b of r.audios) tocar(b);
     escrever('voce', r.daPessoa);
     escrever('ia', r.daIA);
@@ -130,6 +150,11 @@
 
   async function comecar() {
     if (ws) return;
+    if (!elConfirmarFreeTier.checked) {
+      status('Confirme primeiro que o projeto da chave está no Free Tier e sem faturamento vinculado.', true);
+      elConfirmarFreeTier.focus();
+      return;
+    }
     if (G.modo !== 'web') { status('A voz ao vivo é da versão web (no navegador).', true); return; }
     if (!AV || !window.WebSocket) { status('Este navegador não tem o que a voz ao vivo precisa.', true); return; }
     elComecar.disabled = true;
@@ -145,6 +170,7 @@
       const res = await api('/api/aovivo/token', {});
       d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.erro || `HTTP ${res.status}`);
+      elModelo.textContent = `Modelo: ${d.modelo} · elegível ao Free Tier; cobrança depende do nível real do projeto`;
     } catch (e) {
       status(`Não deu para abrir: ${e.message}`, true);
       parar(false);
@@ -152,7 +178,11 @@
     }
     const url = AV.enderecoDoSocket(d.token, d.versao);
     if (!url) { status('O Google mandou um acesso que não confere.', true); parar(false); return; }
-    ws = new WebSocket(url);
+    try { ws = new WebSocket(url); } catch (e) {
+      status('O navegador não conseguiu abrir a conexão ao vivo.', true);
+      parar(false);
+      return;
+    }
     controles();
     ws.onopen = () => {
       try { mandar(AV.mensagemDeSetup({ modelo: d.modelo })); } catch (e) { status(e.message, true); parar(false); }
@@ -170,7 +200,49 @@
     };
   }
 
+  function salvarGravacao(blob) {
+    if (!blob || !blob.size) { status('A gravação ficou vazia.', true); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gemini-code-live-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status(window.GeminiApp
+      ? 'Gravação enviada ao app para salvar na pasta Downloads.'
+      : 'Gravação baixada pelo navegador.');
+  }
+  function pararGravacao() {
+    if (!gravador) return;
+    const atual = gravador;
+    gravador = null;
+    if (atual.state !== 'inactive') atual.stop();
+    elIndicadorGravacao.hidden = true;
+    controles();
+  }
+  function alternarGravacao() {
+    if (gravador && gravador.state === 'recording') { pararGravacao(); return; }
+    if (!video || typeof window.MediaRecorder !== 'function') return;
+    try {
+      const tipo = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => window.MediaRecorder.isTypeSupported(t)) || '';
+      // Inclui o microfone já autorizado nesta conversa; a gravação só começa após o toque explícito.
+      const faixas = [...video.stream.getVideoTracks(), ...(microfone ? microfone.stream.getAudioTracks() : [])];
+      const fluxoGravacao = new MediaStream(faixas);
+      const r = new window.MediaRecorder(fluxoGravacao, tipo ? { mimeType: tipo } : undefined);
+      const partes = [];
+      r.ondataavailable = (ev) => { if (ev.data && ev.data.size) partes.push(ev.data); };
+      r.onerror = () => { elIndicadorGravacao.hidden = true; status('Falha ao gravar o vídeo.', true); };
+      r.onstop = () => salvarGravacao(new Blob(partes, { type: r.mimeType || 'video/webm' }));
+      r.start(1000);
+      gravador = r;
+      elIndicadorGravacao.hidden = false;
+      status('Gravando vídeo localmente. Toque em Parar gravação para salvar.');
+      controles();
+    } catch { status('Este navegador não conseguiu iniciar a gravação.', true); }
+  }
+
   function pararVideo() {
+    pararGravacao();
     if (!video) return;
     clearInterval(video.relogio);
     for (const t of video.stream.getTracks()) t.stop();
@@ -190,16 +262,31 @@
     elPrevia.hidden = false;
     elPrevia.play().catch(() => {});
     const tela = document.createElement('canvas');
-    const relogio = setInterval(() => {
-      if (!pronto || !elPrevia.videoWidth) return;
+    const captura = { stream, tipo, relogio: 0, quadroPendente: false };
+    captura.relogio = setInterval(() => {
+      if (!pronto || !elPrevia.videoWidth || captura.quadroPendente || !stream.active) return;
       const escala = Math.min(1, LADO_QUADRO / Math.max(elPrevia.videoWidth, elPrevia.videoHeight));
       tela.width = Math.round(elPrevia.videoWidth * escala);
       tela.height = Math.round(elPrevia.videoHeight * escala);
-      tela.getContext('2d').drawImage(elPrevia, 0, 0, tela.width, tela.height);
-      const b64 = tela.toDataURL('image/jpeg', 0.7).split(',')[1] || '';
-      try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* quadro grande demais: pula */ }
+      const contexto = tela.getContext('2d');
+      if (!contexto) return;
+      contexto.drawImage(elPrevia, 0, 0, tela.width, tela.height);
+      captura.quadroPendente = true;
+      tela.toBlob((blob) => {
+        if (!blob || video !== captura || !pronto) { captura.quadroPendente = false; return; }
+        const leitor = new FileReader();
+        leitor.onload = () => {
+          if (video === captura && pronto && typeof leitor.result === 'string') {
+            const b64 = leitor.result.split(',')[1] || '';
+            try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* quadro grande demais: pula */ }
+          }
+          captura.quadroPendente = false;
+        };
+        leitor.onerror = () => { captura.quadroPendente = false; };
+        leitor.readAsDataURL(blob);
+      }, 'image/jpeg', 0.7);
     }, QUADRO_MS);
-    video = { stream, tipo, relogio };
+    video = captura;
     for (const t of stream.getVideoTracks()) t.addEventListener('ended', pararVideo);
     status(tipo === 'tela' ? 'A IA está vendo a sua tela (um quadro por segundo).' : 'A IA está vendo a câmera (um quadro por segundo).');
     controles();
@@ -222,11 +309,16 @@
     falaVoce = null;
     falaIA = null;
     if (avisar) status('Conversa encerrada.');
+    latenciaInicioDesdeAudio = 0;
+    latenciaMedida = null;
+    elLatencia.textContent = 'Primeira resposta: aguardando medição';
+    elConfirmarFreeTier.checked = false; // cada nova sessão exige confirmar novamente o nível do projeto
     controles();
   }
 
   elComecar.addEventListener('click', comecar);
   elParar.addEventListener('click', () => parar(true));
+  elGravar.addEventListener('click', alternarGravacao);
   elCamera.addEventListener('click', () => ligarVideo('camera'));
   elTela.addEventListener('click', () => ligarVideo('tela'));
   elForm.addEventListener('submit', (ev) => {

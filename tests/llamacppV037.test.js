@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-llama37-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 fs.mkdirSync(path.join(home, '.gemini-code'), { recursive: true });
 const cfgPath = path.join(home, '.gemini-code', 'config.json');
 const escreverCfg = (extra = {}) => fs.writeFileSync(cfgPath, JSON.stringify({
@@ -124,7 +125,8 @@ test('streaming: texto sai em pedaços e tool_calls fragmentados são remontados
 
 // v0.43.4: sem onText (run, cowork, subagentes, workflows) o pedido ia com stream:false e o timeout de
 // INATIVIDADE virava limite da geração inteira. Servidor HTTP real que imita o llama-server: com stream, um
-// pedaço a cada 120 ms; sem stream, tudo de uma vez no fim. Timeout de 300 ms, geração de ~720 ms.
+// pedaço a cada 400 ms; sem stream, tudo de uma vez no fim. Timeout de 1,2 s, geração de ~2,4 s (com folga entre um
+// pedaço e outro: com 120 ms e 300 ms, um Mac ocupado passava do limite sem nada estar errado).
 test('sem onText, geração mais longa que o timeout de inatividade termina (servidor HTTP real)', async (t) => {
   const http = require('node:http');
   const pedacos = ['Gerando ', 'devagar ', 'mas ', 'sem ', 'parar.'];
@@ -136,7 +138,7 @@ test('sem onText, geração mais longa que o timeout de inatividade termina (ser
       const corpo = JSON.parse(bruto);
       pedidos.push(corpo);
       if (!corpo.stream) {
-        setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: pedacos.join('') } }] })); }, (pedacos.length + 1) * 120);
+        setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: pedacos.join('') } }] })); }, (pedacos.length + 1) * 400);
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -144,12 +146,12 @@ test('sem onText, geração mais longa que o timeout de inatividade termina (ser
       const tique = setInterval(() => {
         if (i < pedacos.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: pedacos[i++] } }] })}\n\n`);
         else { clearInterval(tique); res.end('data: [DONE]\n\n'); }
-      }, 120);
+      }, 400);
     });
   });
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
   t.after(() => { escreverCfg(); return new Promise((ok) => srv.close(ok)); });
-  escreverCfg({ llamaCppUrl: `http://127.0.0.1:${srv.address().port}`, llamaCppTimeoutMs: 300 });
+  escreverCfg({ llamaCppUrl: `http://127.0.0.1:${srv.address().port}`, llamaCppTimeoutMs: 1200 });
 
   const r = await local.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'conte' }] }], tools: [] });
   assert.equal(pedidos[0].stream, true);

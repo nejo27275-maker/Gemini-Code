@@ -34,10 +34,12 @@ const GLOBAIS_NAVEGADOR = [
   'clients', 'ResizeObserver', 'CSS', 'matchMedia', 'XMLSerializer', 'KeyboardEvent', 'atob', 'btoa', 'Response', 'Request', 'Headers',
   'CustomEvent', 'ClipboardItem', 'devicePixelRatio', 'globalThis', 'AbortController', 'module',
   'Worker', // v0.61.0: o xadrez calcula em segundo plano (a página não trava)
+  'EventTarget', 'DOMException', 'HTMLAnchorElement', // v0.107.0: a ponte das páginas com o app do Android (app-ponte.js)
 ];
 
 module.exports = [
-  { ignores: ['node_modules/', 'teste-design/', '_branch_archive/**', '**/*.min.js'] },
+  // app/android/build: as páginas copiadas para dentro do APK (construir.sh); os originais já são conferidos
+  { ignores: ['node_modules/', 'teste-design/', '_branch_archive/**', '**/*.min.js', 'app/android/build/**'] },
   {
     files: ['**/*.js'],
     languageOptions: {

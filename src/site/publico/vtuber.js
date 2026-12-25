@@ -170,6 +170,21 @@
   // ---------------------------------------------------------------------------
   // O rastreador e a câmera
   // ---------------------------------------------------------------------------
+  const PRONTO = 'Pronto: mexa a cabeça, pisque e fale. Toque em "Centralizar" olhando para a tela se o boneco ficar torto.';
+  // v0.107.0: o rastreador precisa do WebGL até quando roda no processador; sem ele, a câmera ligava à toa
+  const SEM_WEBGL = 'Este navegador está sem o WebGL, que o rastreador do rosto precisa. Ligue a aceleração gráfica nas configurações do navegador (em Sistema), abra de novo e tente outra vez. O boneco segue o dedo ou o mouse por enquanto.';
+  function temWebgl() {
+    for (const tipo of ['webgl2', 'webgl']) {
+      try {
+        const g = document.createElement('canvas').getContext(tipo);
+        if (!g) continue;
+        const solta = g.getExtension('WEBGL_lose_context');
+        if (solta) solta.loseContext();
+        return true;
+      } catch { /* sem este */ }
+    }
+    return false;
+  }
   async function carregarRastreador() {
     if (est.rastreador) return est.rastreador;
     let mp;
@@ -178,17 +193,42 @@
     } catch {
       return null; // não instalado (o servidor responde 404) ou a versão web
     }
+    if (!temWebgl()) throw new Error(SEM_WEBGL);
     const fileset = { wasmLoaderPath: `${MP}/vision_wasm_internal.js`, wasmBinaryPath: `${MP}/vision_wasm_internal.wasm` };
     const opcoes = (delegate) => ({
       baseOptions: { modelAssetPath: `${MP}/face_landmarker.task`, delegate },
       runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true,
     });
+    subirRastreador = (delegate) => mp.FaceLandmarker.createFromOptions(fileset, opcoes(delegate));
     try {
-      est.rastreador = await mp.FaceLandmarker.createFromOptions(fileset, opcoes('GPU'));
+      est.rastreador = await subirRastreador('GPU');
+      naPlaca = true;
     } catch {
-      est.rastreador = await mp.FaceLandmarker.createFromOptions(fileset, opcoes('CPU'));
+      est.rastreador = await subirRastreador('CPU');
+      naPlaca = false;
     }
     return est.rastreador;
+  }
+
+  // v0.107.0: em alguns aparelhos a placa de vídeo sobe o rastreador e falha a cada quadro. O erro sumia, e o boneco ficava
+  // parado com "Pronto" na tela. Agora o rastreador é refeito no processador, uma vez; se nem assim lê, a câmera desliga e
+  // a página diz
+  const FALHAS_SEGUIDAS = 5;
+  let subirRastreador = null;
+  let naPlaca = false;
+  let falhas = 0;
+  function falhouOQuadro() {
+    est.alvo = { ...N.poseNeutra(), visto: false };
+    if (++falhas < FALHAS_SEGUIDAS) return;
+    falhas = 0;
+    const velho = est.rastreador;
+    est.rastreador = null;
+    try { velho.close(); } catch { /* já caiu */ }
+    const desistir = () => { if (est.stream) desligar('O rastreador do rosto não conseguiu ler a câmera neste navegador. O boneco volta a seguir o dedo ou o mouse.'); };
+    if (!naPlaca) { desistir(); return; }
+    naPlaca = false;
+    status('A placa de vídeo não deu conta: passando o rastreador para o processador…');
+    subirRastreador('CPU').then((r) => { est.rastreador = r; if (est.stream) status(PRONTO); }, desistir);
   }
 
   function mostrarCamera(ligada) {
@@ -215,7 +255,9 @@
     $('btn-camera').disabled = true;
     try {
       status('Carregando o rastreador do rosto…');
-      const r = await carregarRastreador().catch(() => null);
+      let semWebgl = false;
+      const r = await carregarRastreador().catch((e) => { semWebgl = Boolean(e) && e.message === SEM_WEBGL; return null; });
+      if (semWebgl) { status(SEM_WEBGL); return; }
       if (!r) {
         const web = window.GeminiSite && window.GeminiSite.modo === 'web';
         $('instalar').hidden = web;
@@ -238,9 +280,10 @@
       video.srcObject = stream;
       await video.play().catch(() => {});
       est.modoPonteiro = false;
+      est.alvo = { ...N.poseNeutra(), visto: false }; // o que o dedo ou o piscar deixou não é o rosto da pessoa
       $('instalar').hidden = true;
       mostrarCamera(true);
-      status('Pronto: mexa a cabeça, pisque e fale. Toque em "Centralizar" olhando para a tela se o boneco ficar torto.');
+      status(PRONTO);
     } finally {
       est.ligando = false;
       $('btn-camera').disabled = false;
@@ -251,7 +294,7 @@
     if (!est.stream || !est.rastreador || video.readyState < 2 || video.currentTime === est.ultimoQuadro) return;
     est.ultimoQuadro = video.currentTime;
     let r;
-    try { r = est.rastreador.detectForVideo(video, agora); } catch { return; }
+    try { r = est.rastreador.detectForVideo(video, agora); falhas = 0; } catch { falhouOQuadro(); return; }
     const pontos = r && r.faceLandmarks && r.faceLandmarks[0];
     est.ultimosPontos = pontos || null;
     const exp = r && r.faceBlendshapes && r.faceBlendshapes[0] && r.faceBlendshapes[0].categories;

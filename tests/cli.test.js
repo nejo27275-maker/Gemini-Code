@@ -188,7 +188,7 @@ test('design ajuda, media, voice e agent sem subcomando mostram o uso, sem quebr
   for (const [args, esperado] of [
     [['design', 'ajuda'], /Uso: gemini-code design/],
     [['media'], /Uso: gemini-code media/],
-    [['voice'], /Uso: gemini-code voice/],
+    [['voice'], /gemini-code voice say "texto"/],
     [['agent'], /Uso: gemini-code agent run/],
     [['agent', 'run'], /Uso: gemini-code agent run/],
     [['cowork'], /Uso: gemini-code cowork/],
@@ -223,14 +223,16 @@ test('agent run com arquivo inexistente falha com erro claro em vez de travar', 
   assert.match(stderr, /Erro fatal/);
 });
 
-test('voice listen sem Termux:API falha com uma mensagem clara', () => {
+// o que falta muda com a máquina: a chave (ou o Whisper), o programa que grava ou, num celular, o Termux:API
+const O_QUE_FALTA_PARA_OUVIR = /chave do Gemini.*ou do Whisper|falta um programa de gravação|Termux:API/;
+test('voice listen sem como ouvir falha dizendo o que falta, sem abrir o microfone', () => {
   const { stderr, status } = runCli(['voice', 'listen']);
   assert.equal(status, 1);
-  assert.match(stderr, /Termux:API/);
+  assert.match(stderr, O_QUE_FALTA_PARA_OUVIR);
 });
 
-test('live sem Termux:API falha com uma mensagem clara', () => {
+test('live sem como ouvir falha dizendo o que falta, sem abrir o microfone', () => {
   const { stderr, status } = runCli(['live']);
   assert.equal(status, 1);
-  assert.match(stderr, /Termux:API/);
+  assert.match(stderr, O_QUE_FALTA_PARA_OUVIR);
 });

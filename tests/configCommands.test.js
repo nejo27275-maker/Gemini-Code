@@ -48,3 +48,30 @@ test('subcomando que não é daqui devolve null', () => {
   assert.strictEqual(aplicar('set-key', ['x'], () => {}), null);
   assert.strictEqual(aplicar('show', [], () => {}), null);
 });
+
+test('v0.107.0: o tamanho da resposta — só os nomes conhecidos (curta, normal ou "medida", completa ou "longa")', () => {
+  const f = fake();
+  assert.match(aplicar('set-resposta', ['curta'], f.save), /curta\. Só o essencial/);
+  assert.match(aplicar('set-resposta', ['Medida'], f.save), /na medida/);
+  assert.match(aplicar('set-resposta', ['longa'], f.save), /completa\. Vai fundo/);
+  assert.deepStrictEqual(f.salvo, [{ tamanhoResposta: 'curta' }, { tamanhoResposta: 'normal' }, { tamanhoResposta: 'completa' }]);
+  for (const nada of [[], ['enorme'], ['__proto__'], ['constructor'], ['']]) assert.match(aplicar('set-resposta', nada, f.save), /^Uso:/, String(nada));
+  assert.strictEqual(f.salvo.length, 3);
+});
+
+test('v0.107.0: set-modelo-ultra — o automático, um Gemini, um modelo de outra IA ou um local; uma chave colada ou um nome estranho só mostra o uso, sem repetir nada', () => {
+  const f = fake();
+  assert.equal(aplicar('set-modelo-ultra', ['auto'], f.save), 'Modo Ultra: o modelo "pro" mais novo que a sua chave enxerga.');
+  assert.equal(aplicar('set-modelo-ultra', ['gemini-3.6-pro'], f.save), 'Modo Ultra: gemini-3.6-pro, pensando no máximo.');
+  assert.match(aplicar('set-modelo-ultra', ['claude:claude-opus-9'], f.save), /^Modo Ultra: claude:claude-opus-9, pensando no máximo\./);
+  assert.match(aplicar('set-modelo-ultra', ['openrouter:meta-llama/llama-9:free'], f.save), /^Modo Ultra: openrouter:meta-llama\/llama-9:free, /);
+  assert.match(aplicar('set-modelo-ultra', ['ollama:qwen3:4b'], f.save), /^Modo Ultra: ollama:qwen3:4b, /);
+  assert.deepStrictEqual(f.salvo.map((x) => x.modeloUltra), ['', 'gemini-3.6-pro', 'claude:claude-opus-9', 'openrouter:meta-llama/llama-9:free', 'ollama:qwen3:4b']);
+  const chave = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-'); // fictícia, montada em partes
+  for (const ruim of [undefined, '', 'nada disso', '__proto__:x', 'ninguem:modelo', chave, `claude:${chave}`]) {
+    const texto = aplicar('set-modelo-ultra', [ruim], f.save);
+    assert.match(texto, /^Uso: gemini-code config set-modelo-ultra auto\|NOME\|ID:NOME/, String(ruim).slice(0, 12));
+    assert.ok(!texto.includes(chave));
+  }
+  assert.strictEqual(f.salvo.length, 5, 'nada do que não presta foi salvo');
+});

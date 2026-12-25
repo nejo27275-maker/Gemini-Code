@@ -13,16 +13,22 @@
 'use strict';
 
 const path = require('path');
+const { caminhoReal, dobrarCaminho, semCaixa } = require('./caminhos');
 
-function globParaRegex(glob) {
+function globParaRegex(glob, flags = 's') {
   const esc = String(glob).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-  return new RegExp(`^${esc}$`, 's');
+  return new RegExp(`^${esc}$`, flags);
 }
 
 function parseRegra(regra) {
   const m = String(regra).trim().match(/^([^()\s]+)(?:\((.*)\))?$/s);
   if (!m) return null;
-  return { texto: String(regra).trim(), ferramenta: globParaRegex(m[1]), padrao: m[2] === undefined ? null : globParaRegex(m[2].trim()) };
+  const padrao = m[2] === undefined ? null : m[2].trim();
+  return {
+    texto: String(regra).trim(), ferramenta: globParaRegex(m[1]), padrao: padrao === null ? null : globParaRegex(padrao),
+    // v0.107.0: para um caminho, como o disco compara: no Windows e no Mac, "*.env" também é o ".ENV"
+    padraoDeCaminho: padrao === null ? null : globParaRegex(process.platform === 'win32' ? padrao.replace(/\\/g, '/') : padrao, semCaixa(process.platform) ? 'si' : 's'),
+  };
 }
 
 const CAMPOS_CAMINHO = new Set(['read_file', 'write_file', 'edit_file', 'list_dir', 'search_files', 'glob_files', 'read_skill']);
@@ -85,11 +91,17 @@ function urls(u) {
   return [...new Set([bruta, normal].filter(Boolean))];
 }
 
-// Caminho como o modelo escreveu, relativo ao cwd e absoluto: "*.env" pega os três jeitos.
+// Caminho como o modelo escreveu, relativo ao cwd e absoluto: "*.env" pega os três jeitos. v0.107.0: e também o caminho
+// real — por um atalho (link), a regra "negar" do arquivo de verdade não batia. No Windows, com "/" (as regras se
+// escrevem com "/" em todo sistema) e na forma em que o disco lê ("x.env::$DATA" e "x.env." são o x.env).
 function caminhos(p) {
   if (typeof p !== 'string' || !p) return [];
   const abs = path.resolve(p);
-  return [...new Set([p, path.relative(process.cwd(), abs) || '.', abs])];
+  const real = caminhoReal(abs);
+  const pasta = caminhoReal(process.cwd());
+  const formas = [p, path.relative(process.cwd(), abs) || '.', abs, path.relative(pasta, real) || '.', real];
+  if (process.platform !== 'win32') return [...new Set(formas)];
+  return [...new Set(formas.flatMap((f) => [f, dobrarCaminho(f)]).map((f) => f.replace(/\\/g, '/')))];
 }
 
 // Separa também & (segundo plano), $( ` ( ) { }: sem isso "true & git push", "echo $(git push)"
@@ -102,7 +114,8 @@ function bate(regra, nome, args, { cadaParteDoShell = false } = {}) {
   if (!regra.padrao) return true;
   let lista = alvos(nome, args);
   if (cadaParteDoShell && nome === 'run_shell') lista = [...lista, ...lista[0].split(PARTES_SHELL).map((s) => s.trim()).filter(Boolean)];
-  return lista.some((a) => regra.padrao.test(a));
+  const padrao = CAMPOS_CAMINHO.has(nome) || nome === 'edit_files' ? regra.padraoDeCaminho : regra.padrao;
+  return lista.some((a) => padrao.test(a));
 }
 
 function regrasDe(cfg, chave) {

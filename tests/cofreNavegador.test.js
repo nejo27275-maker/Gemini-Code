@@ -161,9 +161,9 @@ test('versão web no navegador (v0.88.0: no chat, a página principal): a chave 
   const base = `http://127.0.0.1:${srv.address().port}`;
   const nav = await abrir(`${base}/web#chave`, GEMINI_FALSO);
   t.after(() => nav.fechar());
-  await esperar(nav, 'Boolean(document.getElementById("chave")) && window.GeminiSegredos');
+  await esperar(nav, 'Boolean(document.getElementById("chave-nova")) && window.GeminiSegredos');
   await js(nav, 'document.querySelector(".aba[data-aba=chave]").click()');
-  await js(nav, `document.getElementById('chave').value = ${JSON.stringify(CHAVE)}`);
+  await js(nav, `document.getElementById('chave-nova').value = ${JSON.stringify(CHAVE)}`);
   await clicar(nav, 'btn-guardar-chave');
   await esperar(nav, '/guardada e conferida com o Google/.test(document.getElementById("status").textContent)');
   // o chat (a página principal): com a chave guardada, sem o cartão da chave

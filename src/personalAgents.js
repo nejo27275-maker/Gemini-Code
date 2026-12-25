@@ -63,7 +63,7 @@ const PRESETS = Object.freeze({
   redes: Object.freeze(['redes', 'desafio', 'imagem', 'web_fetch']),
   // v0.47.0: aliado dos desafios — marca o dia, lembra, comemora a sequência e posta o progresso (perguntando)
   desafios: Object.freeze(['desafio', 'redes', 'web_fetch']),
-  // v0.47.0: aliado do computador — mouse, teclado e print (pergunta a cada ação), vê o print pela imagem, sites pelo navegador
+  // v0.47.0: aliado do computador — tela, mouse, teclado e o sistema (pergunta antes de mudar), vê o print pela imagem, sites pelo navegador
   computador: Object.freeze(['computador', 'imagem', 'browser', 'web_fetch']),
   // v0.47.0: a central — computador, celular/TV, sites e redes sociais na mesma conversa (cada ação com a confirmação dela)
   // v0.55.0: + o telefone (WhatsApp, ligação, SMS) e o video game

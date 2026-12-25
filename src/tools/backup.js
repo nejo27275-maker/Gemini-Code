@@ -37,6 +37,8 @@ function pastaBackupPara(resolvedPath) {
   // Espelha o caminho original dentro de BACKUPS_DIR, trocando "/" por "_"
   // pra não precisar recriar a árvore de diretórios inteira.
   let chave = resolvedPath.replace(/[/\\]/g, '_').replace(/^_+/, '');
+  // v0.107.0: no Windows, o ":" do "C:" (e < > " | ? *) não pode num nome de pasta: o backup nunca era criado lá
+  if (process.platform === 'win32') chave = chave.replace(/[<>:"|?*]/g, '_').replace(/[. ]+$/, '_');
   // v0.3.7: nomes de arquivo passam de 255 bytes em caminhos fundos (comum em
   // node_modules/projetos aninhados no Termux) — o mkdir falhava e o backup
   // sumia em silêncio. Acima de um limite seguro, usa o fim do caminho + hash.

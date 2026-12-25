@@ -23,7 +23,7 @@ test('o ws do cowork serve do 8.23.0 em diante (GHSA-37g9-w4hg-h9qr); pré-lanç
 });
 
 test('carregarWs: sem o pacote ou com a falha, o erro diz o comando na pasta do gemini-code; corrigido, devolve o ws', () => {
-  const comando = `cd ${PASTA} && npm install --omit=dev`;
+  const comando = process.platform === 'win32' ? `npm install --omit=dev --prefix "${PASTA}"` : `cd ${PASTA} && npm install --omit=dev`;
   const falso = { Server: function Server() {} };
   const com = (versao) => (pedido) => {
     if (pedido === 'ws') return falso;
@@ -69,7 +69,7 @@ test('cowork server e connect com um ws antigo: "Erro:" com o comando, saída 1,
   });
   const servidor = rodar('cowork', 'server', '0');
   assert.equal(servidor.status, 1, servidor.stdout + servidor.stderr);
-  assert.match(servidor.stderr, /Erro: O servidor do cowork não abre com o ws 8\.21\.3: .*GHSA-37g9-w4hg-h9qr.*Atualize as dependências: cd .+ && npm install --omit=dev/);
+  assert.match(servidor.stderr, /Erro: O servidor do cowork não abre com o ws 8\.21\.3: .*GHSA-37g9-w4hg-h9qr.*Atualize as dependências: (?:cd .+ && npm install --omit=dev|npm install --omit=dev --prefix ".+")/);
   assert.doesNotMatch(servidor.stderr, /Erro fatal|\n {4}at /, 'sem a pilha');
   assert.equal(fs.existsSync(path.join(home, '.gemini-code', 'cowork-token.txt')), false, 'o token não é criado');
   const cliente = rodar('cowork', 'connect', '127.0.0.1', '--token', 'a'.repeat(32), '--port', '1');

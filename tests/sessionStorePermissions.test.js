@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -28,5 +29,5 @@ test('permissão personalizada do armazenamento de sessão continua respeitada',
   const store = createSessionStore({ dataPath: file, mode: 0o640 });
   store.create('conversa compartilhada', { cwd: dir });
 
-  assert.equal(fs.statSync(file).mode & 0o777, 0o640);
+  conferirModo(file, 0o640);
 });

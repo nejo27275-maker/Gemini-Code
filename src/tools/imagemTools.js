@@ -8,6 +8,7 @@
 'use strict';
 
 const path = require('path');
+const { paraMostrar } = require('../caminhos');
 
 let deps = {
   ask: (q) => require('../ui/prompt').ask(q),
@@ -132,7 +133,7 @@ async function execute(name, args = {}) {
       if (recusa) return recusa;
       const r = await deps.imagemEdicao().ajustar(fotos, a, { saida: a.saida });
       require('../midiaGerada').registrar(r.arquivos.map((x) => x.arquivo)); // v0.51.0: o modo site mostra na página
-      const rel = (f) => path.relative(process.cwd(), f) || f;
+      const rel = (f) => paraMostrar(f);
       const tam = `${r.arquivos[0].largura}x${r.arquivos[0].altura}`;
       const feito = r.passos.length ? `; ${r.passos.join(', ')}` : '';
       return r.arquivos.length === 1
@@ -146,7 +147,7 @@ async function execute(name, args = {}) {
     // v0.56.0: holograma de pirâmide (src/holograma.js) — local, sem IA: não pergunta; fora do projeto, sim
     try {
       const h = deps.holograma();
-      const rel = (f) => path.relative(process.cwd(), f) || f;
+      const rel = (f) => paraMostrar(f);
       if (acao === 'molde_holograma') {
         const recusa = await confirmarForaDaArea([path.resolve(a.saida || 'molde-piramide.svg')]);
         if (recusa) return recusa;
@@ -217,7 +218,7 @@ async function execute(name, args = {}) {
     const todosAvisos = [...(r.aviso ? [r.aviso] : []), ...trocas, ...(Array.isArray(r.avisos) ? r.avisos : [])];
     const aviso = todosAvisos.length ? `. Aviso: ${todosAvisos.join(' ')}` : '';
     const como = r.modo === 'ia' ? `com IA${r.modelo ? `, ${r.modelo}${r.tamanho ? ` ${r.tamanho}` : ''}` : ''}` : 'sem IA, pelo ImageMagick';
-    return `Imagem criada (${como}): ${path.relative(process.cwd(), r.arquivo) || r.arquivo}${medido}${feito}${aviso}`;
+    return `Imagem criada (${como}): ${paraMostrar(r.arquivo)}${medido}${feito}${aviso}`;
   } catch (e) {
     return `Erro: ${e.message}`;
   }

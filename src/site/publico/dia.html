@@ -10,7 +10,9 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-dia-192.png">
 <link rel="apple-touch-icon" href="/icone-dia-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -29,6 +31,15 @@
 
     <section id="conectar" class="cartao" hidden aria-labelledby="t-conectar">
       <h2 id="t-conectar">Conecte o seu Google</h2>
+      <!-- v0.107.0: nas páginas que vêm dentro do app do Android (o Google bloqueia o login dentro de apps que mostram páginas) -->
+      <div id="no-app" hidden>
+        <p>O Google não deixa entrar na conta por dentro de um app como este. Para ver a agenda, as tarefas e os e-mails, use um destes:</p>
+        <ul class="explica passos-google">
+          <li>abra o Meu dia no Chrome, pelo site do Gemini Code;</li>
+          <li>ou, se você tem o gemini-code no Termux, vá em <button id="btn-app-dia" class="botao-link" type="button">App e widget</button> e escolha o site do Termux.</li>
+        </ul>
+        <p class="explica">A previsão do tempo, o versículo e o compromisso novo funcionam aqui.</p>
+      </div>
       <div id="sem-cliente" hidden>
         <p data-so-celular>Uma vez só: crie o seu app do Google (uns 10 minutos, de graça) e rode no Termux:</p>
         <pre data-so-celular><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>
@@ -75,8 +86,8 @@
       </div>
 
       <!-- v0.72.0: procurar no Google, sem IA (os e-mails, os arquivos do Drive e os compromissos) -->
-      <form id="form-procurar" class="procurar" role="search" novalidate>
-        <input id="procurar" type="search" maxlength="120" placeholder="Procurar nos e-mails, arquivos e compromissos" aria-label="Procurar nos e-mails, arquivos e compromissos" autocomplete="off" enterkeyhint="search">
+      <form id="form-procurar" class="procurar" role="search" novalidate autocomplete="off">
+        <input id="procurar" type="search" maxlength="120" placeholder="Procurar nos e-mails, arquivos e compromissos" aria-label="Procurar nos e-mails, arquivos e compromissos" enterkeyhint="search" spellcheck="true" autocorrect="on">
         <button id="btn-procurar" class="botao primario" type="submit">Procurar</button>
       </form>
       <section id="secao-busca" class="secao" aria-labelledby="t-busca" hidden>
@@ -164,8 +175,8 @@
 
     <section class="secao cartao" aria-labelledby="t-novo">
       <h2 id="t-novo">Novo compromisso</h2>
-      <form id="form-evento" class="formulario" novalidate>
-        <label class="campo"><span>O quê</span><input id="ev-titulo" type="text" maxlength="200" placeholder="Dentista" autocomplete="off"></label>
+      <form id="form-evento" class="formulario" novalidate autocomplete="off">
+        <label class="campo"><span>O quê</span><input id="ev-titulo" type="text" maxlength="200" placeholder="Dentista" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <div class="campos-lado">
           <label class="campo"><span>Dia</span><input id="ev-dia" type="date"></label>
           <label class="campo"><span>Hora (vazio: o dia todo)</span><input id="ev-hora" type="time"></label>
@@ -177,7 +188,7 @@
             </select>
           </label>
         </div>
-        <label class="campo"><span>Onde (opcional)</span><input id="ev-local" type="text" maxlength="200" autocomplete="off"></label>
+        <label class="campo"><span>Onde (opcional)</span><input id="ev-local" type="text" maxlength="200" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <button class="botao primario" type="submit">Preparar</button>
       </form>
       <div id="ev-pronto" class="pronto" hidden>
@@ -223,6 +234,8 @@
   </dialog>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/dia.js"></script>
 </body>
 </html>

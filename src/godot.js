@@ -7,17 +7,9 @@ const { execFile } = require('child_process');
 const TIMEOUT_MS = 2 * 60 * 1000;
 
 function acharGodot({ env = process.env } = {}) {
-  const candidatos = [env.GODOT_BIN, 'godot4', 'godot'].filter(Boolean);
-  for (const nome of candidatos) {
-    if (path.isAbsolute(nome)) {
-      try { fs.accessSync(nome, fs.constants.X_OK); return nome; } catch { continue; }
-    }
-    for (const dir of String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d))) {
-      const p = path.join(dir, nome);
-      try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* segue */ }
-    }
-  }
-  return null;
+  const escolhido = env.GODOT_BIN;
+  if (escolhido && path.isAbsolute(escolhido)) { try { fs.accessSync(escolhido, fs.constants.X_OK); return escolhido; } catch { /* segue pelos nomes */ } }
+  return require('./programas').acharNoPath([...(escolhido && !path.isAbsolute(escolhido) ? [escolhido] : []), 'godot4', 'godot'], { env });
 }
 
 function validarProjeto(root = process.cwd()) {

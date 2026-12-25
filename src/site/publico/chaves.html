@@ -11,6 +11,8 @@
 <link rel="icon" href="/icone-192.png">
 <link rel="stylesheet" href="/dia.css">
 <link rel="stylesheet" href="/chaves.css">
+<link rel="stylesheet" href="/quem-responde.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div class="app">
@@ -39,16 +41,28 @@
     <section class="cartao" aria-labelledby="t-ias">
       <h2 id="t-ias">Outras IAs (Claude, GPT, DeepSeek e mais)</h2>
       <p id="ias-agora" class="estado-chave" role="status">…</p>
-      <ul id="ias-lista" class="ias-lista" aria-label="As outras IAs" hidden></ul>
-      <button id="ias-voltar" class="botao" type="button" hidden>Voltar ao de antes</button>
-      <form id="form-ias" class="formulario" novalidate autocomplete="off">
+      <p id="ias-ultra" class="explica" hidden></p>
+      <div class="acoes ias-escolher">
+        <button id="ias-quem" class="botao primario" type="button" aria-haspopup="dialog">Escolher quem responde</button>
+        <button id="ias-voltar" class="botao" type="button" hidden>Voltar ao de antes</button>
+      </div>
+      <h3 id="t-ias-minhas" class="ias-subtitulo" hidden>As IAs com a sua chave</h3>
+      <ul id="ias-lista" class="ias-lista" aria-labelledby="t-ias-minhas" hidden></ul>
+      <h3 id="t-ias-guardar" class="ias-subtitulo">Guardar uma chave</h3>
+      <form id="form-ias" class="formulario" novalidate autocomplete="off" aria-labelledby="t-ias-guardar">
         <label class="campo"><span>Qual IA</span><select id="ias-qual"></select></label>
         <label class="campo"><span id="ias-rotulo-chave">A chave</span><input id="ias-chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400"></label>
         <p id="ias-onde" class="explica"></p>
         <button id="ias-salvar" class="botao primario" type="submit">Conferir e guardar</button>
       </form>
       <p id="ias-msg" class="status" role="status" aria-live="polite"></p>
-      <details class="ias-modelo">
+      <details id="ias-todas" class="ias-modelo">
+        <summary id="ias-todas-titulo">Ver todas as IAs e onde pegar a chave</summary>
+        <label class="campo"><span>Procurar</span><input id="ias-busca" type="search" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="60" placeholder="o nome da IA ou da empresa"></label>
+        <p id="ias-busca-msg" class="status" role="status" aria-live="polite"></p>
+        <ul id="ias-catalogo" class="ias-lista" aria-label="As IAs sem chave ainda"></ul>
+      </details>
+      <details id="ias-modelo" class="ias-modelo">
         <summary>Trocar o modelo de uma IA</summary>
         <form id="form-ias-modelo" class="formulario" novalidate autocomplete="off">
           <label class="campo"><span>Qual IA</span><select id="ias-modelo-qual"></select></label>
@@ -68,6 +82,7 @@
     <section class="cartao" aria-labelledby="t-google">
       <h2 id="t-google">Google (Gmail, Agenda, Tarefas e Drive)</h2>
       <p id="google-estado" class="estado-chave" role="status">…</p>
+      <p id="google-no-app" class="explica" hidden>O Google não deixa entrar na conta por dentro de um app como este. Para ver a agenda, as tarefas e os e-mails, abra o Meu dia no Chrome, pelo site do Gemini Code, ou use o gemini-code do Termux.</p>
       <form id="form-google" class="formulario" novalidate autocomplete="off">
         <label class="campo"><span>Cole o conteúdo do arquivo client_secret_….json</span><textarea id="google-json" rows="4" spellcheck="false" autocapitalize="off" maxlength="60000"></textarea></label>
         <p class="ou">ou digite os dois:</p>
@@ -76,7 +91,7 @@
         <button id="google-salvar" class="botao primario" type="submit">Salvar o app do Google</button>
       </form>
       <p id="google-msg" class="status" role="status" aria-live="polite"></p>
-      <p class="explica" data-so-web hidden>Na versão web, use um ID do cliente do tipo <strong>Aplicativo da Web</strong>: em "Origens JavaScript autorizadas", <code id="google-origem">este endereço</code>; em "URIs de redirecionamento autorizados", <code id="google-volta">este endereço/dia</code>. Só o ID é usado (a chave secreta não é guardada). O acesso vale 1 hora e é só de leitura; depois, toque em Conectar de novo no Meu dia.</p>
+      <p id="google-web" class="explica" data-so-web hidden>Na versão web, use um ID do cliente do tipo <strong>Aplicativo da Web</strong>: em "Origens JavaScript autorizadas", <code id="google-origem">este endereço</code>; em "URIs de redirecionamento autorizados", <code id="google-volta">este endereço/dia</code>. Só o ID é usado (a chave secreta não é guardada). O acesso vale 1 hora e é só de leitura; depois, toque em Conectar de novo no Meu dia.</p>
       <p class="explica" data-so-celular>É o seu próprio app do Google (uns 10 minutos, de graça; o passo a passo está em <code>docs/GOOGLE.md</code>). Use o tipo <strong>App para computador</strong>. Depois, conecte na página <a id="link-dia" href="/dia">Meu dia</a>.</p>
     </section>
 
@@ -101,7 +116,7 @@
         <label class="campo"><span>Valor (a string de conexão do MongoDB, a chave de uma API, a senha do banco)</span><input id="cofre-valor" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="16384"></label>
         <p id="cofre-dica" class="valor-dica" aria-live="polite" hidden></p>
         <label class="campo"><span>Nome (o da variável que o código lê, como MONGODB_URI)</span><input id="cofre-nome" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" placeholder="MONGODB_URI"></label>
-        <label class="campo"><span>Para que é (opcional)</span><input id="cofre-descricao" type="text" autocomplete="off" maxlength="200" placeholder="o banco da loja"></label>
+        <label class="campo"><span>Para que é (opcional)</span><input id="cofre-descricao" type="text" maxlength="200" placeholder="o banco da loja" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <button id="cofre-salvar" class="botao primario" type="submit">Guardar no cofre</button>
       </form>
       <p id="cofre-msg" class="status" role="status" aria-live="polite"></p>
@@ -124,6 +139,8 @@
 </div>
 <script src="/comum.js"></script>
 <script src="/segredos-nucleo.js"></script>
+<script src="/modelos-nucleo.js"></script>
+<script src="/quem-responde.js"></script>
 <script src="/chaves.js"></script>
 </body>
 </html>

@@ -57,6 +57,9 @@ const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
 // v0.64.0: a trava do serviço de rotinas (um só por vez: o pid e desde quando). Em PROTECTED_PATHS: gravada pelo
 // modelo, impediria o serviço de ligar, ou faria um serviço achar que outro assumiu
 const SERVICO_ROTINAS_PATH = path.join(HOME_DIR, 'rotinas-servico.json');
+// v0.107.0: o Gemini Code como programa do computador (src/pc/app.js e src/pc/atalhos.js): os desenhos dos ícones, e a pasta
+// e o PATH com que ele abre. Em PROTECTED_DIRS: uma pasta plantada no PATH trocaria o "git" ou o "node" que a IA chama
+const APP_DIR = path.join(HOME_DIR, 'app');
 // v0.60.0: o antivírus (src/antivirus): a chave do VirusTotal da pessoa (credencial) e a quarentena (os arquivos
 // isolados: o modelo não lê nem grava ali — nem soltaria um vírus, nem leria o conteúdo dele).
 const VIRUSTOTAL_PATH = path.join(HOME_DIR, 'virustotal-chave.txt');
@@ -96,6 +99,9 @@ const CAMERAS_DIR = path.join(HOME_DIR, 'cameras');
 const ZAP_DIR = path.join(HOME_DIR, 'zap');
 // v0.104.0: "Minha voz" (a cópia da própria voz pela ElevenLabs): o id da voz e a gravação da autorização
 const VOZ_DIR = path.join(HOME_DIR, 'voz');
+// v0.107.0: o que a IA aprendeu sozinha (src/aprender.js). Protegida (uma anotação plantada entraria no prompt de toda
+// conversa) e secreta (conta o jeito e os projetos da pessoa)
+const APRENDIZADO_DIR = path.join(HOME_DIR, 'aprendizado');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -144,7 +150,7 @@ const PROTECTED_PATHS = Object.freeze([
 // v0.62.0: + a Bíblia inteira (os textos e o pessoal).
 // v0.63.0: + as automações. v0.65.0: + as conversas do site. v0.66.0: + o registro do modo treino.
 // v0.68.0: + a conta Google. v0.75.0: + o cofre de segredos.
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR]);
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR, APRENDIZADO_DIR, APP_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
@@ -152,7 +158,7 @@ const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENT
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
 // v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos). v0.65.0: + as conversas. v0.66.0: + os treinos.
 // v0.68.0: + a conta Google (a chave secreta do cliente e os tokens). v0.75.0: + o cofre de segredos.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR]);
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR, APRENDIZADO_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -197,7 +203,7 @@ const DEFAULT_CONFIG = {
   model: 'gemini-3.6-flash',
   fastModel: 'gemini-3.6-flash',
   // Modelo reserva usado se o principal ficar indisponível (503). Vazio = desligado.
-  // Descubra os nomes válidos pra sua chave com: gemini-code models
+  // Descubra os nomes válidos pra sua chave com: gemini-code modelos gemini
   fallbackModel: '',
   // v0.94.0: '' = o automático, o melhor Nano Banana que a chave enxerga (src/modelosDeMidia.js); um nome fixa o modelo.
   // imagemTamanho: 512, 1K, 2K, 4K, 8K (só o Nano Banana 3) ou MAX; imagemQualidade: rapida, normal ou maxima (pensa mais)
@@ -211,10 +217,18 @@ const DEFAULT_CONFIG = {
   // ou 'desligada'); filtroPalavroes: o que aparece no terminal e no site sai sem palavrão
   segurancaConversa: 'padrao',
   filtroPalavroes: true,
-  // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js)
+  // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js). v0.107.0: também um modelo
+  // de outra IA (ID:MODELO) ou um local; a lista e a troca: gemini-code modelos ultra
   modeloUltra: '',
-  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, todo pedido do chat fica mais claro antes de ir
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, um pedido de criar algo (v0.107.0: só ele; as
+  // perguntas vão direto) fica mais claro antes de ir
   melhorarPedido: true,
+  // v0.107.0: a voz com que o gemini-code fala (gemini-code voice usar NOME; '' = a melhor em português) e a velocidade (0.5 a 2)
+  vozDoComputador: '',
+  velocidadeDaVoz: 1,
+  // v0.107.0: o tamanho da resposta no chat, no site e na voz ('curta', 'normal' = na medida, ou 'completa';
+  // src/site/publico/resposta-nucleo.js)
+  tamanhoResposta: 'normal',
   // v0.45.0: sandbox do run_shell (src/sandbox.js, Linux com bubblewrap). 'auto': comando que roda sem você
   // aprovar na hora (confirmShell:false, regra "permitir", rotina) roda isolado; 'sempre': todos; 'off': nenhum.
   // shellSandboxRede: a sandbox tem internet? pastasGravaveis: pastas além do projeto onde o agente grava sem
@@ -247,6 +261,8 @@ const DEFAULT_CONFIG = {
   esperarCotaSegundos: 0,
   // prazoSilencioSegundos (v0.104.0): quanto tempo o Gemini pode ficar sem mandar nada (antes ou no meio da resposta) até o pedido virar o erro "a conexão pode ter caído". 30 a 900; padrão 180.
   prazoSilencioSegundos: 180,
+  // avisarAoTerminar (v0.110.0): no chat do terminal, uma resposta que levou este tanto de segundos (ou mais) toca o sino do terminal quando termina: no Termux o celular vibra, no PC o som ou a barra piscando. 0 desliga; padrão 10.
+  avisarAoTerminar: 10,
   // confirmarEscrita: true liga o /passo já ao abrir o chat (prévia + s/n/t antes de cada write_file/edit_file). Ver src/stepApproval.js.
   confirmarEscrita: false,
   // autoCompactTokens: no chat, se o contexto da última chamada passou disso, roda /compact sozinho (grátis) antes do próximo turno. 0 desliga.
@@ -468,6 +484,7 @@ module.exports = {
   PROTECAO_PATH,
   SITE_ABERTO_PATH,
   SERVICO_ROTINAS_PATH,
+  APP_DIR,
   VIRUSTOTAL_PATH,
   QUARENTENA_DIR,
   BIBLIA_DIR,
@@ -480,6 +497,7 @@ module.exports = {
   CAMERAS_DIR,
   ZAP_DIR,
   VOZ_DIR,
+  APRENDIZADO_DIR,
   GOOGLE_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,

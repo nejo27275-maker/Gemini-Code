@@ -9,7 +9,9 @@ Comandos disponíveis no chat:
   /help (ou /ajuda)  mostra esta lista
   /clear             zera o histórico da conversa atual
   /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
-  /model NOME        troca o modelo (ex.: /model hydrogen usa o ID Hydrogen que a sua chave listar)
+  /modelos [BUSCA]   todos os modelos de resposta das suas chaves, com números (ex.: /modelos flash);
+                     /modelos normal N ou /modelos ultra N troca quem responde (o número, um pedaço do nome ou auto)
+  /model NOME        troca o modelo só nesta conversa (ex.: /model hydrogen usa o ID Hydrogen que a sua chave listar)
   /ia [ID [MODELO]]  as outras IAs (Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral, Grok): sem nada, a lista;
                      /ia claude usa o Claude nesta conversa; /ia auto volta ao do config (a chave: gemini-code ia chave ID)
   /codeia            usa o code-ia (modelo próprio, local, sem internet)
@@ -22,7 +24,7 @@ Comandos disponíveis no chat:
   /session new [nome] inicia uma nova sessão
   /session use ID    retoma uma sessão existente
   /session rename NOME renomeia a sessão atual
-  /ciencia pergunta  modo ciência: explica em formato fixo (números, comparação, dá pra escapar?)
+  /ciencia pergunta  modo ciência: explica em formato fixo (números, comparação, dá para escapar?)
   /agenda dia N              o que está marcado nesse dia
   /agenda add texto --dia N  marca algo nesse dia (ou --data AAAA-MM-DD)
   /agenda listar             lista tudo que está marcado
@@ -44,9 +46,12 @@ Comandos disponíveis no chat:
   /passo [on|off]    aprovação passo a passo: mostra uma prévia e pergunta s/n/t antes de cada write_file/edit_file
   /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
   /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
-  /melhorar [on|off]      melhora cada pedido antes de ir para a IA (o seu original vai junto e sempre vale)
+  /rapido [on|off]        resposta rápida: a IA pensa menos antes de escrever e começa mais depressa (o Ultra vale mais)
+  /melhorar [on|off]      deixa mais claro o pedido de criar algo antes de ir para a IA (o seu original vai junto e vale)
   /estudo [nível] [matéria]  modo de estudo: a IA vira um tutor (passo a passo, no seu nível, sem entregar a resposta
                      de cara; cartões, quiz e plano até a prova); /estudo off desliga, /estudo niveis lista os níveis
+  /aprender          o que a IA aprendeu sozinha com você; /aprender que FRASE ensina, /aprender estudar ASSUNTO lê a
+                     Wikipédia e se testa, /aprender desfazer volta atrás (tudo: /aprender ajuda)
   /conselho IDEIA    o Conselho: cinco conselheiros avaliam a ideia (cada um pela sua lente, sem ver os outros) e o
                      relator dá o veredito com nota; sem opções, pergunta o objetivo, o que você tem e para quem é
                      (ou: --objetivo negocio|pessoal|social|trabalho|outro, --tem ..., --para ...); o veredito fica na conversa
@@ -100,5 +105,26 @@ Comandos disponíveis no chat:
     if (!m) return [];
     return listar().filter((item) => item.comando.slice(1).startsWith(m[1])).slice(0, Math.max(0, limite));
   }
-  return Object.freeze({ CHAT_HELP, listar, filtrar });
+  /** Quantas letras é preciso trocar, tirar ou pôr para um texto virar o outro. */
+  function distancia(a, b) {
+    let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const atual = [i];
+      for (let j = 1; j <= b.length; j++) atual[j] = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      ant = atual;
+    }
+    return ant[b.length];
+  }
+  /** v0.107.0: o comando mais parecido com o digitado, se for bem parecido, ou null (o terminal e a página); `mais`: os da pessoa. */
+  function parecido(digitado, mais = []) {
+    const d = String(digitado || '').toLowerCase().slice(0, 40);
+    let melhor = null;
+    let menor = Infinity;
+    for (const n of new Set([...listar().map((item) => item.comando), ...mais])) {
+      const dist = distancia(d, n);
+      if (dist < menor) { menor = dist; melhor = n; }
+    }
+    return melhor && menor <= (d.length <= 5 ? 1 : 2) ? melhor : null;
+  }
+  return Object.freeze({ CHAT_HELP, listar, filtrar, distancia, parecido });
 });

@@ -1,32 +1,14 @@
 /* a Bíblia do gemini-code (v0.62.0) — ler com calma: letra de livro, linha confortável, o tamanho que a pessoa
  * escolher. No celular, uma coluna (o versículo do dia, o plano e o texto); no computador, o texto ao lado. */
 :root {
-  --fundo: #f7f3ec;
-  --superficie: #fffdf9;
-  --superficie-2: #f1ebe0;
-  --borda: #e3d9c8;
-  --texto: #2a231e;
-  --texto-2: #6f6357;
-  --acento: #8a4b20;
-  --acento-texto: #ffffff;
   --marca: rgba(234, 179, 8, 0.32);
-  --lendo: rgba(138, 75, 32, 0.16);
-  --sombra: 0 1px 2px rgba(60, 40, 20, 0.06), 0 6px 18px rgba(60, 40, 20, 0.08);
+  --lendo: rgba(29, 91, 216, 0.14);
   --letra: 19px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #15120f;
-    --superficie: #1e1a16;
-    --superficie-2: #29231d;
-    --borda: #3a3129;
-    --texto: #ede5d8;
-    --texto-2: #b3a593;
-    --acento: #e4a26b;
-    --acento-texto: #1a120b;
     --marca: rgba(234, 179, 8, 0.25);
-    --lendo: rgba(228, 162, 107, 0.18);
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+    --lendo: rgba(123, 166, 255, 0.2);
   }
 }
 

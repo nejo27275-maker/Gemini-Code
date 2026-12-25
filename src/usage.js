@@ -61,6 +61,14 @@ function economiaDaEntrada() {
   return est.prompt && est.economizado > 0 ? est.economizado / est.prompt : 0;
 }
 
+/** v0.107.0: o que foi gasto desde um `estado()` de antes (o detalhe embaixo de cada resposta no site), ou null. */
+function desde(antes) {
+  const chamadas = (e, m) => (Object.prototype.hasOwnProperty.call(e.porModelo, m) ? e.porModelo[m].chamadas : 0);
+  const modelos = Object.keys(est.porModelo).filter((m) => chamadas(est, m) > chamadas(antes, m));
+  if (!modelos.length) return null;
+  return { modelo: modelos.slice(0, 3).join(' + '), entrada: est.prompt - antes.prompt, cache: est.cache - antes.cache, saida: est.saida - antes.saida, pensou: est.pensamento - antes.pensamento };
+}
+
 function total() { return est.prompt + est.saida; }
 function estado() { return JSON.parse(JSON.stringify(est)); }
 function zerar() { est = novo(); avisou = false; }
@@ -111,4 +119,4 @@ function contextoGrande(limiar, { ctxLocal = 0 } = {}) {
   return est.ultimoPrompt >= l;
 }
 
-module.exports = { registrar, total, estado, zerar, resumo, checarLimite, contextoGrande, contextoCompactado, economiaDaEntrada, DESCONTO_CACHE };
+module.exports = { registrar, desde, total, estado, zerar, resumo, checarLimite, contextoGrande, contextoCompactado, economiaDaEntrada, DESCONTO_CACHE };

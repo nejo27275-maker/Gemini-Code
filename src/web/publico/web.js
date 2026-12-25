@@ -27,6 +27,7 @@
   const W = window.GeminiWeb;
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
+  const MN = window.GeminiModelos; // v0.107.0: os modelos de resposta da chave, com o nome para a pessoa
   const Sg = window.GeminiSegredos; // v0.75.0: reconhecer uma chave colada (a string do MongoDB, um token)
   const G = window.GeminiSite;
   // v0.88.0: o motor da versão web (web-base.js): o cofre, os dados cifrados, os ajustes, os modelos, o gerar e a trava
@@ -55,6 +56,7 @@
     for (const r of document.querySelectorAll('input[name="seguranca"]')) r.checked = r.value === a.seguranca;
     $('filtro').checked = a.filtro;
     $('site-ultra').checked = a.siteUltra;
+    for (const r of document.querySelectorAll('input[name="tamanho"]')) r.checked = r.value === a.tamanho;
     $('melhorar').checked = a.melhorar;
     $('continuo').checked = a.continuo;
   }
@@ -67,20 +69,26 @@
   // ---------------------------------------------------------------------------
   // Os modelos que a chave enxerga (o motor lê a lista do Google e guarda por 1 dia)
   // ---------------------------------------------------------------------------
+  const NO_CHAT = 'No chat e no modo voz, quem responde também pode ser de outra IA: toque no nome do modelo, no topo do chat.';
   function mostrarModelos() {
     const escolha = B.escolhaAtual();
-    if (!escolha) return;
+    if (!escolha) { $('modelos-estado').textContent = NO_CHAT; return; }
     const a = aj();
+    const opcao = (valor, texto) => { const o = criar('option', '', texto); o.value = valor; return o; };
+    // v0.107.0: todos os que respondem uma conversa (os Gemini, os Gemma, os LearnLM); a lista que uma versão antiga
+    // guardou só tem os nomes dos Gemini
+    const modelos = Array.isArray(escolha.resposta) && escolha.resposta.length ? escolha.resposta : escolha.todos.map((id) => ({ id, nome: MN.nomeLegivel(id) }));
     for (const [id, atual, auto] of [['modelo-normal', a.modeloNormal, escolha.normal], ['modelo-ultra', a.modeloUltra, escolha.ultra]]) {
       const sel = $(id);
-      sel.textContent = '';
-      const o = criar('option', '', `Automático (${auto})`);
-      o.value = '';
-      sel.append(o);
-      for (const nome of escolha.todos) { const x = criar('option', '', nome); x.value = nome; sel.append(x); }
-      sel.value = escolha.todos.includes(atual) ? atual : '';
+      sel.replaceChildren(opcao('', `Automático (${MN.nomeLegivel(auto)})`), ...modelos.map((m) => opcao(m.id, m.nome)));
+      // o que está valendo aparece sempre: o de outra IA (escolhido no chat para o Ultra) ou um que saiu da lista da chave
+      if (atual && !modelos.some((m) => m.id === atual)) {
+        const e = MN.lerEscolha(atual, () => true);
+        sel.append(opcao(atual, e && e.ia !== 'gemini' ? `${e.modelo ? MN.nomeLegivel(e.modelo) : 'O de sempre'} (de outra IA, escolhido no chat)` : `${MN.nomeLegivel(atual)} (fora da lista da sua chave)`));
+      }
+      sel.value = atual;
     }
-    $('modelos-estado').textContent = escolha.todos.length ? `A sua chave enxerga ${escolha.todos.length} modelos de texto.` : 'Ainda não deu para ler a lista de modelos da sua chave.';
+    $('modelos-estado').textContent = `${modelos.length ? `A sua chave do Gemini tem ${modelos.length} ${modelos.length === 1 ? 'modelo' : 'modelos'} de resposta.` : 'Ainda não deu para ler a lista de modelos da sua chave.'} ${NO_CHAT}`;
   }
 
   let parador = null;
@@ -99,10 +107,23 @@
   let versoes = []; // os HTML, do primeiro ao atual
   let pendenteSite = null; // { base, parcial, ultra }
   function estadoDoSite(texto) { $('site-estado').hidden = !texto; $('site-estado').textContent = texto || ''; }
-  function mostrarPrevia(html) {
+  const VEZES_DA_PREVIA = 3;
+  let pararPrevia = () => {};
+  function mostrarPrevia(html, vez = 1) {
+    pararPrevia();
     const antigo = $('site-previa');
     const novo = antigo.cloneNode(false); // um documento novo a cada versão (nada da anterior fica rodando)
-    novo.addEventListener('load', () => { if (novo.contentWindow) novo.contentWindow.postMessage({ tipo: 'gc-previa', html }, '*'); }, { once: true });
+    const entregar = () => { if (novo.contentWindow) novo.contentWindow.postMessage({ tipo: 'gc-previa', html }, '*'); };
+    const aoOuvir = (e) => { if (novo.contentWindow && e.source === novo.contentWindow && e.data && e.data.tipo === 'gc-previa-pronta') { pararPrevia(); entregar(); } };
+    // v0.107.0: um arquivo da prévia que se perdeu (a rede piscou) a deixava em branco para sempre: o quadro abre de novo
+    const prazo = setTimeout(() => {
+      pararPrevia();
+      if (vez < VEZES_DA_PREVIA) mostrarPrevia(html, vez + 1);
+      else status('A prévia não abriu (confira a internet). O site está pronto: dá para baixar ou copiar o código.', true);
+    }, 4000 * vez);
+    pararPrevia = () => { clearTimeout(prazo); window.removeEventListener('message', aoOuvir); pararPrevia = () => {}; };
+    window.addEventListener('message', aoOuvir);
+    novo.addEventListener('load', entregar, { once: true });
     novo.src = '/previa'; // v0.88.0: o endereço sem ".html" (a Vercel, o Netlify, o Cloudflare e o GitHub Pages servem assim)
     antigo.replaceWith(novo);
   }
@@ -189,6 +210,13 @@
     const pedido = semChaveNoPedido(escrito);
     if (pedido === null) { status('Nada foi enviado: tire a chave da descrição.'); return; }
     if (pedido !== escrito) $('site-pedido').value = pedido;
+    // v0.107.0: num aparelho lento, o pedido espera os ajustes e os sites guardados abrirem (senão iria com os ajustes de
+    // fábrica, e o que estava guardado apagaria da tela o site recém-criado)
+    ocupado(true);
+    estadoDoSite('Abrindo…');
+    await comeco;
+    ocupado(false);
+    if (travada || parador) return;
     const final = await pedidoDoSite(pedido);
     if (final === null) { estadoDoSite('Parado.'); return; }
     gerarSite({ base: [{ role: 'user', parts: [{ text: final }] }], ultra: $('site-ultra').checked });
@@ -245,7 +273,7 @@
     $('btn-tirar-senha').hidden = !e.comSenha;
   }
   $('btn-guardar-chave').addEventListener('click', async () => {
-    const campo = $('chave');
+    const campo = $('chave-nova');
     const t = campo.value.trim();
     campo.value = ''; // sai da tela na hora
     if (!W.CHAVE_OK.test(t)) { status('Formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AQ. ou AIza), sem espaços ou texto extra.', true); return; }
@@ -263,7 +291,7 @@
     $('btn-guardar-chave').disabled = false;
     mostrarEstadoDaChave();
   });
-  $('chave').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('btn-guardar-chave').click(); } });
+  $('chave-nova').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('btn-guardar-chave').click(); } });
   /** Botões perigosos: o primeiro toque pede confirmação; o segundo (em 5 s) faz. */
   function duploToque(botao, rotuloConfirma, fazer) {
     const original = botao.textContent;
@@ -337,6 +365,7 @@
     if (parador) parador.abort();
     versoes = [];
     pendenteSite = null;
+    pararPrevia();
     $('site-caixa-continuar').hidden = true;
     $('site-resultado').hidden = true;
     estadoDoSite('');
@@ -385,6 +414,7 @@
   // ---------------------------------------------------------------------------
   for (const r of document.querySelectorAll('input[name="seguranca"]')) r.addEventListener('change', () => { if (r.checked) { mudarAjustes({ seguranca: r.value }); status('Segurança da conversa: ' + (r.value === 'familia' ? 'família.' : 'padrão.')); } });
   $('filtro').addEventListener('change', () => { mudarAjustes({ filtro: $('filtro').checked }); });
+  for (const r of document.querySelectorAll('input[name="tamanho"]')) r.addEventListener('change', () => { if (r.checked) { mudarAjustes({ tamanho: r.value }); status(`Tamanho da resposta: ${r.value === 'normal' ? 'na medida' : r.value}.`); } });
   $('melhorar').addEventListener('change', () => { const sim = $('melhorar').checked; mudarAjustes({ melhorar: sim }); status(sim ? 'Melhorar o pedido: ligado.' : 'Melhorar o pedido: desligado.'); });
   $('continuo').addEventListener('change', () => { const sim = $('continuo').checked; mudarAjustes({ continuo: sim }); status(sim ? 'Modo contínuo: ligado.' : 'Modo contínuo: desligado.'); });
   $('modelo-normal').addEventListener('change', () => { mudarAjustes({ modeloNormal: $('modelo-normal').value }); });
@@ -418,9 +448,7 @@
   // ---------------------------------------------------------------------------
   // Começar
   // ---------------------------------------------------------------------------
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(127\.0\.0\.1|localhost)$/.test(location.hostname))) {
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* sem o app instalável: a página funciona igual */ });
-  }
+  G.registrarApp({ publicado: true });
   /** Tudo o que o app guarda, aberto (depois da senha, se houver). */
   async function carregarTudo() {
     try {
@@ -438,7 +466,7 @@
       status(`Não consegui abrir o que estava guardado: ${e && e.message ? e.message : e}.`, true);
     }
   }
-  (async () => {
+  const comeco = (async () => {
     let e;
     try { e = await cofre.estado(); } catch { e = null; }
     if (e && e.trancado) { travada = true; mostrarTrava(true); return; }

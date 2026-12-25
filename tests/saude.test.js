@@ -10,6 +10,7 @@ process.env.USERPROFILE = HOME;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const config = require('../src/config');
 const saude = require('../src/saude');
 const comandos = require('../src/saudeCommands');
@@ -93,7 +94,7 @@ test('diário: grava com permissão 0600, apaga, filtra por período e tipo; dat
   const a = store.anotar('pressao', '13x8', { quando: '2026-10-01T08:00:00Z', nota: 'depois do café' });
   store.anotar('glicemia', '90 jejum');
   assert.equal(a.classificacao.nivel, 'atencao');
-  assert.equal(fs.statSync(store.caminho).mode & 0o777, 0o600);
+  conferirModo(store.caminho, 0o600);
   assert.equal(store.registros({ dias: 7 }).length, 1, 'a de outubro fica fora dos últimos 7 dias');
   assert.equal(store.registros({ tipo: 'pressao' })[0].nota, 'depois do café');
   assert.throws(() => store.anotar('peso', '70', { quando: '2026-11-03T12:00:00Z' }), /futuro/);
@@ -177,7 +178,7 @@ test('remédios: lembretes ativos no horário; remover tira os lembretes; págin
   assert.match((await comandos.executar(['remedio', 'add', 'X', '--horarios', '25:00'], { store, rotinas })).linhas[0].texto, /Horário inválido/);
   r = await comandos.executar(['pagina', '--saida', 'relatorio.html'], { store, cwd: PROJ });
   assert.equal(r.codigo, 0);
-  assert.equal(fs.statSync(path.join(PROJ, 'relatorio.html')).mode & 0o777, 0o600);
+  conferirModo(path.join(PROJ, 'relatorio.html'), 0o600);
   r = await comandos.executar(['pagina', '--saida', path.join(config.SAUDE_DIR, 'x.html')], { store, cwd: PROJ });
   assert.match(r.linhas[0].texto, /protegido/);
   r = await comandos.executar(['triagem', 'estou', 'com', 'falta', 'de', 'ar'], { store });

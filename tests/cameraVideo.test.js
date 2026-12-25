@@ -7,7 +7,8 @@ const { execFileSync } = require('child_process');
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-midia-'));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
-const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-midia-proj-'));
+// o caminho como está no disco (no Mac, /var é um link; no Windows, a pasta temporária vem com o nome curto)
+const PROJ = require('../src/caminhos').realDoDisco(fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-midia-proj-')));
 const antes = process.cwd();
 process.chdir(PROJ);
 
@@ -53,15 +54,14 @@ test('câmera: detecta Termux Android para preferir a atividade Camera2 nativa',
   assert.equal(camera.cameraFacingAndroid(1), 0, 'índice 1 é frontal no CLI');
 });
 
-test('câmera: como fotografar em cada sistema; sem câmera a mensagem diz o que instalar', async () => {
-  const termux = camera.comoFotografar({ plataforma: 'android', camera: 1, temComando: () => false });
-  assert.deepEqual([termux.cmd, ...termux.args('/x/f.jpg')], ['termux-camera-photo', '-c', '1', '/x/f.jpg']);
-  const pc = camera.comoFotografar({ plataforma: 'linux', temComando: (n) => n === 'ffmpeg', existe: () => true });
-  assert.deepEqual(pc.args('/x/f.jpg').slice(-6), ['-i', '/dev/video0', '-frames:v', '1', '-n', '/x/f.jpg']);
-  assert.equal(camera.comoFotografar({ plataforma: 'linux', temComando: (n) => n === 'ffmpeg', existe: () => false }), null, 'sem /dev/video0');
-  await assert.rejects(() => camera.foto({ plataforma: 'win32', temComando: () => false }), /Nenhuma câmera disponível/);
+test('câmera: no celular, pelo Termux:API com a câmera pedida; sem ele, a mensagem diz o que instalar (a webcam: tests/webcam.test.js)', async () => {
+  let feito;
+  const fotografa = (cmd, args, o, cb) => { feito = [cmd, ...args]; fs.writeFileSync(args.at(-1), 'jpg'); cb(null, '', ''); };
+  const f = await camera.foto({ plataforma: 'android', camera: 1, saida: 'frontal.jpg', execFileFn: fotografa, capturarNativaFn: async () => false });
+  assert.deepEqual(feito, ['termux-camera-photo', '-c', '1', f]);
+  fs.rmSync(f);
   const enoent = (cmd, args, o, cb) => cb(Object.assign(new Error('spawn termux-camera-photo ENOENT'), { code: 'ENOENT' }), '', '');
-  await assert.rejects(() => camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: enoent, capturarNativaFn: async () => false }), /pkg install termux-api/);
+  await assert.rejects(() => camera.foto({ plataforma: 'android', execFileFn: enoent, capturarNativaFn: async () => false }), /pkg install termux-api/);
 });
 
 test('câmera: pipeline de detecção chama o detector e remove foto temporária', async () => {
@@ -85,7 +85,7 @@ test('câmera: prioriza o bridge nativo e usa o arquivo entregue sem chamar Term
   let chamada = 0;
   const f = await camera.foto({
     plataforma: 'android', cwd: PROJ, saida: 'camera-nativa.jpg',
-    temComando: () => { throw new Error('não deve consultar fallback'); },
+    execFileFn: () => { throw new Error('não deve chamar o Termux:API'); },
     capturarNativaFn: async ({ destino }) => {
       chamada++;
       fs.writeFileSync(destino, 'foto-nativa');
@@ -98,12 +98,12 @@ test('câmera: prioriza o bridge nativo e usa o arquivo entregue sem chamar Term
 
 test('câmera: foto cria arquivo novo; analisar apaga a foto temporária depois de perguntar', async () => {
   const fotografa = (cmd, args, o, cb) => { fs.writeFileSync(args[args.length - 1], 'jpg'); cb(null, '', ''); };
-  const f = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
+  const f = await camera.foto({ plataforma: 'android', execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
   assert.equal(f, path.join(PROJ, 'f.jpg'));
-  const f2 = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
+  const f2 = await camera.foto({ plataforma: 'android', execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
   assert.equal(f2, path.join(PROJ, 'f-2.jpg'), 'nunca sobrescreve');
   let vista = null;
-  const r = await camera.analisar('tem leite?', { plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, descrever: async (arq, p) => { vista = arq; return `sim (${p})`; } });
+  const r = await camera.analisar('tem leite?', { plataforma: 'android', execFileFn: fotografa, capturarNativaFn: async () => false, descrever: async (arq, p) => { vista = arq; return `sim (${p})`; } });
   assert.equal(r.resposta, 'sim (tem leite?)');
   assert.equal(r.arquivo, null);
   assert.equal(fs.existsSync(vista), false, 'a foto temporária some');
@@ -174,11 +174,11 @@ test('ferramentas: câmera pergunta SEMPRE (e não fotografa sem o sim); vídeo 
     video: () => ({ gerar: async (p) => { usos.push(['gerar', p]); return { arquivo: 'videos/v.mp4' }; }, melhorar: async () => ({ arquivo: path.join(PROJ, 'x-melhorado.mp4') }), slideshow: async () => ({ arquivo: path.join(PROJ, 's.mp4'), fotos: 2, segundos: 1.5 }) }),
   });
   assert.equal(await midia.execute('camera', { pergunta: 'tem leite?' }), 'O usuário não autorizou usar a câmera.');
-  assert.match(perguntas[0], /tirar uma foto com a câmera traseira para responder: "tem leite\?"/);
+  assert.match(perguntas[0], /tirar uma foto com a webcam do computador para responder: "tem leite\?"/);
   assert.equal(usos.length, 0);
   respostas = ['s'];
   assert.equal(await midia.execute('camera', { pergunta: 'tem leite?', camera: 1 }), 'uma geladeira');
-  assert.match(perguntas[1], /câmera frontal/);
+  assert.match(perguntas[1], /com a segunda webcam do computador/);
   respostas = ['s'];
   const deteccao = await midia.execute('camera', { modo: 'detectar' });
   assert.match(deteccao, /"pessoa":1/);

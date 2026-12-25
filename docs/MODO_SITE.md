@@ -17,15 +17,19 @@ vez**: abra o endereço completo e não compartilhe.
 - **No topo:**
   - **com quem você conversa:** o agente geral ou um dos seus aliados (o treinador, o central...). Cada aliado tem as
     ferramentas, a memória e as instruções dele, e trocar começa uma conversa nova;
-  - **IA** (v0.100.0, ao lado do aliado): qual IA responde, quando você guardou a chave de outra (Claude, GPT,
-    DeepSeek...). Trava durante uma resposta e com um aliado de modelo próprio. Veja `docs/IAS.md`;
+  - **quem responde** (v0.107.0, ao lado do aliado): o botão com o nome do modelo abre a lista de todos os modelos das suas
+    chaves e deste aparelho, uma escolha para o Normal e outra para o Ultra. Trava durante uma resposta e com um aliado de
+    modelo próprio. Veja `docs/IAS.md`;
   - **Modo voz:** abre a esfera, para conversar sem as mãos, com a mesma conversa. Na esfera, o botão **Chat** volta;
   - **Até terminar** e **Nova conversa**.
 - **Na lista do lado** (as conversas guardadas), os atalhos das outras páginas: Meu dia, Chaves, Design, Xadrez, Estudo,
   **Bichinho** (v0.99.0: o Tuim, o companheiro que fica com você), Treino, Música, Bíblia, Automações e Plugins.
 - **Na caixa de mensagem:**
   - o **microfone** dita a mensagem: fale, e quando você parar ela vai. Uma mensagem falada ganha a resposta falada;
-  - o **clipe** manda foto, vídeo ou áudio.
+  - o **clipe** manda foto, vídeo ou áudio;
+  - **"/"** abre a lista dos comandos (v0.107.0), e eles funcionam na página: `/modelos`, `/ultra`, `/nova`, `/estudo`,
+    `/conselho`, `/session`, `/aliado`, `/imagem`... Os que só existem no terminal aparecem marcados. Um desses, ou um
+    escrito errado, vira um aviso: o texto continua na caixa e nada vai para a IA.
 - **Em cada resposta:** **Ouvir** lê a resposta em voz alta. Tocar de novo para. Desde a v0.99.0, **Reagir** põe uma
   reação embaixo dela (fica só neste navegador, por conversa).
 - **Figurinhas** (v0.99.0): o botão do balão sorrindo, ao lado da caixa, abre a grade com as 20 figurinhas do Tuim (os
@@ -168,9 +172,8 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
 
 - **A página Chaves** (`gemini-code chaves`, ou o link "Chaves" na lista do chat e no "Meu dia"): a chave do Gemini e
   o app do Google, só de escrita. Depois de salvas, não aparecem mais, nem para você.
-  Desde a v0.100.0, também o cartão **Outras IAs**: a chave do Claude, do GPT, do DeepSeek, do OpenRouter, do
-  Groq, da Mistral ou do Grok (conferida antes de guardar), qual delas responde, e o modelo de cada uma
-  (`docs/IAS.md`).
+  Desde a v0.100.0, também o cartão **Outras IAs**: a chave de cada uma (conferida antes de guardar; 47 desde a v0.107.0) e
+  quem responde (`docs/IAS.md`).
 - **Testar tudo:** o botão da página Chaves testa de verdade a internet, a chave, o modelo, o Google, o tempo, o
   Termux:API, a notificação, as rotinas, a mídia, (v0.79.0) o navegador dos prints e (v0.100.0) as chaves das outras
   IAs (sem gastar crédito), e mostra o conserto do que falhar (o mesmo do `gemini-code testar`).
@@ -221,6 +224,11 @@ estar pronta. Sem ele, o agente às vezes para no meio para perguntar "posso con
   - `/ate-terminar` no chat;
   - `gemini-code run --ate-terminar "tarefa"`;
   - para começar sempre ligado: `gemini-code config set-ate-terminar on`.
+
+## O que eu aprendi (v0.107.0)
+
+No menu do chat, **"O que eu aprendi"** mostra o que a IA anotou sozinha enquanto vocês conversavam, e deixa ensinar, pedir
+um estudo, corrigir, desfazer, apagar e desligar. No chat, `/aprender` faz o mesmo por escrito. Guia: `docs/APRENDER.md`.
 
 ## A versão chat (v0.49.0)
 

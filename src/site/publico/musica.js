@@ -35,7 +35,7 @@
   };
   const botao = (texto, onclick, classe = 'botao pequeno') => h('button', { class: classe, type: 'button', texto, onclick });
 
-  const CORES = ['#7c3aed', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#ca8a04', '#2563eb', '#9333ea'];
+  const CORES = ['#2563eb', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#ca8a04', '#475569', '#9333ea'];
   // v0.79.0: o número da faixa em branco ou quase preto, o que tiver mais contraste com a cor dela (todas passam de 4,5:1)
   const textoSobre = (hex) => (G && G.textoSobre ? G.textoSobre(hex) : '#ffffff');
   const CHAVE = 'gc-musica-atual';
@@ -401,7 +401,7 @@
     }
     const frag = document.createDocumentFragment();
     for (const linha of linhasDaGrade(f)) {
-      frag.append(h('div', { class: `rotulo ${linha.classe}`, role: 'rowheader', texto: linha.rotulo }));
+      frag.append(h('div', { class: `rotulo ${linha.classe}`, 'aria-hidden': 'true', texto: linha.rotulo }));
       for (let p = ini; p < fim; p++) {
         const tipo = ocupa.get(`${linha.n}:${p}`) || '';
         const cls = ['celula'];
@@ -552,7 +552,7 @@
     ctx.clearRect(0, 0, w, hgt);
     const n = 48;
     const larg = w / n;
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#6d28d9';
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#1d5bd8';
     for (let i = 0; i < n; i++) {
       const v = dados[Math.floor((i / n) ** 1.6 * dados.length)] / 255;
       ctx.fillRect(i * larg + 1, hgt - v * hgt, larg - 2, v * hgt);
@@ -716,7 +716,7 @@
     const w = cv.width;
     const hgt = cv.height;
     ctx.clearRect(0, 0, w, hgt);
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#6d28d9';
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#1d5bd8';
     const por = Math.max(1, Math.floor(x.length / w));
     for (let i = 0; i < w; i++) {
       let mn = 0;
@@ -1026,25 +1026,18 @@
   async function pedirIA(pedido) {
     pedido = String(pedido || '').trim();
     if (!pedido || est.iaOcupada) return;
-    if (!api) { msg('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code musica).'); return; }
+    if (!api) { msg('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code musica).'); caixaIA.devolver(pedido); return; }
     marcarIA(true);
     msg('voce', pedido);
     const st = msg('status', 'A IA está pensando…');
     let resposta = '';
-    let li = null;
-    let ultimo = 0;
-    const mostrar = (final) => {
-      if (!resposta) return;
-      const t = Date.now();
-      if (!final && t - ultimo < 250) return;
-      ultimo = t;
-      const novo = msg('ia', resposta);
-      if (li) li.replaceWith(novo); else iaLista.append(novo);
-      li = novo;
-    };
+    let recebida = false; // o servidor aceitou a pergunta (antes disso, um erro devolve o texto para a caixa)
+    const aoVivo = G.respostaAoVivo(() => msg('ia', ''), iaLista);
+    const mostrar = (final) => aoVivo(resposta, final);
     try {
       const res = await api('/api/conversa', { texto: pedido, musica: { musica: musicaParaIA() } });
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.erro || `HTTP ${res.status}`); }
+      recebida = true;
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') { resposta += ev.texto || ''; mostrar(false); } else if (ev.tipo === 'ferramenta') st.textContent = ev.nome === 'musica' ? 'Compondo…' : `Usando: ${ev.nome}`;
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
@@ -1055,7 +1048,7 @@
       }
       mostrar(true);
       st.remove();
-    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); } finally { marcarIA(false); }
+    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); if (!recebida) caixaIA.devolver(pedido); } finally { marcarIA(false); }
   }
   $('ia-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1064,7 +1057,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  $('ia-texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ia-form').requestSubmit(); } });
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-ia').addEventListener('click', () => abrirIA($('ia').hidden));
   $('btn-fechar-ia').addEventListener('click', () => abrirIA(false));

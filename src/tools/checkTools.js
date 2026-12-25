@@ -12,7 +12,7 @@
 // uma mensagem dizendo isso, em vez de inventar um comando.
 //
 // v0.84.0 (junção com o ramo cyber-external-benchmarks): cada comando é uma lista fixa (programa + argumentos,
-// execFile sem shell); fora da sandbox ele roda com um ambiente limpo (só PATH, idioma e terminal, uma pasta pessoal
+// sem shell); fora da sandbox ele roda com um ambiente limpo (só PATH, idioma e terminal, uma pasta pessoal
 // temporária e CI=true: os scripts do projeto não herdam tokens nem o ~/.npmrc da pessoa); a saída mascara tokens
 // conhecidos; a aprovação vale por pasta; e, sem ninguém aprovando e sem sandbox, só roda em projeto confiado. A
 // sandbox é a do src/sandbox.js (a mesma do run_shell), que agora também esconde os .env e as chaves do projeto.
@@ -21,12 +21,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
 const { loadConfig } = require('../config');
 const prompt = require('../ui/prompt'); // pelo objeto: os testes trocam prompt.ask
 const { paraExibir } = require('../ui/textoSeguro');
 const sandbox = require('../sandbox');
 const emAndamento = require('../emAndamento');
+const { rodarComando } = require('../rodarComando');
+const { comoIniciar } = require('../programas');
 const { mascararSegredos } = require('../securityScan');
 
 const TIMEOUT_MS = 120000;
@@ -75,9 +76,11 @@ function criarAmbienteDeTeste(origem = process.env) {
 
 function localizarExecutavel(nome, searchPath = process.env.PATH || '') {
   if (typeof nome !== 'string' || !nome) return null;
+  // v0.107.0: no Windows o programa é "python.exe" ("python" sozinho nunca era achado, e o pytest nunca rodava lá)
+  const nomes = process.platform === 'win32' && !path.extname(nome) ? [`${nome}.exe`, `${nome}.cmd`] : [nome];
   const candidatos = path.isAbsolute(nome)
-    ? [nome]
-    : searchPath.split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, nome));
+    ? nomes
+    : searchPath.split(path.delimiter).filter(Boolean).flatMap((dir) => nomes.map((n) => path.join(dir, n)));
   for (const candidato of candidatos) {
     try {
       if (fs.statSync(candidato).isFile()) {
@@ -125,14 +128,11 @@ function detectarComandos(cwd) {
   return comandos;
 }
 
-// Em POSIX, execFile usa shell:false; no Windows, só .cmd/.bat fixos passam pelo cmd.exe (o Windows não os executa
-// direto). bin e args vêm só das constantes do detector acima.
-function executarArquivo(bin, args, options, callback) {
-  if (process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(bin)) {
-    const comspec = process.env.ComSpec || 'cmd.exe';
-    return execFile(comspec, ['/d', '/s', '/c', [bin, ...args].join(' ')], options, callback);
-  }
-  return execFile(bin, args, { ...options, shell: false }, callback);
+// Sem shell. v0.107.0: no Windows, o npm.cmd abre pelo próprio Node (comoIniciar: o cmd procurava o programa "C:\Program"),
+// e no fim do prazo tudo o que ele abriu sai junto.
+function rodarPrograma(bin, args, o) {
+  const c = comoIniciar(bin, args);
+  return rodarComando(c.arquivo, c.args, { ...o, opcoes: c.opcoes });
 }
 
 // o texto que a sandbox roda (sh -c): os argumentos entre aspas simples, nada interpretado
@@ -206,20 +206,11 @@ async function rodar(comando, cwd, { prep = null, timeoutMs = TIMEOUT_MS, sandbo
         motivo: err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : `exit code ${err.code ?? '?'}`) : null,
       });
     };
-    if (prep) {
-      const aoComecar = (filho) => { acompanhado = emAndamento.acompanhar(filho, { sandboxId: prep.id }); };
-      sandbox.rodar(prep, { timeoutMs, maxBuffer: MAX_BUFFER, aoComecar }).then(({ err, stdout, stderr }) => tratar(err, stdout, stderr));
-      return;
-    }
-    try {
-      const filho = executarArquivo(binario, comando.args, {
-        cwd, timeout: timeoutMs, maxBuffer: MAX_BUFFER, killSignal: 'SIGKILL', windowsHide: true, env: ambiente.env, encoding: 'utf8',
-      }, tratar);
-      acompanhado = emAndamento.acompanhar(filho);
-    } catch (error) {
-      ambiente.cleanup();
-      resolve({ ok: false, ignorado: null, saida: mascararSegredos(error.message), motivo: 'falha ao iniciar verificação', sandboxed: false, sandboxState: 'none' });
-    }
+    const aoComecar = (filho) => { acompanhado = emAndamento.acompanhar(filho, prep ? { sandboxId: prep.id } : {}); };
+    const vez = prep
+      ? sandbox.rodar(prep, { timeoutMs, maxBuffer: MAX_BUFFER, aoComecar })
+      : rodarPrograma(binario, comando.args, { cwd, timeoutMs, maxBuffer: MAX_BUFFER, env: ambiente.env, aoComecar });
+    vez.then(({ err, stdout, stderr }) => tratar(err, stdout, stderr));
   });
 }
 

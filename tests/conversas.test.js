@@ -16,6 +16,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const C = require('../src/conversas');
 const config = require('../src/config');
 
@@ -72,8 +73,8 @@ test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acen
   assert.deepEqual(s.listar().map((e) => e.id), [b.id]);
   // os arquivos: 0600, na pasta
   const arq = path.join(s.pasta(), `${b.id}.json`);
-  assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(path.join(s.pasta(), 'indice.json')).mode & 0o777, 0o600);
+  conferirModo(arq, 0o600);
+  conferirModo(path.join(s.pasta(), 'indice.json'), 0o600);
 });
 
 test('a memória do último veredito do conselho (v0.91.0): guardada com a conversa, conferida, e fica ao continuar, renomear e fixar', () => {
@@ -358,7 +359,10 @@ test('site: cada resposta guarda a conversa (o evento "conversa"), nova começa 
   evs = await conversa('e a cobertura?');
   assert.equal(evs.find((e) => e.tipo === 'conversa').id, ev1.id, 'a mesma conversa');
   assert.equal(store.abrir(ev1.id).historico.length, 4);
-  assert.deepEqual((await api('/api/historico')).j.conversa, { id: ev1.id, titulo: ev1.titulo });
+  // v0.107.0: a versão é a hora da última mensagem guardada (a página compara ao voltar para a frente)
+  const versao = evs.find((e) => e.tipo === 'conversa').versao;
+  assert.equal(versao, store.abrir(ev1.id).atualizadaEm);
+  assert.deepEqual((await api('/api/historico')).j.conversa, { id: ev1.id, titulo: ev1.titulo, versao });
   // nova conversa: a anterior fica na lista
   assert.equal((await api('/api/limpar')).j.ok, true);
   assert.equal((await api('/api/historico')).j.conversa, null);
@@ -378,6 +382,150 @@ test('site: cada resposta guarda a conversa (o evento "conversa"), nova começa 
   assert.equal(store.abrir(ev1.id).historico.length, 6);
   assert.equal((await api('/api/conversas/abrir', { id: 'c_nao_existe' })).status, 400);
   assert.equal((await api('/api/conversas/abrir', { id: 'c_aaaaaaa_00000000' })).status, 404);
+});
+
+// ---------------------------------------------------------------------------
+// v0.107.0: outro programa (o widget do Android) escreve na mesma conversa
+// ---------------------------------------------------------------------------
+test('salvarTurno: o turno novo entra no fim do que está no disco quando outro programa escreveu no meio; sem mudança, grava como sempre', () => {
+  const s = nova();
+  const outro = C.criarStore({ pasta: s.pasta() });
+  const a = s.salvarTurno(null, { historico: [fala('oi'), resposta('olá')], texto: 'oi', titulo: 'oi' });
+  assert.equal(a.juntou, false);
+  assert.equal(a.versao, s.versaoDe(a.entrada.id), 'a versão é a do arquivo que ele escreveu');
+  // sem ninguém no meio: o histórico de quem chamou é o que fica
+  const b = s.salvarTurno(a.entrada.id, { historico: [...a.historico, fala('e agora?'), resposta('agora sim')], texto: 'e agora?', versao: a.versao });
+  assert.equal(b.juntou, false);
+  assert.notEqual(b.versao, a.versao);
+  // o outro programa leu a versão b e guardou o turno dele; o primeiro, que também leu a b, termina depois
+  const lida = outro.abrir(a.entrada.id);
+  const doOutro = outro.salvarTurno(a.entrada.id, { historico: [...lida.historico, fala('do widget'), resposta('resposta do widget')], texto: 'do widget', versao: b.versao });
+  assert.equal(doOutro.juntou, false);
+  const c = s.salvarTurno(a.entrada.id, {
+    historico: [...b.historico, fala('do site\n\n[contexto]'), { role: 'model', parts: [{ functionCall: { name: 'read_file', args: {} } }] }, { role: 'user', parts: [{ functionResponse: { name: 'read_file', response: { r: 'x' } } }] }, resposta('resposta do site')],
+    texto: 'do site', versao: b.versao, turnos: [{ texto: 'do site', sufixo: '', anexos: ['/x/a.png'], gerados: [] }],
+  });
+  assert.equal(c.juntou, true);
+  assert.deepEqual(C.falasDaPessoa(s.abrir(a.entrada.id).historico), ['oi', 'e agora?', 'do widget', 'do site\n\n[contexto]']);
+  assert.equal(s.abrir(a.entrada.id).historico.length, 10, 'com a ferramenta do turno');
+  assert.equal(s.abrir(a.entrada.id).turnos.length, 1);
+  assert.equal(s.abrir(a.entrada.id).titulo, 'oi', 'o título fica');
+  // a fala não está como quem chamou disse (um hook mudou): vale a última fala da pessoa
+  outro.salvarTurno(a.entrada.id, { historico: [...s.abrir(a.entrada.id).historico, fala('w2'), resposta('rw2')], texto: 'w2', versao: c.versao });
+  s.salvarTurno(a.entrada.id, { historico: [...c.historico, fala('outra'), resposta('r outra')], texto: 'não é esta', versao: c.versao });
+  assert.deepEqual(C.falasDaPessoa(s.abrir(a.entrada.id).historico).slice(-2), ['w2', 'outra']);
+  // apagada no meio: vira uma conversa nova com o que a pessoa viu, em vez de sumir com a resposta
+  outro.apagar(a.entrada.id);
+  const d = s.salvarTurno(a.entrada.id, { historico: [fala('depois'), resposta('ok')], texto: 'depois', versao: c.versao, titulo: 'depois' });
+  assert.notEqual(d.entrada.id, a.entrada.id);
+  assert.equal(s.listar().length, 1);
+});
+
+test('a versão do arquivo muda a cada gravação (também renomear) e é null para o que não existe ou não é um id', () => {
+  const s = nova();
+  const a = s.salvar(null, { historico: [fala('oi'), resposta('olá')], titulo: 'oi' });
+  const v1 = s.versaoDe(a.id);
+  assert.match(v1, /^\d+-\d+-\d+$/);
+  s.renomear(a.id, 'Outro nome');
+  assert.notEqual(s.versaoDe(a.id), v1);
+  for (const x of ['c_aaaaaaa_00000000', '../indice', '', null, {}, undefined]) assert.equal(s.versaoDe(x), null);
+});
+
+test('as marcas: a conversa do widget fica lembrada; apagada, a marca não vale mais; só os nomes da lista', () => {
+  const s = nova();
+  assert.equal(s.marcada('widget'), null);
+  const a = s.salvar(null, { historico: [fala('oi'), resposta('olá')], titulo: 'oi' });
+  s.marcar('widget', a.id);
+  assert.equal(C.criarStore({ pasta: s.pasta() }).marcada('widget'), a.id, 'outro programa também vê');
+  conferirModo(path.join(s.pasta(), 'marcas.json'), 0o600);
+  assert.equal(s.listar().length, 1, 'o arquivo das marcas não é uma conversa');
+  fs.rmSync(path.join(s.pasta(), 'indice.json'));
+  assert.equal(s.listar().length, 1, 'nem quando o índice é refeito');
+  s.apagar(a.id);
+  assert.equal(s.marcada('widget'), null);
+  const b = s.salvar(null, { historico: [fala('b'), resposta('b')], titulo: 'b' });
+  s.marcar('widget', b.id);
+  s.marcar('widget', null);
+  assert.equal(s.marcada('widget'), null);
+  assert.throws(() => s.marcar('__proto__', b.id), /marca desconhecida/);
+  assert.throws(() => s.marcar('widget', '../../x'), /inválido/);
+  assert.equal(s.marcada('constructor'), null);
+  // um arquivo estragado (ou plantado) não derruba nem vale
+  for (const x of ['', '[]', '{"versao":1,"marcas":[]}', '{"versao":1,"marcas":{"widget":{"toString":1}}}', '{"versao":1,"marcas":{"widget":"../x"}}', '{"versao":2,"marcas":{"widget":"' + b.id + '"}}']) {
+    fs.writeFileSync(path.join(s.pasta(), 'marcas.json'), x);
+    assert.equal(s.marcada('widget'), null, x);
+  }
+});
+
+test('duas gravações ao mesmo tempo (o site e o widget): nenhuma conversa some da lista; a trava de quem fechou no meio vence', async () => {
+  const s = nova();
+  s.salvar(null, { historico: [fala('base'), resposta('ok')], titulo: 'base' });
+  const { spawn } = require('child_process');
+  const codigo = `
+    const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'conversas.js'))});
+    const s = C.criarStore({ pasta: process.argv[1] });
+    for (let i = 0; i < 15; i++) s.salvar(null, { historico: [{ role: 'user', parts: [{ text: process.argv[2] + i }] }, { role: 'model', parts: [{ text: 'ok' }] }], titulo: process.argv[2] + i });
+  `;
+  const filhos = ['a', 'b', 'c'].map((n) => new Promise((ok, falha) => {
+    const p = spawn(process.execPath, ['-e', codigo, s.pasta(), n], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let erro = '';
+    p.stderr.on('data', (x) => { erro += x; });
+    p.on('close', (c) => (c === 0 ? ok() : falha(new Error(erro))));
+  }));
+  await Promise.all(filhos);
+  const titulos = s.listar().map((e) => e.titulo).sort();
+  assert.equal(titulos.length, 46, 'as 45 dos três programas e a de antes');
+  assert.equal(new Set(titulos).size, 46);
+  assert.equal(fs.existsSync(path.join(s.pasta(), '.trava')), false);
+  // um programa que morreu com a trava na mão: depois de 10 s ela não vale mais
+  fs.writeFileSync(path.join(s.pasta(), '.trava'), '');
+  const velha = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(s.pasta(), '.trava'), velha, velha);
+  const antes = Date.now();
+  s.salvar(null, { historico: [fala('depois'), resposta('ok')], titulo: 'depois' });
+  assert.ok(Date.now() - antes < 1000, 'não espera por uma trava velha');
+  assert.equal(fs.existsSync(path.join(s.pasta(), '.trava')), false);
+});
+
+test('site: o widget responde na conversa aberta — a página fica sabendo, a próxima fala continua de lá e nada se perde nos dois lados', async (t) => {
+  let durante = null;
+  const { api, conversa, store, s, porta, token } = await subirSite(t, {
+    conversar: async (texto, op) => { if (durante) await durante(); return { texto: `eco: ${texto} (${op.historico.length})`, historico: [...op.historico, fala(texto), resposta(`eco: ${texto}`)] }; },
+  });
+  const ev1 = (await conversa('primeira')).find((e) => e.tipo === 'conversa');
+  assert.equal(ev1.mudou, undefined);
+  assert.deepEqual((await api('/api/conversas/versao')).j, { id: ev1.id, versao: ev1.versao, ocupado: false });
+  // renomear não é mensagem nova
+  await api('/api/conversas/renomear', { id: ev1.id, titulo: 'Outro nome' });
+  assert.equal((await api('/api/conversas/versao')).j.versao, ev1.versao);
+  // o widget (outro programa) guarda um turno
+  const widget = C.criarStore({ pasta: store.pasta() });
+  const responderNoWidget = (texto) => {
+    const versao = widget.versaoDe(ev1.id);
+    const c = widget.abrir(ev1.id);
+    return widget.salvarTurno(ev1.id, { historico: [...c.historico, fala(texto), resposta(`widget: ${texto}`)], texto, versao });
+  };
+  responderNoWidget('pelo widget');
+  const v = (await api('/api/conversas/versao')).j;
+  assert.notEqual(v.versao, ev1.versao, 'a página fica sabendo que mudou');
+  assert.deepEqual((await api('/api/historico')).j.mensagens.map((m) => m.texto), ['primeira', 'eco: primeira', 'pelo widget', 'widget: pelo widget']);
+  // de novo, sem a página perguntar: a próxima fala já vai com o que o widget guardou
+  responderNoWidget('mais uma');
+  const evs = await conversa('segunda');
+  assert.equal(evs.find((e) => e.tipo === 'resposta').texto, 'eco: segunda (6)', 'as seis mensagens de antes foram para a IA');
+  assert.equal(evs.find((e) => e.tipo === 'conversa').mudou, true, 'a página lê a conversa de novo');
+  // no meio de uma resposta do site
+  durante = async () => { durante = null; responderNoWidget('no meio'); };
+  const ev3 = (await conversa('terceira')).find((e) => e.tipo === 'conversa');
+  assert.equal(ev3.mudou, true);
+  const falas = ['primeira', 'pelo widget', 'mais uma', 'segunda', 'no meio', 'terceira'];
+  assert.deepEqual(C.falasDaPessoa(store.abrir(ev1.id).historico), falas);
+  assert.deepEqual((await api('/api/historico')).j.mensagens.filter((m) => m.quem === 'voce').map((m) => m.texto), falas);
+  assert.equal((await conversa('quarta')).find((e) => e.tipo === 'conversa').mudou, undefined, 'sem nada de fora, nada a recarregar');
+  // o endereço do "Abrir no chat"
+  assert.equal(s.endereco('/chat', { conversa: ev1.id }), `http://127.0.0.1:${porta}/chat#t=${token}&c=${ev1.id}`);
+  for (const ruim of ['x', '../a', `${ev1.id}&t=1`, {}, null]) assert.equal(s.endereco('/chat', { conversa: ruim }), `http://127.0.0.1:${porta}/chat#t=${token}`);
+  assert.equal(s.endereco('/xadrez', { conversa: ev1.id }), `http://127.0.0.1:${porta}/xadrez#t=${token}`);
 });
 
 test('site: a chave de cada resposta (v0.99.0) vai no evento "conversa" e volta igual no histórico, ao recarregar e ao reabrir', async (t) => {
@@ -434,7 +582,7 @@ test('site: nunca trocar no meio de uma resposta; um erro ao guardar não estrag
   soltar();
   await pendente;
   // o armazenamento falha: a resposta chega, sem o evento, e o log diz
-  const quebrado = { listar: () => [], salvar: () => { throw new Error('disco cheio'); }, abrir: () => { throw Object.assign(new Error('x'), { status: 404 }); } };
+  const quebrado = { listar: () => [], versaoDe: () => null, salvarTurno: () => { throw new Error('disco cheio'); }, abrir: () => { throw Object.assign(new Error('x'), { status: 404 }); } };
   const r2 = await subirSite(t, { store: quebrado });
   const evs = await r2.conversa('oi');
   assert.ok(evs.some((e) => e.tipo === 'resposta'));

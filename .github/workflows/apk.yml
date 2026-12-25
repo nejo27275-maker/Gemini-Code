@@ -1,14 +1,35 @@
 name: APK do Android
 
-# v0.59.0: constrói o lançador do Gemini Code para Android (app/android) com o Android SDK que já vem no runner
+# v0.59.0: constrói o app do Gemini Code para Android (app/android) com o Android SDK que já vem no runner
 # (sem Gradle, sem baixar dependências) e deixa o APK como artefato "gemini-code-android" da execução.
+# v0.107.0: as páginas vão dentro do APK (src/appWeb.js), então mudar uma delas também constrói outro.
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, "feature/**"]
-    paths: ['app/android/**', 'src/site/icones.js', 'src/png.js', '.github/workflows/apk.yml']
+    branches: [main, master, "feature/**", "claude/**"]
+    paths:
+      - 'app/android/**'
+      - 'src/appWeb.js'
+      - 'src/webCommands.js'
+      - 'src/site/icones.js'
+      - 'src/site/publico/**'
+      - 'src/web/publico/**'
+      - 'src/ias.js'
+      - 'src/providers/nucleoDasIas.js'
+      - 'src/png.js'
+      - '.github/workflows/apk.yml'
   pull_request:
-    paths: ['app/android/**', 'src/site/icones.js', 'src/png.js', '.github/workflows/apk.yml']
+    paths:
+      - 'app/android/**'
+      - 'src/appWeb.js'
+      - 'src/webCommands.js'
+      - 'src/site/icones.js'
+      - 'src/site/publico/**'
+      - 'src/web/publico/**'
+      - 'src/ias.js'
+      - 'src/providers/nucleoDasIas.js'
+      - 'src/png.js'
+      - '.github/workflows/apk.yml'
 
 permissions:
   contents: read
@@ -31,8 +52,18 @@ jobs:
         with:
           node-version: 22
       - name: Construir o APK
-        # o runner do GitHub já traz o Android SDK (ANDROID_HOME) e um JDK
-        run: bash app/android/construir.sh
+        # o runner do GitHub já traz o Android SDK (ANDROID_HOME) e um JDK. v0.107.0: com os segredos GEMINI_APK_CHAVE_B64
+        # (o .jks em base64) e GEMINI_APK_SENHA no repositório, o APK sai sempre com a mesma assinatura e entra por cima do
+        # instalado, sem perder as conversas; sem eles (ou num pull request), com uma chave de teste nova a cada vez
+        env:
+          CHAVE_B64: ${{ github.event_name != 'pull_request' && secrets.GEMINI_APK_CHAVE_B64 || '' }}
+          SENHA_DA_CHAVE: ${{ github.event_name != 'pull_request' && secrets.GEMINI_APK_SENHA || '' }}
+        run: |
+          if [ -n "$CHAVE_B64" ] && [ -n "$SENHA_DA_CHAVE" ]; then
+            (umask 077 && printf '%s' "$CHAVE_B64" | base64 -d > "$RUNNER_TEMP/gemini-code.jks")
+            export GEMINI_APK_CHAVE="$RUNNER_TEMP/gemini-code.jks" GEMINI_APK_SENHA="$SENHA_DA_CHAVE"
+          fi
+          bash app/android/construir.sh
       - name: Guardar o APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#1b1f27">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Xadrez</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/xadrez.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -120,7 +122,7 @@
       <button class="chip" type="button" data-pedido="Me ensine a abertura desta partida: as ideias e os erros comuns.">Ensinar a abertura</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Pergunte sobre a partida…" aria-label="Pergunta para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Pergunte sobre a partida…" aria-label="Pergunta para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
@@ -174,6 +176,9 @@
   </dialog>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/xadrez-motor.js"></script>
 <script src="/xadrez.js"></script>
 </body>

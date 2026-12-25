@@ -4,6 +4,7 @@
 // senha. Sem o FFmpeg, os testes que precisam dele são pulados (e dizem por quê).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
@@ -108,7 +109,7 @@ test('relé + FFmpeg de verdade: lê quadros de uma câmera com Digest; senha er
       assert.ok(!JSON.stringify(c.env || {}).includes(cam.senha));
     }
     assert.ok(!fs.readFileSync(path.join(dir, 'cameras.json'), 'utf8').includes(cam.senha));
-    assert.equal(fs.statSync(path.join(dir, 'cameras.json')).mode & 0o777, 0o600);
+    conferirModo(path.join(dir, 'cameras.json'), 0o600);
     // senha errada: o teste diz por quê, e ligar falha sem ficar tentando
     await sistema.atualizar('portao', { senhaSecret: 'CAM_ERRADA' });
     const ruim = await sistema.testar('portao');

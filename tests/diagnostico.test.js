@@ -8,6 +8,7 @@ const path = require('path');
 const zlib = require('zlib');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const D = require('../src/diagnostico');
 
 // montada aqui (uma chave falsa escrita inteira acende o scanner de segredos do próprio projeto)
@@ -178,7 +179,7 @@ test('relatório: .txt e .json 0600 na pasta, sem a chave, sem o texto das respo
     const t = fs.readFileSync(f, 'utf8');
     assert.ok(!t.includes(CHAVE));
     assert.ok(!t.includes('resposta secreta'), 'o texto das respostas não vai para o relatório');
-    if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+    conferirModo(f, 0o600);
   }
   const txt = fs.readFileSync(arq.txt, 'utf8');
   assert.match(txt, /^Diagnóstico do Gemini Code — /);

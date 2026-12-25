@@ -1,38 +1,18 @@
 /* automações por nós do gemini-code (v0.63.0) — um quadro com os nós ligados (como o n8n), arrastar e soltar, o
  * painel do nó escolhido (ao lado no computador, embaixo no celular) e o resultado de cada nó depois de rodar. */
 :root {
-  --fundo: #f4f5f7;
   --pontos: #d5d9e0;
-  --superficie: #ffffff;
-  --superficie-2: #f0f2f5;
-  --borda: #dde1e7;
-  --texto: #1c2026;
-  --texto-2: #5d6673;
-  --acento: #4f46e5;
-  --acento-texto: #ffffff;
   --linha: #9aa3b2;
-  --ok: #15803d;
   --ok-texto: #ffffff;
   --erro: #dc2626;
   --pulou: #9ca3af;
-  --sombra: 0 1px 2px rgba(16, 24, 40, 0.06), 0 6px 18px rgba(16, 24, 40, 0.1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #0f1115;
     --pontos: #262b33;
-    --superficie: #171a20;
-    --superficie-2: #1f232b;
-    --borda: #2b3039;
-    --texto: #e6e8ec;
-    --texto-2: #9ba4b0;
-    --acento: #8b85ff;
-    --acento-texto: #0b0d1a;
     --linha: #5b6472;
-    --ok: #4ade80;
     --ok-texto: #052e16;
     --erro: #f87171;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -119,7 +99,7 @@ a.botao { color: inherit; }
   position: absolute; width: 230px; background: var(--superficie); border: 1.5px solid var(--borda); border-radius: 12px;
   box-shadow: var(--sombra); user-select: none; -webkit-user-select: none; touch-action: none;
 }
-.no.selecionado { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.25), var(--sombra); }
+.no.selecionado { border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 30%, transparent), var(--sombra); }
 .no.inicio::before { content: "início"; position: absolute; top: -20px; left: 8px; font-size: 11px; font-weight: 700; color: var(--acento); }
 .no.ok { border-color: var(--ok); }
 .no.falhou { border-color: var(--erro); }

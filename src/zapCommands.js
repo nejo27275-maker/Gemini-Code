@@ -48,17 +48,17 @@ async function instalar(armazem, { perguntar, rodar, versao }) {
   armazem.garantirPasta(armazem.P.lib);
   const pj = path.join(armazem.P.lib, 'package.json');
   if (!fs.existsSync(pj)) fs.writeFileSync(pj, '{ "name": "gemini-code-zap-lib", "private": true }\n', { mode: 0o600 });
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const r = await rodar(npm, ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', `@whiskeysockets/baileys@${versao}`], { cwd: armazem.P.lib });
+  const r = await rodar('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', `@whiskeysockets/baileys@${versao}`], { cwd: armazem.P.lib });
   if (r.codigo !== 0) return falha(`o npm não instalou (código ${r.codigo}). ${String(r.erro || '').slice(-300)}`);
   return ok(L('ok', 'Biblioteca do WhatsApp instalada.'), L('texto', 'Agora: gemini-code zap ligar e gemini-code zap conectar --numero 55DDDNUMERO'));
 }
 
 function rodarPadrao(cmd, args, { cwd }) {
   const { spawn } = require('child_process');
+  const c = require('./programas').comoIniciar(cmd, args);
   return new Promise((ok2) => {
     let erro = '';
-    const f = spawn(cmd, args, { cwd, stdio: ['ignore', 'inherit', 'pipe'], shell: false });
+    const f = spawn(c.arquivo, c.args, { ...c.opcoes, cwd, stdio: ['ignore', 'inherit', 'pipe'], shell: false });
     f.stderr.on('data', (d) => { erro += d; if (erro.length > 20000) erro = erro.slice(-10000); });
     f.on('error', (e) => ok2({ codigo: 1, erro: e.message }));
     f.on('close', (codigo) => ok2({ codigo, erro }));

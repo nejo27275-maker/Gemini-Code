@@ -4,39 +4,35 @@
 // gravar num link quebrado cria o alvo — e pastas que são symlink) e o inode (hard
 // link), porque um repositório clonado pode trazer docs/settings.json ->
 // ~/.gemini-code/config.json.
+// v0.107.0: a comparação é a do disco (src/caminhos.js): no Windows e no Mac, "~/.GEMINI-CODE/hooks.json" é o mesmo
+// arquivo, e antes passava pela trava quando ele ainda não existia.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { PROTECTED_PATHS, PROTECTED_DIRS, SECRET_PATHS, SECRET_DIRS } = require('../config');
+const { dobrarNome, dobrarCaminho, mesmoCaminho, dentroDe, partesDoCaminho, caminhoReal, resolvedorDeUmaVez } = require('../caminhos');
 
-const MAX_SYMLINKS = 40;
-
-function caminhoReal(p, saltos = 0) {
-  const abs = path.resolve(p);
-  try { return fs.realpathSync(abs); } catch { /* não existe ou é symlink quebrado */ }
-  const pai = path.dirname(abs);
-  if (pai === abs || saltos > MAX_SYMLINKS) return abs;
-  const paiReal = caminhoReal(pai, saltos + 1);
-  try {
-    if (fs.lstatSync(abs).isSymbolicLink()) {
-      return caminhoReal(path.resolve(paiReal, fs.readlinkSync(abs)), saltos + 1);
-    }
-  } catch { /* não existe: segue pelo pai */ }
-  return path.join(paiReal, path.basename(abs));
-}
+// v0.107.0: o número do arquivo por inteiro (BigInt). No Windows ele tem 64 bits, e arredondado num Number dois arquivos
+// vizinhos ficavam "iguais": um arquivo comum podia passar por protegido.
+const lerStat = (p) => fs.statSync(p, { bigint: true });
+const chaveDo = (s) => (s.ino ? `${s.dev}:${s.ino}` : null);
 
 function mesmoInode(a, b) {
   try {
-    const sa = fs.statSync(a);
-    const sb = fs.statSync(b);
-    return sa.ino !== 0 && sa.dev === sb.dev && sa.ino === sb.ino;
+    const chave = chaveDo(lerStat(a));
+    return chave !== null && chave === chaveDo(lerStat(b));
   } catch { return false; }
 }
 
 function bateCom(lista, p) {
   const real = caminhoReal(p);
-  return lista.some((prot) => real === caminhoReal(prot) || mesmoInode(real, prot));
+  // v0.110.0: numa conferência, a pasta dos protegidos é seguida uma vez e o número do arquivo é lido uma vez
+  const realDe = resolvedorDeUmaVez();
+  let chave = null;
+  try { chave = chaveDo(lerStat(real)); } catch { /* não existe: sem número para comparar */ }
+  const mesmoNumero = (prot) => { try { return chave === chaveDo(lerStat(prot)); } catch { return false; } };
+  return lista.some((prot) => mesmoCaminho(real, realDe(prot)) || (chave !== null && mesmoNumero(prot)));
 }
 
 const MAX_ENTRADAS_VARRIDAS = 5000;
@@ -54,7 +50,7 @@ function inodesDasPastas(pastas) {
       if (++vistas > MAX_ENTRADAS_VARRIDAS) break;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) pendentes.push(p);
-      else if (e.isFile()) { try { const s = fs.statSync(p); if (s.ino) inodes.add(`${s.dev}:${s.ino}`); } catch { /* sumiu */ } }
+      else if (e.isFile()) { try { const c = chaveDo(lerStat(p)); if (c) inodes.add(c); } catch { /* sumiu */ } }
     }
   }
   return inodes;
@@ -66,11 +62,11 @@ function inodesDasPastas(pastas) {
  */
 function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
   const real = caminhoReal(p);
-  const reais = pastas.map((d) => caminhoReal(d));
-  if (reais.some((d) => real === d || real.startsWith(d + path.sep))) return true;
+  const reais = pastas.map(resolvedorDeUmaVez());
+  if (reais.some((d) => dentroDe(real, d))) return true;
   try {
-    const s = fs.statSync(real);
-    return s.isFile() && s.nlink > 1 && s.ino !== 0 && inodesDasPastas(reais).has(`${s.dev}:${s.ino}`);
+    const s = lerStat(real);
+    return s.isFile() && s.nlink > 1n && chaveDo(s) !== null && inodesDasPastas(reais).has(chaveDo(s));
   } catch { return false; }
 }
 
@@ -78,9 +74,9 @@ function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
 function isGitCredentialConfig(p) {
   const candidatos = [path.resolve(String(p)), caminhoReal(String(p))];
   return candidatos.some((candidato) => {
-    const partes = candidato.split(path.sep).filter(Boolean).map((parte) => parte.toLowerCase());
+    const partes = partesDoCaminho(candidato).map((parte) => parte.toLowerCase());
     const dentroDeGitDir = partes.includes('.git');
-    const nome = path.basename(candidato).toLowerCase();
+    const nome = partes[partes.length - 1] || '';
     return (dentroDeGitDir && ['config', 'config.worktree', 'config.lock', 'config.worktree.lock'].includes(nome))
       || ['.gitconfig', '.git-credentials'].includes(nome);
   });
@@ -91,7 +87,11 @@ function isGitCredentialConfig(p) {
 // das chaves, e o modelo precisa deles para saber o que o projeto usa.
 const NOMES_DE_SEGREDO = /^(?:\.env(?:\..*)?|\.gitconfig|\.git-credentials|\.npmrc|\.pypirc|\.netrc|\.aws|\.ssh|\.gnupg|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
 const ENV_DE_EXEMPLO = /^\.env\.(?:example|sample|template|dist|tpl|modelo|exemplo)$/i;
-const isSecretName = (nome) => typeof nome === 'string' && NOMES_DE_SEGREDO.test(nome) && !ENV_DE_EXEMPLO.test(nome);
+const isSecretName = (nome) => {
+  if (typeof nome !== 'string') return false;
+  const n = dobrarNome(nome); // no Windows, ".env." e ".env::$DATA" abrem o .env
+  return NOMES_DE_SEGREDO.test(n) && !ENV_DE_EXEMPLO.test(n);
+};
 
 /** O modelo não pode GRAVAR (config, MCP, tokens, agentes pessoais ou metadados/credenciais do Git). */
 const isProtected = (p) =>
@@ -122,16 +122,22 @@ const isSecret = (p) =>
 function verificadorDeSegredos({ porNome = true } = {}) {
   const inodes = new Set();
   for (const p of SECRET_PATHS) {
-    try { const s = fs.statSync(p); if (s.ino) inodes.add(`${s.dev}:${s.ino}`); } catch { /* não existe */ }
+    try { const c = chaveDo(lerStat(p)); if (c) inodes.add(c); } catch { /* não existe */ }
   }
   // v0.46.0: os arquivos das pastas secretas (saúde) também — pelo caminho e pelo inode (link de fora para dentro)
   const pastas = SECRET_DIRS.map((d) => caminhoReal(d));
   for (const k of inodesDasPastas(pastas)) inodes.add(k);
-  const naPasta = (arquivo) => { const r = path.resolve(arquivo); return pastas.some((d) => r === d || r.startsWith(d + path.sep)); };
+  // quem chama passa o stat comum (números arredondados): ele aponta o candidato, e o número inteiro confirma
+  const redondos = new Set([...inodes].map((c) => c.split(':').map((n) => Number(n)).join(':')));
+  const peloInode = (arquivo, stat) => {
+    if (!redondos.has(`${stat.dev}:${stat.ino}`)) return false;
+    try { return inodes.has(chaveDo(lerStat(arquivo))); } catch { return true; } // não abre mais: na dúvida, é segredo
+  };
+  const naPasta = (arquivo) => { const r = path.resolve(arquivo); return pastas.some((d) => dentroDe(r, d)); };
   // v0.84.0: pelo nome também (.env, chave privada...), menos para quem só procura nomes de chaves (porNome: false)
   const peloNome = (arquivo) => porNome && (isSecretName(path.basename(arquivo)) || isSecretName(path.basename(caminhoReal(arquivo))));
   return (arquivo, stat) => naPasta(arquivo) || isGitCredentialConfig(arquivo) || peloNome(arquivo)
-    || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecretDoGemini(arquivo));
+    || (stat && stat.ino ? peloInode(arquivo, stat) : isSecretDoGemini(arquivo));
 }
 
 /**
@@ -146,7 +152,7 @@ function foraDoProjetoParaConvidado(p, raiz = process.cwd()) {
   if (papel !== 'guest') return null;
   const base = caminhoReal(raiz);
   const alvo = caminhoReal(p);
-  if (alvo === base || alvo.startsWith(base + path.sep)) return null;
+  if (dentroDe(alvo, base)) return null;
   return `Bloqueado: a sessão de convidado só lê arquivos dentro do projeto (${base}).`;
 }
 
@@ -169,7 +175,7 @@ function destinoPngNovo(arquivo, prefixo = 'tela') {
  */
 function arquivoQueRodaNoGit(p) {
   // v0.84.0 (do main): confere o caminho escrito e o real; um ".git" que é link para outra pasta também conta.
-  const temGit = (c) => c.split(path.sep).some((x) => x.toLowerCase() === '.git');
+  const temGit = (c) => partesDoCaminho(c).some((x) => x.toLowerCase() === '.git');
   return temGit(path.resolve(String(p))) || temGit(caminhoReal(String(p)));
 }
 
@@ -178,7 +184,22 @@ const MSG_GIT =
   'próximo git do usuário — e não pode ser gravado por write_file/edit_file. Para mexer no repositório, use o ' +
   'comando git pelo run_shell; hooks, só o usuário instala.';
 
-const contem = (base, alvo) => alvo === base || alvo.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
+const contem = (base, alvo) => dentroDe(alvo, base);
+
+/**
+ * v0.107.0: o que, na pasta da pessoa, roda sozinho no próximo login ou terminal sem começar com ponto: no Mac,
+ * ~/Library (LaunchAgents); no Windows, AppData (a pasta Inicializar), o registro dela (NTUSER.DAT) e o perfil do
+ * PowerShell, em Documentos.
+ */
+const RODA_SOZINHO = Object.freeze({
+  __proto__: null,
+  darwin: /^library(?:\/|$)/,
+  win32: /^(?:appdata|ntuser\.[^\\]*|(?:onedrive[^\\]*\\)?(?:documents|documentos)\\(?:windows)?powershell)(?:\\|$)/,
+});
+const rodaSozinho = (relativo, plataforma = process.platform) => {
+  const re = RODA_SOZINHO[plataforma];
+  return Boolean(re) && re.test(dobrarCaminho(relativo, plataforma));
+};
 
 /**
  * v0.45.0: o caminho fica FORA da área de trabalho (pasta do projeto, temporária do sistema e `pastasGravaveis`)?
@@ -195,14 +216,15 @@ function foraDaAreaDeTrabalho(p, { raiz = process.cwd(), extras = [], home = req
     ...(raizAbrangeHome ? [] : [raizReal]),
     caminhoReal(require('os').tmpdir()),
     ...(Array.isArray(extras) ? extras : [])
-      .map((d) => String(d || '').trim().replace(/^~(?=$|\/)/, home))
+      .map((d) => String(d || '').trim().replace(/^~(?=$|[/\\])/, () => home))
       .filter((d) => path.isAbsolute(d))
       .map((d) => caminhoReal(d))
       .filter((d) => !contem(d, homeReal)),
   ];
   if (bases.some((b) => contem(b, alvo))) return false;
-  if (raizAbrangeHome && contem(raizReal, alvo) && contem(homeReal, alvo) && alvo !== homeReal) {
-    return path.relative(homeReal, alvo).split(path.sep)[0].startsWith('.');
+  if (raizAbrangeHome && contem(raizReal, alvo) && contem(homeReal, alvo) && !mesmoCaminho(alvo, homeReal)) {
+    const relativo = path.relative(homeReal, alvo);
+    return relativo.startsWith('.') || rodaSozinho(relativo);
   }
   return true;
 }
@@ -234,5 +256,5 @@ const MSG_SEGREDO =
 module.exports = {
   caminhoReal, mesmoInode, isProtected, isSecret, isSecretDoGemini, isSecretName, dentroDePastaProtegida,
   verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo, isGitCredentialConfig,
-  arquivoQueRodaNoGit, foraDaAreaDeTrabalho, confirmarForaDaArea, MSG_SEGREDO, MSG_GIT,
+  arquivoQueRodaNoGit, foraDaAreaDeTrabalho, rodaSozinho, confirmarForaDaArea, MSG_SEGREDO, MSG_GIT,
 };

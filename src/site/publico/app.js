@@ -19,6 +19,7 @@
   const elPergunta = $('pergunta');
   const elPerguntaTexto = $('pergunta-texto');
   const elTexto = $('texto');
+  elTexto.addEventListener('input', () => G.esquentar());
   const elLista = $('historico-lista');
   const elMidias = $('midias'); // v0.51.0: o que o agente criar (foto editada, vídeo) aparece embaixo da resposta
   const urls = new Set();
@@ -54,7 +55,7 @@
     const N = 120;
     const niveis = new Float32Array(N);
     const alvos = new Float32Array(N);
-    const CORES = { ocioso: 190, ouvindo: 186, pensando: 255, falando: 192, alerta: 38, erro: 352 };
+    const CORES = { ocioso: 212, ouvindo: 204, pensando: 226, falando: 214, alerta: 38, erro: 352 };
     let w = 0;
     let h = 0;
     let dpr = 1;
@@ -351,8 +352,10 @@
   }
 
   // v0.53.2: quando o navegador não deixa, a esfera ouve pelo Termux:API (o servidor diz se tem: ouvirNoAparelho). Ele
-  // é outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
+  // é outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele. v0.107.0: no
+  // computador, quem ouve é o próprio gemini-code.
   let ouvinte = null;
+  let avisouDaVoz = false; // para onde vai o que a pessoa fala: dito uma vez
   let usarAparelho = G.micPeloAparelho();
   let preparando = false;
 
@@ -369,16 +372,20 @@
   async function ouvirPeloAparelho(primeiraVez = false) {
     if (ocupado || !ouvinte || ouvinte.ouvindo) return;
     pararFala();
-    estado('ouvindo', primeiraVez ? 'O navegador não deixou: ouvindo pelo Termux…' : 'Ouvindo pelo Termux…');
-    elOuvido.textContent = '';
-    const r = await ouvinte.ouvir();
+    const { textos } = ouvinte;
+    const podeFalar = () => { if (estadoAtual === 'ouvindo') estado('ouvindo', `${primeiraVez ? 'O navegador não deixou. ' : ''}${textos.ouvindo}`); };
+    estado('ouvindo', textos.abrindo);
+    if (!textos.abrindo) podeFalar();
+    elOuvido.textContent = avisouDaVoz ? '' : textos.aviso;
+    avisouDaVoz = true;
+    const r = await ouvinte.ouvir({ aoAbrir: podeFalar, aoEntender: () => { if (estadoAtual === 'ouvindo') estado('ouvindo', 'Entendendo…'); } });
     if (estadoAtual !== 'ouvindo') return; // parou (Esc, o botão) enquanto ouvia
     if (r.erro) {
       // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
       if (r.motivo !== 'permissao') usarAparelho = G.micPeloAparelho(false);
       continuo = false;
       marcar('btn-continuo', false);
-      estado('erro', 'O Termux não ouviu');
+      estado('erro', textos.falhou);
       mostrarResposta(r.erro);
       return;
     }
@@ -442,43 +449,36 @@
 
   function pararDeOuvir() {
     if (rec) { try { rec.abort(); } catch { /* já parou */ } rec = null; }
-    if (ouvinte) ouvinte.cancelar(); // v0.53.2: pelo Termux também
+    if (ouvinte) ouvinte.cancelar(); // v0.53.2: pelo aparelho também
     desligarMicrofone();
   }
 
-  let vozEscolhida = null;
-  function escolherVoz() {
-    if (!('speechSynthesis' in window)) return null;
-    const vozes = window.speechSynthesis.getVoices();
-    return vozes.find((v) => /pt[-_]BR/i.test(v.lang) && /Google/i.test(v.name))
-      || vozes.find((v) => /pt[-_]BR/i.test(v.lang)) || vozes.find((v) => /^pt/i.test(v.lang)) || null;
-  }
-  if ('speechSynthesis' in window) {
-    vozEscolhida = escolherVoz();
-    window.speechSynthesis.onvoiceschanged = () => { vozEscolhida = escolherVoz(); };
-  }
-
-  // texto para a fala e em pedaços: os mesmos do chat (comum.js, v0.53.0)
-  const { paraFala, frases } = G;
-
-  function falar(texto) {
-    const limpo = paraFala(texto);
-    if (!falarRespostas || !limpo || !('speechSynthesis' in window)) return depoisDeFalar();
-    window.speechSynthesis.cancel();
-    const partes = frases(limpo);
-    estado('falando');
-    partes.forEach((p, i) => {
-      const u = new SpeechSynthesisUtterance(p);
-      u.lang = 'pt-BR';
-      if (vozEscolhida) u.voice = vozEscolhida;
-      u.rate = 1.04;
-      u.onstart = () => orbe.bater(0.8);
-      u.onboundary = () => orbe.bater(1);
-      if (i === partes.length - 1) { u.onend = depoisDeFalar; u.onerror = depoisDeFalar; }
-      window.speechSynthesis.speak(u);
+  // a voz, o texto para a fala e os pedaços: os mesmos do chat (comum.js, v0.53.0). v0.107.0: a resposta é dita enquanto
+  // chega, frase a frase (`fala`): a voz começa na primeira frase pronta, sem esperar a resposta inteira
+  const { paraFala } = G;
+  let fala = null;
+  const daEsfera = {
+    aoPedaco: (u) => { u.addEventListener('start', () => orbe.bater(0.8)); u.addEventListener('boundary', () => orbe.bater(1)); },
+    aoTerminar: () => { fala = null; depoisDeFalar(); },
+  };
+  function comecarFala() {
+    if (!falarRespostas) return null;
+    return G.falarAoVivo({
+      ...daEsfera,
+      aoComecar: () => { if (!parando && !perguntaAtual && !segredoAtual) estado('falando'); },
+      aoEsperar: () => { if (estadoAtual === 'falando') estado('pensando'); },
     });
   }
-  function pararFala() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+  function falar(texto) {
+    if (!falarRespostas || !paraFala(texto) || !G.podeFalar()) { depoisDeFalar(); return; }
+    estado('falando');
+    G.falar(texto, daEsfera);
+  }
+  /** Cala o que está sendo dito. Com a resposta ainda chegando, o que vier depois volta a ser falado; `deVez`: não volta. */
+  function pararFala(deVez = false) {
+    if (fala && deVez) { fala.parar(); fala = null; } else if (fala) fala.calar();
+    G.pararFala();
+  }
   function depoisDeFalar() {
     if (estadoAtual === 'falando' || estadoAtual === 'pensando') estado('ocioso');
     if (continuo && !ocupado) setTimeout(() => { if (continuo && !ocupado && estadoAtual === 'ocioso') ouvir(); }, 450);
@@ -487,11 +487,19 @@
   // ---------------------------------------------------------------------------
   // Conversa com o agente (o servidor manda os eventos linha a linha: G.eventos)
   // ---------------------------------------------------------------------------
-  function mostrarResposta(texto) {
+  // v0.49.0: listas, código e negrito formatados (o Markdown monta tudo como texto). v0.107.0: enquanto a resposta chega
+  // (`chegando`), só o fim dela é desenhado de novo, no ritmo da tela
+  let desenhista = null;
+  let quadroDaResposta = 0;
+  function mostrarResposta(texto, chegando = false) {
     elPainel.hidden = !texto && elAlerta.hidden && elMidias.hidden; // sem nada para mostrar, sem a faixa vazia
-    // v0.49.0: listas, código e negrito formatados (o Markdown de comum.js monta tudo como texto)
-    elResposta.replaceChildren(G.montarMarkdown(G.analisarMarkdown(texto), document));
-    elPainel.scrollTop = elPainel.scrollHeight;
+    cancelAnimationFrame(quadroDaResposta);
+    const desenhar = () => {
+      if (!desenhista) { elResposta.replaceChildren(); desenhista = G.criarDesenhista(elResposta, document); }
+      if (chegando) desenhista.atualizar(texto); else { desenhista.terminar(texto); desenhista = null; }
+      elPainel.scrollTop = elPainel.scrollHeight;
+    };
+    if (chegando) quadroDaResposta = requestAnimationFrame(desenhar); else desenhar();
   }
 
   function registrar(quem, texto) {
@@ -524,7 +532,7 @@
     marcar('btn-continuo', false);
     fecharPergunta();
     fecharSegredo();
-    pararFala();
+    pararFala(true);
     estado('pensando', 'Parando…');
     try { await api('/api/parar', {}); } catch { /* sem conexão: a conversa termina do mesmo jeito */ }
   }
@@ -541,7 +549,7 @@
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
     pararDeOuvir();
-    pararFala();
+    pararFala(true);
     elOuvido.textContent = texto;
     elAlerta.hidden = true;
     registrar('voce', texto);
@@ -554,17 +562,21 @@
     let resposta = '';
     let parcial = '';
     let interrompida = false;
+    let recebida = false; // o servidor aceitou a mensagem (antes disso, um erro devolve o texto para a caixa)
+    let deuErro = false;
+    fala = comecarFala();
     try {
-      const res = await api('/api/conversa', { texto, ...(ateTerminar ? { ateTerminar: true } : {}), ...(window.BichinhoNucleo ? { figurinhas: true } : {}) });
+      const res = await api('/api/conversa', { texto, ...(fala ? { voz: true } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(window.BichinhoNucleo ? { figurinhas: true } : {}) });
       if (!res.ok) {
         const erro = await res.json().catch(() => ({}));
         // v0.74.0: a conversa foi encerrada (a IA foi ofendida): o aviso, e o botão "Nova conversa" continua ali
         if (erro.encerrada) { avisarEncerrada(); throw Object.assign(new Error(erro.erro), { encerrada: true }); }
         throw new Error(erro.erro || `HTTP ${res.status}`);
       }
+      recebida = true;
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') { parcial += ev.texto; mostrarResposta(parcial); }
-        else if (ev.tipo === 'ferramenta') { if (!parando) estado('pensando', `Usando: ${ev.nome}`); }
+        if (ev.tipo === 'parcial') { parcial += ev.texto; mostrarResposta(parcial, true); if (fala) fala.empurrar(ev.texto); }
+        else if (ev.tipo === 'ferramenta') { if (fala) fala.soltar(); if (!parando) estado('pensando', `Usando: ${ev.nome}`); }
         else if (ev.tipo === 'alerta') { elAlerta.textContent = ev.texto; elAlerta.hidden = false; elPainel.hidden = false; }
         else if (ev.tipo === 'pergunta') { if (!parando) await perguntar(ev); }
         else if (ev.tipo === 'pergunta-expirou') fecharPergunta();
@@ -589,12 +601,14 @@
           const selo = G.seloDoFim(ev.fim);
           if (selo && !interrompida) { const p = document.createElement('p'); p.className = 'selo'; p.textContent = selo; elResposta.append(p); }
         }
-        else if (ev.tipo === 'erro') { resposta = ev.texto; mostrarResposta(resposta); if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua'); }
+        else if (ev.tipo === 'erro') { resposta = ev.texto; deuErro = true; mostrarResposta(resposta); if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua'); }
       }
     } catch (e) {
       resposta = e && e.encerrada ? e.message : `Não consegui falar com o agente: ${e.message}`;
       mostrarResposta(resposta);
+      pararFala(true);
       estado('erro');
+      if (!recebida && !elTexto.value) elTexto.value = texto; // a mensagem não chegou: o que foi escrito não se perde
     } finally {
       // quem pediu para parar não quer ouvir a resposta, mesmo que ela tenha chegado junto com o "Parar"
       if (parando) interrompida = true;
@@ -606,10 +620,16 @@
     if (resposta) registrar('agente', resposta);
     if (interrompida && estadoAtual !== 'erro') {
       if (!parcial && /^\(interrompido/.test(resposta)) mostrarResposta('');
+      pararFala(true);
       estado('ocioso', 'Parado');
       return;
     }
-    if (estadoAtual !== 'erro') falar(resposta);
+    if (estadoAtual !== 'erro' && fala) {
+      const f = fala;
+      if (deuErro && parcial) { f.soltar(); f.dizer(resposta); }
+      f.fim(resposta);
+      if (fala === f) estado('falando'); // ainda falta dizer o fim da resposta
+    } else if (estadoAtual !== 'erro') falar(resposta);
     else if (continuo) { continuo = false; marcar('btn-continuo', false); }
   }
 
@@ -746,10 +766,17 @@
 
   $('btn-mic').addEventListener('click', () => {
     if (ocupado) { parar(); return; }
-    if (estadoAtual === 'ouvindo' || estadoAtual === 'falando') { pararDeOuvir(); pararFala(); continuo = false; marcar('btn-continuo', false); estado('ocioso'); return; }
+    if (estadoAtual === 'ouvindo' || estadoAtual === 'falando') { pararDeOuvir(); pararFala(true); continuo = false; marcar('btn-continuo', false); estado('ocioso'); return; }
+    G.esquentar(); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     ouvir();
   });
-  $('form').addEventListener('submit', (ev) => { ev.preventDefault(); const t = elTexto.value; elTexto.value = ''; enviar(t); });
+  $('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (ocupado) return; // o que foi escrito espera a resposta terminar (antes ele sumia)
+    const t = elTexto.value;
+    elTexto.value = '';
+    enviar(t);
+  });
   $('btn-continuo').addEventListener('click', () => { continuo = !continuo; marcar('btn-continuo', continuo); if (continuo && estadoAtual === 'ocioso' && !ocupado) ouvir(); });
   // v0.52.0: modo até terminar (o agente continua sozinho até a tarefa estar feita); lembrado nesta aba
   let ateTerminar = false;
@@ -759,7 +786,7 @@
     if (lembrar) { try { sessionStorage.setItem('gc-ate-terminar', ateTerminar ? '1' : '0'); } catch { /* sem armazenamento */ } }
   };
   $('btn-ate').addEventListener('click', () => marcarAte(!ateTerminar));
-  $('btn-voz').addEventListener('click', () => { falarRespostas = !falarRespostas; marcar('btn-voz', falarRespostas); if (!falarRespostas) pararFala(); });
+  $('btn-voz').addEventListener('click', () => { falarRespostas = !falarRespostas; marcar('btn-voz', falarRespostas); if (!falarRespostas) pararFala(true); });
   $('btn-historico').addEventListener('click', () => { const el = $('historico'); el.hidden = !el.hidden; marcar('btn-historico', !el.hidden); });
 
   // ---------------------------------------------------------------------------
@@ -791,6 +818,8 @@
     $('btn-holo').textContent = holograma ? 'Sair do holograma' : 'Holograma';
     if (holograma) app.dataset.holo = 'true'; else delete app.dataset.holo;
     document.body.classList.toggle('holo', holograma);
+    // A tela do holograma precisa ser preta de verdade (sem o gradiente do modo voz), mesmo antes da folha CSS recalcular.
+    if (holograma) document.body.style.background = '#000'; else document.body.style.removeProperty('background');
     orbe.holograma(holograma);
     manterTelaAcesa(holograma);
     clearTimeout(dicaDoHolograma);
@@ -855,7 +884,7 @@
     if (ev.key === 'Escape') {
       // Esc para tudo: com o agente trabalhando, para o agente (a pergunta aberta vira "não")
       if (ocupado) { parar(); return; }
-      pararDeOuvir(); pararFala(); continuo = false; marcar('btn-continuo', false);
+      pararDeOuvir(); pararFala(true); continuo = false; marcar('btn-continuo', false);
       estado('ocioso');
     } else if (ev.code === 'Space' && !digitando && !perguntaAtual) {
       ev.preventDefault();
@@ -878,8 +907,8 @@
         if (t && (m.quem === 'voce' || m.quem === 'agente')) registrar(m.quem, t);
       }
       if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);
-      if (d.ouvirNoAparelho === true && !ouvinte) { // v0.53.2: o microfone do Termux, quando o navegador não deixa
-        ouvinte = G.ouvinteDoAparelho(api);
+      if (d.ouvirNoAparelho === true && !ouvinte) { // v0.53.2: o microfone do aparelho, quando o navegador não deixa
+        ouvinte = G.ouvinteDoAparelho(api, d.ouvidoDoComputador);
         $('btn-mic').dataset.aparelho = 'true';
       }
       if (d.aliado) $('marca-modo').textContent = `aliado ${d.aliado}`;

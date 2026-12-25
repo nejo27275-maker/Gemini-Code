@@ -134,8 +134,10 @@ const MOTIVOS_GRAVACAO = {
   EEXIST: 'já existe um arquivo com esse nome no lugar de uma pasta do caminho',
 };
 function erroDeGravacao(alvo, err) {
-  const motivo = MOTIVOS_GRAVACAO[err && err.code] || (err && err.message) || String(err);
-  return `Erro: não deu para gravar ${alvo}: ${motivo}${err && err.code ? ` (${err.code})` : ''}. Nada foi alterado nesse arquivo.`;
+  // o Windows responde "não existe" (ENOENT) a um nome comprido demais
+  const codigo = process.platform === 'win32' && String(alvo).split(/[\\/]/).some((n) => n.length > 255) ? 'ENAMETOOLONG' : err && err.code;
+  const motivo = MOTIVOS_GRAVACAO[codigo] || (err && err.message) || String(err);
+  return `Erro: não deu para gravar ${alvo}: ${motivo}${codigo ? ` (${codigo})` : ''}. Nada foi alterado nesse arquivo.`;
 }
 
 async function execute(name, args) {
@@ -179,6 +181,8 @@ async function execute(name, args) {
       if (foraW) return foraW;
       // Antes, um `content` ausente gravava a string "undefined" no arquivo.
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
+      const ruim = require('../caminhos').nomeRuimNoWindows(args.path);
+      if (ruim) return `Erro: ${ruim}. Nada foi gravado.`;
       // v0.84.0: o .git antes (agora também protegido), para a mensagem dizer o motivo certo.
       if (arquivoQueRodaNoGit(args.path)) return MSG_GIT;
       if (isProtected(args.path)) {

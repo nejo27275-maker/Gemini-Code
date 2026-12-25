@@ -10,8 +10,11 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/chat.css">
+<link rel="stylesheet" href="/quem-responde.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -26,7 +29,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <input id="busca-conversas" class="busca-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar nas conversas" maxlength="100" autocomplete="off">
+    <input id="busca-conversas" class="busca-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar nas conversas" maxlength="100" spellcheck="true" autocorrect="on">
     <nav id="lista-conversas" class="lista-conversas" aria-label="Conversas guardadas"></nav>
     <p id="conversas-vazio" class="conversas-vazio" hidden>As conversas ficam guardadas aqui.</p>
     <details id="menu-funcoes" class="lateral-rodape lateral-funcoes">
@@ -35,21 +38,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </summary>
       <div class="lateral-funcoes-links">
-      <!-- v0.108.1: quem responde e o tamanho da resposta, no menu (o topo do chat voltou a ser o da v0.106.0) -->
-      <button id="btn-ia-picker" class="link-lateral item-escolha" type="button" aria-haspopup="dialog" title="Escolher qual IA responde">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H11l-4.5 3.5v-3.5H4z"/><path d="M12 8l.9 2.1L15 11l-2.1.9L12 14l-.9-2.1L9 11l2.1-.9z"/></svg>
-        <span>Quem responde</span>
-        <span id="ia-picker-nome" class="escolha-valor">Gemini</span>
-      </button>
-      <label id="resposta-caixa" class="link-lateral item-escolha" title="Escolha se a resposta deve ser resumida, equilibrada ou completa">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg>
-        <span>Tamanho da resposta</span>
-        <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho da resposta">
-          <option value="resumida">Resumida</option>
-          <option value="medida" selected>Na medida</option>
-          <option value="completa">Completa</option>
-        </select>
-      </label>
       <!-- as páginas do site (antes no topo; no celular não cabiam) -->
       <a id="btn-dia" class="link-lateral" href="/dia" aria-label="Meu dia" title="Meu dia: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>
@@ -113,6 +101,30 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg>
         <span>Plugins</span>
       </a>
+      <!-- v0.110.0: os aliados (agentes com papel, memória e arquivos próprios), direto no site -->
+      <a id="link-aliados" class="link-lateral" href="/aliados" data-so-web hidden title="Aliados: uma IA com um papel só dela (o professor, o treinador, o que você inventar), com memória e arquivos próprios">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15.5 5.4a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.1.8 3.5 2.9 3.5 5.4"/></svg>
+        <span>Aliados</span>
+      </a>
+      <a id="link-oficina" class="link-lateral" href="/oficina" data-so-web hidden title="Oficina: ferramentas que não gastam IA: é golpe?, senha, cofre de arquivos, foto, holograma, vídeo de fotos, prancheta, agenda, telefone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 1 5-3.9l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 0 1-5.3 5L7.5 18.1a2.1 2.1 0 0 1-3-3L13 6.6"/><path d="M4 4l5 5M3 6l3-3"/></svg>
+        <span>Oficina</span>
+      </a>
+      <!-- v0.110.0: resposta rápida (o botão do PR #31): menos pensamento antes de escrever; o Ultra continua valendo mais -->
+      <button id="btn-rapido" class="link-lateral" type="button" aria-pressed="false" title="Resposta rápida: a IA pensa menos antes de escrever e começa a responder mais depressa; num pedido difícil, a resposta pode ficar mais rasa. O Ultra, quando ligado, vale mais.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h5M2 8h7M4 16h4"/><path d="M12.5 5.5a7 7 0 1 1 0 13M14.5 12l3-3"/></svg>
+        <span id="rapido-nome">Resposta rápida: não</span>
+      </button>
+      <!-- v0.110.0: o aviso do aparelho quando a resposta termina e a página não está à vista (começa desligado) -->
+      <button id="btn-avisar" class="link-lateral" type="button" aria-pressed="false" hidden title="Avisar quando terminar: com o chat em outra aba ou o celular em outro app, uma notificação diz que a resposta está pronta. Ela não mostra a conversa.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/></svg>
+        <span id="avisar-nome">Avisar ao terminar: não</span>
+      </button>
+      <!-- v0.107.0: o que a IA anotou sozinha com a pessoa -->
+      <a id="link-aprendizado" class="link-lateral" href="/aprendizado" title="O que eu aprendi: o que a IA anotou sozinha com você (ver, corrigir, mandar estudar, apagar)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.6.5.8 1.2.8 1.9h6c0-.7.2-1.4.8-1.9A6 6 0 0 0 12 3z"/></svg>
+        <span>O que eu aprendi</span>
+      </a>
       <!-- v0.88.0: a versão web (sem o Termux) tem o app: criar site, a chave do Gemini com a senha do app e os ajustes -->
       <a id="btn-criar-site" class="link-lateral" href="/web#site" data-so-web hidden aria-label="Criar site" title="Criar site: a IA faz um site de uma página, com a prévia, as mudanças e o download">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 13l-2.5 2.5L10 18M14 13l2.5 2.5L14 18"/></svg>
@@ -126,15 +138,20 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
         <span>Ajustes</span>
       </a>
+      <!-- v0.107.0: só dentro do app do Android: o widget da tela inicial, onde a IA roda (no app ou no Termux) e as permissões -->
+      <button id="btn-app" class="link-lateral" type="button" data-so-app hidden title="App e widget: pôr o widget na tela inicial, escolher onde a IA roda e ver as permissões">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M9.5 6.5h5v4h-5zM11 18.5h2"/></svg>
+        <span>App e widget</span>
+      </button>
       </div>
     </details>
   </aside>
   <div id="fundo-lateral" class="fundo-lateral" hidden></div>
   <dialog id="dlg-conversa" class="dlg-conversa" aria-labelledby="dlg-conversa-titulo">
-    <form method="dialog">
+    <form method="dialog" autocomplete="off">
       <h2 id="dlg-conversa-titulo">Conversa</h2>
       <label class="campo-nome">Nome
-        <input id="conversa-nome" type="text" maxlength="80" autocomplete="off">
+        <input id="conversa-nome" type="text" maxlength="80" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <div class="acoes-conversa">
         <button class="botao-sec" value="renomear" type="submit">Salvar o nome</button>
@@ -161,14 +178,14 @@
   </dialog>
   <!-- v0.87.0: o modo de estudo (o botão com o chapéu, na caixa de mensagem): o nível e a matéria -->
   <dialog id="dlg-estudo" class="dlg-conversa" aria-labelledby="dlg-estudo-titulo">
-    <form method="dialog">
+    <form method="dialog" autocomplete="off">
       <h2 id="dlg-estudo-titulo">Modo de estudo</h2>
       <p class="dlg-dica">A IA vira um tutor: explica passo a passo no seu nível, pergunta para ver se você entendeu e não entrega a resposta de cara. Ela também faz cartões de revisão e quizzes.</p>
       <label class="campo-nome">Nível
         <select id="estudo-nivel"></select>
       </label>
       <label class="campo-nome">Matéria (se quiser)
-        <input id="estudo-materia" type="text" maxlength="120" autocomplete="off" placeholder="ex.: Física, Inglês, Concurso do INSS">
+        <input id="estudo-materia" type="text" maxlength="120" placeholder="ex.: Física, Inglês, Concurso do INSS" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <div class="acoes-conversa">
         <button class="botao botao-primario" value="ligar" type="submit">Ligar o modo de estudo</button>
@@ -178,11 +195,11 @@
   </dialog>
   <!-- v0.89.0: o Conselho (o botão com as pessoas, na caixa de mensagem): cinco conselheiros dizem se a ideia é boa -->
   <dialog id="dlg-conselho" class="dlg-conversa dlg-conselho" aria-labelledby="dlg-conselho-titulo" aria-describedby="dlg-conselho-dica">
-    <form id="form-conselho" method="dialog">
+    <form id="form-conselho" method="dialog" autocomplete="off">
       <h2 id="dlg-conselho-titulo">Conselho: a ideia é boa de verdade?</h2>
       <p id="dlg-conselho-dica" class="dlg-dica">Cinco conselheiros avaliam a sua ideia, cada um por um lado (quem usaria, quem faz, o dinheiro, os riscos e o cético) e sem ver o que os outros disseram. Depois o relator junta tudo numa nota e num veredito honesto, com o teste mais barato para conferir antes de gastar.</p>
       <label class="campo-nome">A sua ideia
-        <textarea id="conselho-ideia" rows="5" maxlength="3000" autocomplete="off" placeholder="O que é, para quem e como funciona. Ex.: vender marmitas fit para quem trabalha no centro, com entrega de bicicleta."></textarea>
+        <textarea id="conselho-ideia" rows="5" maxlength="3000" placeholder="O que é, para quem e como funciona. Ex.: vender marmitas fit para quem trabalha no centro, com entrega de bicicleta." spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       </label>
       <!-- v0.90.0: "Avaliar de novo com as mudanças": as perguntas do veredito, cada uma com a sua resposta (opcional) -->
       <fieldset id="conselho-perguntas" class="conselho-perguntas" hidden>
@@ -192,10 +209,10 @@
         <select id="conselho-objetivo"></select>
       </label>
       <label class="campo-nome">O que você já tem (se quiser)
-        <input id="conselho-recursos" type="text" maxlength="300" autocomplete="off" placeholder="ex.: R$ 2 mil, um notebook, 10 horas por semana">
+        <input id="conselho-recursos" type="text" maxlength="300" placeholder="ex.: R$ 2 mil, um notebook, 10 horas por semana" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <label class="campo-nome">Para quem é (se quiser)
-        <input id="conselho-publico" type="text" maxlength="200" autocomplete="off" placeholder="ex.: mães que trabalham fora, no meu bairro">
+        <input id="conselho-publico" type="text" maxlength="200" placeholder="ex.: mães que trabalham fora, no meu bairro" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <p id="conselho-erro" class="conselho-erro" role="alert" hidden></p>
       <div class="acoes-conversa">
@@ -245,7 +262,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
-    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)">
+    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo que você escolheu para ele (ou o mais forte da sua chave), pensando no máximo (mais lento, e gasta mais)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
       <span>Ultra</span>
     </button>
@@ -254,25 +271,35 @@
       <span>Nova conversa</span>
     </button>
     </div>
-    <!-- v0.100.0: com quem conversar e qual IA responde, numa linha só embaixo (no celular apertado, cada caixa ganha a
-         largura que precisa); escondida quando nenhuma das duas aparece -->
+    <!-- v0.100.0: com quem conversar, qual IA responde e (v0.107.0) o tamanho das respostas, numa linha só embaixo (no
+         celular apertado, cada caixa ganha a largura que precisa) -->
     <div id="escolhas-topo" class="escolhas-topo">
       <label id="aliado-caixa" class="aliado-caixa" hidden>
-        <span class="aliado-rotulo">com</span>
+        <span class="aliado-rotulo">Com</span>
         <select id="sel-aliado" class="sel-aliado" aria-label="Conversar com qual aliado"></select>
       </label>
       <!-- v0.105.0: o modo do chat (medicina, cyber), no celular, no PC e na versão web -->
       <label id="modo-caixa" class="aliado-caixa">
-        <span class="aliado-rotulo">modo</span>
+        <span class="aliado-rotulo">Modo</span>
         <select id="sel-modo" class="sel-aliado" aria-label="Modo da conversa">
           <option value="">Normal</option>
           <option value="medicina" title="Saúde e estudo de medicina: explica doenças, exames, remédios e o corpo humano, sem diagnosticar nem receitar">Medicina</option>
           <option value="cyber" title="Segurança digital defensiva: proteger contas, celular e PC, reconhecer golpes, revisar código e aprender (CTF)">Cyber (segurança)</option>
+          <option value="ciencia" title="Curiosidade científica explicada sempre em três partes: os números, uma comparação do dia a dia e se dá para evitar">Ciência</option>
         </select>
       </label>
-      <label id="ia-caixa" class="aliado-caixa" hidden>
-        <span class="ia-rotulo">IA</span>
-        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
+      <!-- v0.107.0: quem responde (o modelo do Normal ou, com o ⚡ ligado, o do Ultra): abre a janela com todos os modelos -->
+      <div id="ia-caixa" class="aliado-caixa ia-caixa">
+        <span class="ia-rotulo" aria-hidden="true">IA</span>
+        <button id="btn-quem" class="sel-aliado btn-quem" type="button" aria-haspopup="dialog" aria-label="Quem responde"><span id="quem-raio" aria-hidden="true" hidden>⚡ </span><span id="quem-nome">…</span></button>
+      </div>
+      <label id="resposta-caixa" class="aliado-caixa">
+        <span class="ia-rotulo">Resposta</span>
+        <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho das respostas">
+          <option value="curta">Curta</option>
+          <option value="normal" selected>Na medida</option>
+          <option value="completa">Completa</option>
+        </select>
       </label>
     </div>
   </header>
@@ -280,16 +307,19 @@
   <main id="conversa" class="conversa">
     <section id="vazio" class="vazio" aria-labelledby="vazio-titulo">
       <h2 id="vazio-titulo">Como posso ajudar?</h2>
-      <p data-so-celular>Escreva o que você precisa, ou mande uma foto ou um vídeo pelo clipe para eu editar. Quando uma ação precisar da sua permissão, eu pergunto aqui mesmo.</p>
-      <p data-so-web hidden>Escreva o que você precisa, ou mande uma foto, um áudio ou um vídeo pelo clipe: eu explico, escrevo, resumo, traduzo, leio o que está na foto, transcrevo o áudio, conto o que acontece no vídeo e ajudo a estudar. No menu (☰) ficam as conversas guardadas, o Estudo, o Xadrez, a Música, o Treino, o Design, a Bíblia e o Criar site.</p>
+      <p data-so-celular>Escreva o que você precisa ou mande uma foto ou um vídeo pelo clipe. Quando uma ação precisar da sua permissão, eu pergunto aqui.</p>
+      <p data-so-web hidden>Escreva o que você precisa ou mande uma foto, um áudio ou um vídeo pelo clipe. As conversas e todas as funções ficam no menu (☰).</p>
       <div class="sugestoes">
         <button class="sugestao" type="button">O que você consegue fazer?</button>
-        <button class="sugestao" type="button">Explique o projeto desta pasta</button>
+        <button class="sugestao" type="button" data-so-celular>Explique o projeto desta pasta</button>
         <button class="sugestao" type="button">Me ajude a escrever um e-mail</button>
-        <button class="sugestao" type="button">Crie uma imagem de um café aconchegante para o feed</button>
+        <button class="sugestao" type="button" data-so-celular>Crie uma imagem de um café aconchegante para o feed</button>
+        <button class="sugestao" type="button" data-so-web hidden>Explique como funciona a energia solar</button>
+        <button class="sugestao" type="button" data-so-web hidden>Monte um roteiro de 3 dias no Rio de Janeiro</button>
       </div>
     </section>
-    <ol id="mensagens" class="mensagens" role="log" aria-label="Conversa"></ol>
+    <!-- v0.110.0: o "log" fica em volta: a lista continua lista para o leitor de tela -->
+    <div role="log" aria-label="Conversa"><ol id="mensagens" class="mensagens"></ol></div>
   </main>
 
   <footer class="rodape">
@@ -301,12 +331,17 @@
       <button id="btn-estudo-mudar" class="estudo-faixa-botao" type="button" aria-label="Mudar o nível e a matéria do modo de estudo">Mudar</button>
       <button id="btn-estudo-desligar" class="estudo-faixa-botao" type="button" aria-label="Desligar o modo de estudo">Desligar</button>
     </div>
-    <!-- v0.105.0: a escrita — corrigir o que a pessoa escreveu (o texto volta para a caixa, nada é enviado), desfazer, e
-         o contador perto do limite (nada colado é cortado sem aviso) -->
+    <!-- v0.105.0: a escrita — corrigir o que a pessoa escreveu (o texto volta para a caixa, nada é enviado), com o que mudou
+         e o "Desfazer" na faixa; o contador aparece perto do limite (nada colado é cortado sem aviso); a fila é o que vai
+         quando a resposta terminar -->
+    <div id="escrita-faixa" class="escrita-faixa" hidden></div>
+    <ol id="fila" class="fila" aria-label="Mensagens que vão quando a resposta terminar" hidden></ol>
     <div id="barra-escrita" class="barra-escrita">
-      <button id="btn-corrigir" class="botao-escrita" type="button" title="Corrige a ortografia, os acentos e a pontuação do que você escreveu, sem mudar o sentido. Nada é enviado: o texto volta para a caixa.">Corrigir a escrita</button>
-      <button id="btn-desfazer-correcao" class="botao-escrita" type="button" hidden>Desfazer</button>
-      <span id="contador-escrita" class="contador-escrita"></span>
+      <button id="btn-corrigir" class="botao-escrita" type="button" title="Corrige a ortografia, os acentos e a pontuação do que você escreveu, sem mudar o que você disse (dá para desfazer). Nada é enviado: o texto volta para a caixa.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 7.5 4.5 12 15M4.6 11.5h5.8"/><path d="m12.5 17 3 3 5.5-6.5"/></svg>
+        <span>Corrigir a escrita</span>
+      </button>
+      <span id="conta-letras" class="conta-letras" hidden></span>
     </div>
     <form id="form" class="caixa" autocomplete="off">
       <input id="arquivo" type="file" accept="image/*,video/*,audio/*" multiple hidden>
@@ -314,7 +349,7 @@
       <button id="btn-anexar" class="anexar" type="button" aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.4-8.4a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
       </button>
-      <button id="btn-melhorar" class="anexar melhorar" type="button" aria-pressed="true" aria-label="Melhorar o pedido" title="Melhorar o pedido: antes de ir para a IA, o seu pedido fica mais claro e completo (o seu original vai junto e sempre vale)">
+      <button id="btn-melhorar" class="anexar melhorar" type="button" aria-pressed="true" aria-label="Melhorar o pedido" title="Melhorar o pedido: quando você pede para criar algo (um texto, um site, uma imagem), o pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale). As perguntas vão direto, sem espera">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5"/></svg>
       </button>
       <button id="btn-estudo" class="anexar estudo" type="button" aria-pressed="false" aria-label="Modo de estudo" title="Modo de estudo: a IA vira um tutor que explica passo a passo, no seu nível, e confere se você entendeu">
@@ -326,22 +361,31 @@
       <button id="btn-figurinhas" class="anexar figurinhas" type="button" aria-haspopup="dialog" aria-label="Figurinhas" title="Figurinhas: desenhos do Tuim para pôr na sua mensagem (a IA também manda uma de vez em quando)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H8A4.5 4.5 0 0 0 3.5 8v8A4.5 4.5 0 0 0 8 20.5h4l8.5-8.5V8a4.5 4.5 0 0 0-4.5-4.5z"/><path d="M12 20.4V16a4 4 0 0 1 4-4h4.4"/><path d="M8.6 9.5v.8M13.4 9.5v.8"/><path d="M8.4 14a3.4 3.4 0 0 0 4.8.3"/></svg>
       </button>
-      <textarea id="texto" rows="1" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send" spellcheck="true" autocorrect="on" autocapitalize="sentences" lang="pt-BR"></textarea>
+      <textarea id="texto" rows="1" placeholder="Escreva ou fale…" aria-label="Mensagem para o agente" aria-describedby="conta-letras" enterkeyhint="send" spellcheck="true" autocapitalize="sentences" autocorrect="on" lang="pt-BR"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      </button>
+      <button id="btn-depois" class="depois" type="button" aria-label="Mandar quando a resposta terminar" title="Mandar quando a resposta terminar (Enter)" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
       </button>
       <button id="btn-enviar" class="enviar" type="submit" aria-label="Enviar">
         <svg class="icone-enviar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
-    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto para mandar</p>
-    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto, um áudio ou um vídeo para mandar</p>
+    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole uma foto para mandar</p>
+    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole um arquivo para mandar</p>
   </footer>
   </div>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/modos-nucleo.js"></script>
+<script src="/modelos-nucleo.js"></script>
+<script src="/quem-responde.js"></script>
+<script src="/aprender-aviso.js"></script>
 <script src="/segredos-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
 <script src="/conselho-nucleo.js"></script>

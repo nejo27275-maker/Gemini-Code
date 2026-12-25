@@ -47,7 +47,8 @@ async function abrirPagina(t) {
   const s = site.criarServidorSite({ chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
-  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  // o rastreador precisa do WebGL, e o Chrome de uma máquina sem placa de vídeo não tem mais um por conta própria
+  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null, webgl: true });
   await nav.iniciar();
   t.after(() => nav.fechar());
   await nav.enviar('Emulation.setDeviceMetricsOverride', { width: 800, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -82,6 +83,36 @@ test('VTuber sem o rastreador: a câmera não liga sozinha, o boneco segue o mou
   await nav.eEsperar(() => nav.enviar('Page.reload', {}));
   await esperar(nav, '!window.__antes && Boolean(window.__vtuber)');
   assert.equal(await js(nav, 'window.__vtuber.est.avatar.especie'), 'coelho');
+  assert.deepEqual(await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse), []);
+});
+
+test('VTuber: a placa de vídeo que falha a cada quadro passa o rastreador para o processador; se nem ele lê, a câmera desliga e a página diz', { skip: pular, timeout: 120000 }, async (t) => {
+  // um rastreador de mentira no lugar do MediaPipe: sobe nos dois, e só lê os quadros onde este teste deixa
+  const pasta = path.join(HOME, '.gemini-code', 'vtuber');
+  fs.mkdirSync(pasta, { recursive: true });
+  fs.writeFileSync(path.join(pasta, 'vision_bundle.mjs'), `export const FaceLandmarker = { createFromOptions: async (f, o) => {
+    const onde = o.baseOptions.delegate;
+    window.__subiu = [...(window.__subiu || []), onde];
+    return { close() { window.__fechou = [...(window.__fechou || []), onde]; }, detectForVideo() { if (!window.__le.includes(onde)) throw new Error('sem ' + onde); window.__leu = onde; return { faceLandmarks: [] }; } };
+  } };`);
+  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  const nav = await abrirPagina(t);
+  await js(nav, 'window.__le = ["CPU"]; window.__vtuber.est.alvo = { ...window.__vtuber.est.alvo, visto: true }; document.getElementById("btn-camera").click()');
+  await esperar(nav, 'window.__leu === "CPU"');
+  assert.deepEqual(await js(nav, '[window.__subiu, window.__fechou]'), [['GPU', 'CPU'], ['GPU']]);
+  assert.equal(await js(nav, 'window.__vtuber.est.alvo.visto'), false);
+  await esperar(nav, 'document.getElementById("status").textContent.startsWith("Pronto")');
+  assert.equal(await js(nav, 'document.getElementById("camera-selo").hidden'), false, 'a câmera segue ligada');
+  // agora nem o processador lê
+  await js(nav, 'window.__le = []');
+  await esperar(nav, 'document.getElementById("camera-selo").hidden');
+  assert.match(await js(nav, 'document.getElementById("status").textContent'), /não conseguiu ler a câmera/);
+  assert.ok(await js(nav, 'window.__parou') >= 1, 'a faixa da câmera foi parada');
+  // um navegador sem o WebGL: a página diz o que fazer, e nem pede a câmera
+  const antes = await js(nav, 'window.__pediuCamera');
+  await js(nav, 'HTMLCanvasElement.prototype.getContext = ((de) => function (tipo, ...o) { return /^webgl/.test(tipo) ? null : de.call(this, tipo, ...o); })(HTMLCanvasElement.prototype.getContext); document.getElementById("btn-camera").click()');
+  await esperar(nav, '/sem o WebGL.*aceleração gráfica/.test(document.getElementById("status").textContent)');
+  assert.deepEqual(await js(nav, '[window.__pediuCamera, document.getElementById("camera-selo").hidden, document.getElementById("instalar").hidden, document.getElementById("btn-camera").disabled]'), [antes, true, true, false]);
   assert.deepEqual(await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse), []);
 });
 

@@ -16,6 +16,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 
 const F = require('../src/automacoes/fluxos');
 const nos = require('../src/automacoes/nos');
@@ -293,7 +294,7 @@ test('guardar: salvar (id pelo nome, sem repetir), versão, ativar = rotina "flu
   s.remover(b.id);
   assert.equal(s.obter(b.id), null);
   const arq = path.join(config.AUTOMACOES_DIR, 'fluxos.json');
-  assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
+  conferirModo(arq, 0o600);
   const pp = require('../src/tools/protectedPaths');
   assert.ok(pp.isProtected(arq), 'o modelo nunca grava uma automação');
 });

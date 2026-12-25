@@ -10,19 +10,19 @@ const PRAZO_SIGKILL_MS = 2000;
 const vivo = (filho) => filho.exitCode === null && filho.signalCode === null;
 
 function sinalizar(item, sinal) {
-  const sandbox = require('./sandbox');
-  if (item.sandboxId !== undefined) { sandbox.matarSandbox(item.filho.pid, item.sandboxId); return; }
-  if (process.platform !== 'win32') sandbox.matarDescendentes(item.filho.pid, sinal);
-  try { item.filho.kill(sinal); } catch { /* já saiu */ }
+  if (item.sandboxId !== undefined) { require('./sandbox').matarSandbox(item.filho.pid, item.sandboxId); return; }
+  // v0.107.0: a árvore inteira também no Mac e no Windows (antes, lá, só o shell saía e o comando seguia sozinho)
+  require('./arvoreDeProcessos').matarArvore(item.filho.pid, sinal);
 }
 
 /**
  * Acompanha um processo filho em primeiro plano (chame `fim()` quando ele terminar).
  * @param {import('child_process').ChildProcess} filho
- * @param {{ sandboxId?: string }} [o] `sandboxId`: é uma sandbox (src/sandbox.js)
+ * @param {{ sandboxId?: string, parar?: () => void, prazoMs?: number }} [o] `sandboxId`: é uma sandbox (src/sandbox.js).
+ *   v0.107.0: `parar`, o jeito dele de terminar direito, no lugar do SIGINT; `prazoMs`, quanto esperar antes do SIGKILL
  */
-function acompanhar(filho, { sandboxId } = {}) {
-  const item = { filho, sandboxId, interrompido: false };
+function acompanhar(filho, { sandboxId, parar, prazoMs = PRAZO_SIGKILL_MS } = {}) {
+  const item = { filho, sandboxId, parar, prazoMs, interrompido: false };
   ativos.add(item);
   return { interrompido: () => item.interrompido, fim: () => { ativos.delete(item); } };
 }
@@ -51,8 +51,8 @@ function interromperTodos() {
     if (item.interrompido || !vivo(item.filho)) continue;
     item.interrompido = true;
     n++;
-    sinalizar(item, 'SIGINT');
-    const t = setTimeout(() => { if (vivo(item.filho)) sinalizar(item, 'SIGKILL'); }, PRAZO_SIGKILL_MS);
+    if (item.parar) { try { item.parar(); } catch { /* já estava saindo */ } } else sinalizar(item, 'SIGINT');
+    const t = setTimeout(() => { if (vivo(item.filho)) sinalizar(item, 'SIGKILL'); }, item.prazoMs);
     if (t.unref) t.unref();
   }
   return n;

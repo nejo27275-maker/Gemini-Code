@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0f3d24">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Modo treino</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-treino-192.png">
 <link rel="apple-touch-icon" href="/icone-treino-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/treino.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app" data-vista="montar">
@@ -67,7 +69,7 @@
       <!-- a academia do seu jeito (e o "Editar" de um treino de academia) -->
       <section id="painel-ac-editor" class="cartao" aria-label="Treino de academia do seu jeito" hidden>
         <p class="explica">Cada exercício com as séries, as repetições (10, ou uma faixa como 8-12), a carga e o descanso. Para prancha ou esteira, marque "por tempo".</p>
-        <label class="campo largo">Nome do treino<input id="ac-ed-titulo" type="text" maxlength="100" placeholder="Ex.: Treino A — peito e tríceps" autocomplete="off"></label>
+        <label class="campo largo">Nome do treino<input id="ac-ed-titulo" type="text" maxlength="100" placeholder="Ex.: Treino A — peito e tríceps" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <ol id="ac-ed-lista" class="livre-blocos"></ol>
         <div class="botoes">
           <button id="btn-ac-ed-mais" class="botao" type="button">+ Exercício</button>
@@ -90,7 +92,7 @@
 
       <section id="painel-livre" class="cartao" role="tabpanel" aria-labelledby="aba-livre" hidden>
         <p class="explica">Do seu jeito: cada bloco com o nome e o tempo — ou com séries (ex.: 6 vezes 40 segundos, com 20 de descanso). Serve para qualquer treino: futebol, corrida, academia.</p>
-        <label class="campo largo">Nome do treino<input id="livre-titulo" type="text" maxlength="100" placeholder="Ex.: Treino de terça" autocomplete="off"></label>
+        <label class="campo largo">Nome do treino<input id="livre-titulo" type="text" maxlength="100" placeholder="Ex.: Treino de terça" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <ol id="livre-blocos" class="livre-blocos"></ol>
         <div class="botoes">
           <button id="btn-livre-bloco" class="botao" type="button">+ Bloco</button>
@@ -208,7 +210,7 @@
 
     <!-- o fim: quanto cansou (a PSE) e anotar no registro -->
     <section id="vista-fim" class="vista" aria-labelledby="fim-titulo" hidden>
-      <form id="form-fim" class="cartao">
+      <form id="form-fim" class="cartao" autocomplete="off">
         <h2 id="fim-titulo">Treino concluído</h2>
         <p id="fim-resumo" class="explica"></p>
         <fieldset class="pse">
@@ -219,10 +221,10 @@
         <div class="campos">
           <label class="campo">Minutos<input id="fim-minutos" type="number" min="1" max="300" step="1" inputmode="numeric" required></label>
           <label class="campo">Dia<input id="fim-data" type="date" required></label>
-          <label class="campo">Time / turma<input id="fim-grupo" type="text" maxlength="60" list="lista-grupos" placeholder="Ex.: Sub-15" autocomplete="off"></label>
+          <label class="campo">Time / turma<input id="fim-grupo" type="text" maxlength="60" list="lista-grupos" placeholder="Ex.: Sub-15" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         </div>
-        <label class="campo largo">Nome<input id="fim-titulo-treino" type="text" maxlength="100" autocomplete="off"></label>
-        <label class="campo largo">Nota (opcional)<input id="fim-nota" type="text" maxlength="300" placeholder="Ex.: campo pesado, 3 faltaram" autocomplete="off"></label>
+        <label class="campo largo">Nome<input id="fim-titulo-treino" type="text" maxlength="100" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
+        <label class="campo largo">Nota (opcional)<input id="fim-nota" type="text" maxlength="300" placeholder="Ex.: campo pesado, 3 faltaram" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <p class="explica pequeno">A carga da sessão é a PSE vezes os minutos. Pergunte a cada um, uns 30 minutos depois do treino, e anote a média do time (ou só a sua).</p>
         <div class="botoes">
           <button id="btn-salvar-fim" class="botao primario grande" type="submit">Anotar no registro</button>
@@ -291,12 +293,14 @@
       <button class="chip" type="button" data-pedido="Monte um treino de futebol para o meu time. Pergunte o que precisar (idade, quantos jogadores, quanto tempo, o que quero melhorar).">Treino de futebol</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Pergunte ao treinador…" aria-label="Pergunta para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Pergunte ao treinador…" aria-label="Pergunta para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/treino-nucleo.js"></script>
 <script src="/treino.js"></script>
 </body>

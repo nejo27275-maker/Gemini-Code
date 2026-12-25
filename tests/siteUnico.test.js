@@ -36,7 +36,7 @@ function pedir(porta, caminho, obj, { token = TOKEN } = {}) {
     const req = http.request({ host: '127.0.0.1', port: porta, method: 'POST', path: caminho, headers: { host: `127.0.0.1:${porta}`, 'content-type': 'application/json', authorization: `Bearer ${token}` } }, (res) => {
       let corpo = '';
       res.on('data', (d) => { corpo += d; });
-      res.on('end', () => resolve({ status: res.statusCode, corpo }));
+      res.on('end', () => resolve({ status: res.statusCode, corpo, tipo: res.headers['content-type'] }));
     });
     req.on('error', reject);
     req.end(JSON.stringify(obj));
@@ -151,17 +151,15 @@ test('o comando "site" de verdade: um link só, os aliados do usuário na págin
   const r = json(await pedir(Number(porta), '/api/aliado', { nome: 'treinador' }, { token }));
   assert.equal(r.aliado, 'treinador');
   assert.deepEqual(r.sugestoes, require('../src/futebol').INICIADORES.slice(0, 4));
-  // v0.100.0: a caixa "IA" do topo relê o modelo do aliado aberto, como cada mensagem relê o aliado: um "aliados editar
-  // --modelo" com o site aberto vale na hora (sem a chave de outra IA, nada a escolher: uma opção só, que a página esconde)
-  const estado = async () => json(await pedir(Number(porta), '/api/chaves/ias/estado', {}, { token }));
+  // v0.100.0: quem responde no topo do chat relê o modelo do aliado aberto, como cada mensagem relê o aliado: um "aliados
+  // editar --modelo" com o site aberto vale na hora (v0.107.0: a janela "Quem responde", /api/modelos/estado)
+  const estado = async () => json(await pedir(Number(porta), '/api/modelos/estado', {}, { token }));
   let e = await estado();
-  assert.equal(e.aliadoComModelo, undefined, 'o treinador não tem modelo próprio');
-  assert.equal(e.escolhas.length, 1);
+  assert.equal(e.aliado, undefined, 'o treinador não tem modelo próprio');
+  assert.equal(e.normal.rotulo, 'Modelo local', 'sem chave nenhuma');
   store.atualizar('treinador', { model: 'gemini-3.6-pro' });
   e = await estado();
-  assert.equal(e.aliadoComModelo, 'treinador');
-  assert.equal(e.escolhas.length, 1);
-  assert.equal(e.escolhas[0].fixa, undefined, 'sem outra IA com chave, nada a travar');
+  assert.deepEqual(e.aliado, { nome: 'treinador', modelo: 'o Gemini (gemini-3.6-pro)' });
 });
 
 // ---------------------------------------------------------------------------
@@ -226,6 +224,19 @@ test('mensagens do microfone: cada erro com o seu caminho; "service-not-allowed"
   assert.equal(m('aborted'), null, 'nós mesmos paramos: nada a dizer');
   assert.match(m('bad-grammar').texto, /\(bad-grammar\)/);
   assert.equal(G.podeFalar(), false, 'sem a síntese, não quebra');
+  // v0.107.0: no computador, o caminho é o do sistema dele, sem Android nem Termux
+  const noPc = (userAgent) => { const c = { window: {}, URL, TextDecoder, setTimeout, clearTimeout, navigator: { userAgent } }; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), c); return c.window.GeminiSite; };
+  const windows = noPc('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0');
+  const mac = noPc('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15');
+  for (const c of ['not-allowed', 'mic-sistema', 'mic-fechado', 'mic-ausente', 'reconhecedor-recusou', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported', 'no-speech']) {
+    for (const g of [windows, mac]) assert.doesNotMatch(JSON.stringify(g.mensagemDeErroDeVoz(c)), /Android|Termux/, c);
+  }
+  assert.match(windows.mensagemDeErroDeVoz('mic-sistema').texto, /em Configurações do Windows › Privacidade e segurança › Microfone/);
+  assert.match(mac.mensagemDeErroDeVoz('not-allowed', { site: '127.0.0.1:8765' }).texto, /para 127\.0\.0\.1:8765\..*em Ajustes do Sistema › Privacidade e Segurança › Microfone/);
+  assert.match(windows.SEM_SERVIDOR, /o terminal com o site foi fechado/);
+  const celular = noPc('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36');
+  assert.match(celular.SEM_SERVIDOR, /o Termux com o site foi fechado/);
+  assert.equal(celular.mensagemDeErroDeVoz('mic-sistema').texto, m('mic-sistema').texto);
   // o motivo que o getUserMedia dá vira o caminho certo
   const erro = (name, message) => ({ name, message });
   assert.equal(G.codigoDoErroDeMicrofone(erro('NotAllowedError', 'Permission denied')), 'not-allowed');
@@ -251,6 +262,7 @@ test('navegador real: o microfone é pedido de verdade, e cada recusa aparece na
   };
   const alerta = () => pagina("[...document.querySelectorAll('.msg-alerta')].map((n) => n.textContent).join(' | ')");
   await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: FALSOS_DE_VOZ });
+  await nav.enviar('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36' });
   await nav.abrir(s.endereco('/chat'));
   assert.ok(await nav.esperarTexto('Como posso ajudar?', 10000));
   // v0.53.1 parava quando a consulta dizia "bloqueado", sem nem pedir: agora pede (é isso que faz o Chrome perguntar,
@@ -292,6 +304,17 @@ test('navegador real: o microfone é pedido de verdade, e cada recusa aparece na
   assert.ok(await nav.esperarTexto('Apps › Chrome › Permissões › Microfone', 10000), 'na esfera também');
   await pagina("window.__erroGum = null; window.__erroDoMic = 'service-not-allowed'; document.getElementById('btn-mic').click()");
   assert.ok(await nav.esperarTexto('Não é o microfone', 10000));
+  // v0.107.0: no computador, o caminho é o do navegador e do sistema dele
+  await nav.enviar('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' });
+  await nav.abrir(`http://127.0.0.1:${s.porta}/chat`);
+  assert.ok(await nav.esperarTexto('Como posso ajudar?', 10000));
+  await pagina("window.__permissaoMic = 'denied'; window.__erroGum = ['NotAllowedError', 'Permission denied']; document.getElementById('btn-mic').click()");
+  assert.ok(await nav.esperarTexto('Microfone bloqueado', 10000));
+  a = await alerta();
+  assert.match(a, new RegExp(`tire 127\\.0\\.0\\.1:${s.porta} dos bloqueados\\. Confira também em Configurações do Windows › Privacidade e segurança › Microfone\\.`));
+  assert.doesNotMatch(a, /Android/);
+  await pagina("window.__erroGum = ['NotAllowedError', 'Permission denied by system']; document.getElementById('btn-mic').click()");
+  assert.ok(await nav.esperarTexto('O sistema não deu o microfone ao navegador', 10000));
 });
 
 test('navegador real: trocar de aliado no topo, ditar pelo microfone (a resposta vem falada), "Ouvir", e ir e voltar do modo voz', { skip: pular, timeout: 120000 }, async (t) => {
@@ -477,6 +500,47 @@ test('/api/ouvir: cada erro do Termux vira o caminho para resolver (sem detalhe 
   assert.equal(conferidas, 1);
 });
 
+test('/api/ouvir no computador (v0.107.0): a página sabe quem transforma a fala em texto, quando pode falar e quando parou; o erro é o caminho para resolver', async () => {
+  const falta = Object.assign(new Error('0x80070005 C:\\Users\\segredo'), { paraPessoa: 'o sistema não deixou usar o microfone.' });
+  const f = ouvinteFalso({ respostas: ['que horas são?', falta, falta, ateCancelar] });
+  const ouvirDeVerdade = f.ouvir;
+  let abre = true;
+  f.ouvir = async (o) => { if (abre) { o.aoAbrir(); await dormir(20); o.aoEntender(); } return ouvirDeVerdade(o); };
+  f.doComputador = 'gemini';
+  const s = await subir({ conversar: conversarFalso(null, []), ouvirNoAparelho: f });
+  const h = json(await pedir(s.porta, '/api/historico', {}));
+  assert.deepEqual([h.ouvirNoAparelho, h.ouvidoDoComputador], [true, 'gemini']);
+  const linhas = (r) => r.corpo.trim().split('\n').map((l) => JSON.parse(l));
+  let r = await pedir(s.porta, '/api/ouvir', { avisar: true });
+  assert.equal(r.status, 200);
+  assert.match(r.tipo, /^application\/x-ndjson/);
+  assert.deepEqual(linhas(r), [{ aberto: true }, { entendendo: true }, { texto: 'que horas são?' }]);
+  // o erro depois de aberto vem na última linha; antes, com o código de sempre
+  r = await pedir(s.porta, '/api/ouvir', { avisar: true });
+  assert.deepEqual(linhas(r).at(-1), { erro: 'o sistema não deixou usar o microfone.', motivo: 'falhou' });
+  abre = false;
+  r = await pedir(s.porta, '/api/ouvir', { avisar: true });
+  assert.equal(r.status, 502);
+  assert.deepEqual(json(r), { erro: 'o sistema não deixou usar o microfone.', motivo: 'falhou' });
+  assert.ok(!r.corpo.includes('segredo'));
+  // parar depois de aberto: a última linha diz que foi cancelado
+  abre = true;
+  const ouvindo = pedir(s.porta, '/api/ouvir', { avisar: true });
+  while (f.chamadas < 4) await dormir(10);
+  await pedir(s.porta, '/api/parar', {});
+  assert.deepEqual(linhas(await ouvindo).at(-1), { texto: '', cancelado: true });
+  // sem programa ou sem quem transcreva, o que falta (e a chave salva pelo site faz conferir de novo)
+  let ok = false;
+  const chaves = { estado: () => ({ configurada: ok, precisa: !ok }), validar: async () => true, salvar: () => { ok = true; } };
+  const semChave = await subir({ conversar: conversarFalso(null, []), chaves, ouvirNoAparelho: { disponivel: () => ok, get doComputador() { return ok ? 'gemini' : ''; }, falta: 'para virar texto, a fala precisa da chave do Gemini', ouvir: async () => 'oi' } });
+  assert.equal(json(await pedir(semChave.porta, '/api/historico', {})).ouvidoDoComputador, undefined);
+  r = await pedir(semChave.porta, '/api/ouvir', {});
+  assert.equal(r.status, 404);
+  assert.match(json(r).erro, /precisa da chave do Gemini/);
+  assert.equal((await pedir(semChave.porta, '/api/chave', { chave: 'AI' + 'za' + 'SyFicticio0123456789abcdefghijkl' })).status, 200);
+  assert.deepEqual(json(await pedir(semChave.porta, '/api/ouvir', {})), { texto: 'oi' });
+});
+
 test('lerSaidaDoTermux: vale o último parcial; o pedido de permissão do Termux:API não vira texto', () => {
   assert.deepEqual(site.lerSaidaDoTermux('monta\nmonta o\r\nmonta o treino\n\n'), { texto: 'monta o treino', permissao: false });
   assert.deepEqual(site.lerSaidaDoTermux(''), { texto: '', permissao: false });
@@ -599,6 +663,64 @@ test('navegador real: o Chrome recusa o microfone e o site ouve pelo Termux, no 
   assert.ok(await nav.esperarTexto('Geral: sem reconhecimento no navegador', 10000));
   assert.equal(await pagina('window.__gum'), gum2, 'sem reconhecimento no navegador, nem pede o microfone a ele');
   assert.equal(f.chamadas, 5);
+});
+
+test('navegador real (v0.107.0): no computador, num navegador que não entende a fala, quem ouve é o gemini-code; a página diz quando falar e para onde vai o som', { skip: pular, timeout: 120000 }, async (t) => {
+  const pedidos = [];
+  let abrir;
+  let entender;
+  const f = ouvinteFalso({ respostas: ['que horas são em Recife', Object.assign(new Error('x'), { paraPessoa: 'não achei um microfone neste computador.' }), 'agora na esfera'] });
+  const ouvirDeVerdade = f.ouvir;
+  f.ouvir = async (o) => {
+    await new Promise((r) => { abrir = r; });
+    o.aoAbrir();
+    await new Promise((r) => { entender = r; });
+    o.aoEntender();
+    await dormir(400);
+    return ouvirDeVerdade(o);
+  };
+  f.doComputador = 'gemini';
+  const s = await subir({ conversar: conversarFalso(null, pedidos), ouvirNoAparelho: f });
+  const nav = new Navegador({ executavel: acharNavegador(), permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  t.after(() => nav.fechar());
+  const pagina = async (expr) => { const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
+  const ate = async (expr, quer, ms = 10000) => { const fim = Date.now() + ms; let v; do { v = await pagina(expr).catch(() => null); if (quer instanceof RegExp ? quer.test(String(v)) : v === quer) return; await dormir(50); } while (Date.now() < fim); assert.fail(`${expr}: veio ${v}, esperava ${quer}`); };
+  const passo = async (qual) => { const fim = Date.now() + 10000; const pegar = () => (qual === 'abrir' ? abrir : entender); while (!pegar() && Date.now() < fim) await dormir(20); const g = pegar(); if (qual === 'abrir') abrir = null; else entender = null; g(); };
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: `${FALSOS_DE_VOZ};delete window.SpeechRecognition; delete window.webkitSpeechRecognition;` });
+  await nav.abrir(s.endereco('/chat'));
+  await ate("document.getElementById('btn-mic').dataset.aparelho", 'true');
+  assert.match(await pagina("document.getElementById('btn-mic').title"), /pelo microfone do computador/);
+  const caixa = "document.getElementById('texto').placeholder";
+  await pagina("document.getElementById('btn-mic').click()");
+  await ate(caixa, 'Abrindo o microfone…'); // ainda não: o que a pessoa dissesse agora se perderia
+  assert.match(await pagina("document.querySelector('.anexos-aviso').textContent"), /^O que você fala vai para o Gemini/);
+  await passo('abrir');
+  await ate(caixa, 'Ouvindo… fale (clique no microfone para cancelar)');
+  await passo('entender');
+  await ate(caixa, 'Entendendo o que você falou…');
+  assert.ok(await nav.esperarTexto('Geral: que horas são em Recife', 10000));
+  assert.deepEqual(pedidos, [{ nome: null, texto: 'que horas são em Recife' }]);
+  assert.equal(await pagina('window.__gum'), 0, 'nem pediu o microfone ao navegador');
+  await ate(caixa, /^Escreva/);
+  // o microfone que não abre: o motivo, sem falar em Termux
+  await ate("document.getElementById('app').dataset.ocupado || ''", '');
+  await pagina("document.getElementById('btn-mic').click()");
+  await passo('abrir');
+  await passo('entender');
+  assert.ok(await nav.esperarTexto('Não deu para ouvir: não achei um microfone neste computador.', 10000));
+  assert.doesNotMatch(await pagina('document.getElementById("lista") ? document.getElementById("lista").innerText : document.body.innerText'), /Termux/);
+  // e na esfera
+  await nav.eEsperar(() => pagina("document.getElementById('btn-modo-voz').click()"));
+  await ate("location.pathname === '/' && document.getElementById('btn-mic').dataset.aparelho", 'true');
+  await pagina("document.getElementById('btn-mic').click()");
+  await ate("document.getElementById('estado').textContent", 'Abrindo o microfone…');
+  assert.match(await pagina("document.getElementById('ouvido').textContent"), /^O que você fala vai para o Gemini/);
+  await passo('abrir');
+  await ate("document.getElementById('estado').textContent", 'Ouvindo…');
+  await passo('entender');
+  await ate("document.getElementById('estado').textContent", 'Entendendo…');
+  await ate("document.getElementById('historico-lista').textContent", /Geral: agora na esfera/);
 });
 
 // ---------------------------------------------------------------------------
@@ -737,4 +859,24 @@ test('navegador real: o botão aparece no chat e na esfera com o endereço certo
   await pagina("(() => { const c = document.getElementById('texto'); c.value = 'liga para a mãe'; document.getElementById('form').requestSubmit(); })()");
   assert.ok(await esperar("document.querySelectorAll('#midias .cartao-abrir').length === 2"), 'os botões aparecem na esfera');
   assert.deepEqual(await pagina(botoesDaPagina), esperado);
+});
+
+test('v0.107.0: o servidor avalia o que o pedido precisa (nível e voz) pelo que a pessoa escreveu; o tamanho da resposta é uma lista fixa e aparece no histórico', async () => {
+  const vistos = [];
+  let tamanho = 'normal';
+  const { porta } = await subir({
+    conversar: async (texto, o) => { vistos.push([o.nivel, o.voz === true]); o.onText('ok'); return { texto: 'ok', historico: [] }; },
+    tamanhoDaResposta: { ler: () => tamanho, guardar: (t) => { tamanho = t; } },
+  });
+  for (const corpo of [
+    { texto: 'oi, tudo bem?' }, { texto: 'conte uma curiosidade', voz: true }, { texto: 'tomei dois remédios, tem problema?' },
+    { texto: 'resolva a equação x² - 5x + 6 = 0' }, { texto: 'qual lance?', xadrez: { lances: ['e2e4'] } }, { texto: 'oi', voz: 'sim' },
+  ]) assert.equal((await pedir(porta, '/api/conversa', corpo)).status, 200, JSON.stringify(corpo));
+  assert.deepEqual(vistos, [['simples', false], ['simples', true], ['normal', false], ['dificil', false], ['normal', false], ['simples', false]]);
+
+  assert.equal(json(await pedir(porta, '/api/historico', {})).tamanhoResposta, 'normal');
+  assert.equal((await pedir(porta, '/api/resposta', { tamanho: 'completa' })).status, 200);
+  assert.equal(json(await pedir(porta, '/api/historico', {})).tamanhoResposta, 'completa');
+  for (const errado of ['enorme', '__proto__', 'constructor', '', null, 3, { toString: 1 }, ['curta']]) assert.equal((await pedir(porta, '/api/resposta', { tamanho: errado })).status, 400, JSON.stringify(errado));
+  assert.equal(tamanho, 'completa', 'o que não vale não muda nada');
 });

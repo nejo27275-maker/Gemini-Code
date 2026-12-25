@@ -30,6 +30,7 @@ const declarations = [
       'Navegador de verdade (Chrome/Chromium sem janela). Use quando a página precisa de JavaScript, de cliques ou de ' +
       'formulários (para só ler texto de uma página simples, web_fetch é mais leve). Fluxo: "abrir" uma URL -> a resposta ' +
       'traz o texto e os elementos numerados -> "clicar"/"digitar" usando o número -> a resposta mostra a página de novo. ' +
+      'O número de um elemento não muda enquanto a página for a mesma: preencha um formulário inteiro de uma vez, uma chamada por campo. ' +
       'Abrir um site novo pede confirmação ao usuário; ir para outro site por clique é barrado (use "abrir"). ' +
       '"selecionar" escolhe uma opção numa lista; "esperar" aguarda um texto aparecer (páginas que carregam aos poucos). ' +
       'Perfil temporário (sem as contas do usuário); não acessa a rede local. Se a página pedir verificação humana ' +

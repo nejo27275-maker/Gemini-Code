@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-ctxlocal-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 const dados = path.join(home, '.gemini-code');
 fs.mkdirSync(path.join(dados, 'knowledge'), { recursive: true });
 fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ configVersion: 99, provider: 'llamacpp', apiKey: '', llamaCppCtx: 4096 }));

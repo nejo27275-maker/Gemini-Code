@@ -1,0 +1,275 @@
+name: Computador (Windows, Mac e Linux)
+
+# v0.107.0: o gemini-code num Windows e num Mac de verdade (as máquinas do GitHub); o CI principal só roda no Linux. E as
+# funções do computador (mouse, teclado, janelas, som, print...) mexendo na tela de cada sistema.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master, "feat/**", "feature/**", "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  computador:
+    name: Computador (${{ matrix.nome }})
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: "Windows 1/4", sistema: windows-latest, parte: 1/4 }
+          - { nome: "Windows 2/4", sistema: windows-latest, parte: 2/4 }
+          - { nome: "Windows 3/4", sistema: windows-latest, parte: 3/4 }
+          - { nome: "Windows 4/4", sistema: windows-latest, parte: 4/4 }
+          - { nome: "Mac 1/3", sistema: macos-15-intel, parte: 1/3 }
+          - { nome: "Mac 2/3", sistema: macos-15-intel, parte: 2/3 }
+          - { nome: "Mac 3/3", sistema: macos-15-intel, parte: 3/3 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Dependências
+        run: npm ci --no-audit --no-fund
+      - name: O que existe nesta máquina
+        shell: bash
+        run: |
+          node -p "process.platform + ' ' + process.arch + ' ' + require('os').release()"
+          for p in ffmpeg magick convert git python3 python pwsh powershell.exe brew winget choco cliclick imagesnap say osascript espeak-ng; do
+            printf '%s: ' "$p"; command -v "$p" || echo '-'
+          done
+      # sem o ffmpeg e o ImageMagick, os testes de foto, vídeo e música seriam pulados
+      - name: Programas de mídia (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress --limit-output
+          $ffmpeg = Get-ChildItem "$env:ChocolateyInstall/lib/ffmpeg/tools" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'ffmpeg.exe não encontrado após a instalação' }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & $ffmpeg.FullName -version
+      # o que só existe no Linux está em tests/soNoLinux.json, com o motivo de cada um (scripts/testes.js diz na saída)
+      - name: Testes
+        shell: bash
+        env:
+          GEMINI_CODE_EXIGIR_MIDIA: ${{ runner.os == 'Windows' && '1' || '' }}
+          GEMINI_CODE_EXIGIR_UDP: '1'
+        run: |
+          codigo=0
+          node scripts/testes.js --test-reporter=tap --test-timeout=900000 --test-shard=${{ matrix.parte }} > testes.tap 2> avisos.txt || codigo=$?
+          head -c 6000 avisos.txt
+          grep -E '^# (tests|pass|fail|cancelled|skipped)' testes.tap || true
+          echo '=== com erro ==='
+          grep -E '^not ok' testes.tap | cut -c1-200 | head -400 || true
+          echo '=== motivos ==='
+          # poucos erros: a página inteira de cada um ajuda a achar a causa
+          linhas=45; [ "$(grep -cE '^not ok' testes.tap)" -gt 10 ] || linhas=160
+          grep -A "$linhas" -E '^not ok' testes.tap | grep -v -E 'node:internal|duration_ms|^  (type|stack|\.\.\.|---)' | cut -c1-400 | head -3000 || true
+          echo '=== pulados ==='
+          grep -E '^ok .* # SKIP' testes.tap | cut -c1-220 | head -200 || true
+          echo '=== arquivos mais demorados ==='
+          node -e "const t=require('fs').readFileSync('testes.tap','utf8').split('\n');const r=[];t.forEach((l,i)=>{const m=/^(?:not )?ok \d+ - (.*)/.exec(l);if(!m)return;const d=t.slice(i,i+8).map((x)=>/duration_ms: ([\d.]+)/.exec(x)).find(Boolean);if(d)r.push([Number(d[1]),m[1]]);});for(const x of r.sort((a,b)=>b[0]-a[0]).slice(0,25))console.log(Math.round(x[0]/1000)+' s  '+x[1].slice(0,150));"
+          # uma rodada quase vazia não é uma rodada que passou
+          grep -qE '^# pass [1-9][0-9]{2,}' testes.tap || { echo 'Poucos testes rodaram.'; exit 1; }
+          exit "$codigo"
+
+  # tests/computadorDeVerdade.test.js: abre janelas, clica, digita, copia, grava a tela, e confere pelo que o sistema mostra;
+  # tests/iconeDeVerdade.test.js: cria o ícone do Gemini Code, abre por ele e confere a janela;
+  # tests/vozDeVerdade.test.js: fala, ouve e fotografa, com um cabo de som e uma câmera virtuais
+  tela:
+    name: Tela (${{ matrix.nome }})
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: "Windows", sistema: windows-latest }
+          - { nome: "Mac", sistema: macos-15-intel }
+          - { nome: "Linux X11", sistema: ubuntu-latest, por: "scripts/area-de-trabalho.sh x11" }
+          - { nome: "Linux Wayland", sistema: ubuntu-latest, por: "scripts/area-de-trabalho.sh wayland" }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Dependências
+        run: npm ci --no-audit --no-fund
+      - name: Programas (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress --limit-output
+          $ffmpeg = Get-ChildItem "$env:ChocolateyInstall/lib/ffmpeg/tools" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'ffmpeg.exe não encontrado após a instalação' }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & $ffmpeg.FullName -version
+      - name: Programas (Linux)
+        id: programas_linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb openbox dunst pulseaudio pulseaudio-utils xdotool wmctrl xclip x11-utils imagemagick ffmpeg zenity feh dbus \
+            python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core sway swaybg wtype wl-clipboard grim wf-recorder libnotify-bin libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend \
+            espeak-ng fswebcam desktop-file-utils
+          # estas máquinas deixam o /opt gravável por todos, e o gemini-code não abre um programa que qualquer um pode trocar:
+          # o Chrome fica como num computador de verdade, só do root
+          sudo chmod -R go-w /opt/google
+      # estas máquinas não têm placa de som: o cabo virtual liga o alto-falante ao microfone (no Linux, scripts/area-de-trabalho.sh)
+      - name: Cabo de som (Windows)
+        id: cabo_som_windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = New-Item -ItemType Directory "$env:RUNNER_TEMP/cabo"
+          Invoke-WebRequest 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip' -OutFile "$d/cabo.zip"
+          if ((Get-FileHash "$d/cabo.zip" -Algorithm SHA256).Hash -ne 'B950E39F01AF1D04EA623C8F6D8EB9B6EA5C477C637295FABF20631C85116BFB') { throw 'o arquivo do VB-Cable mudou' }
+          Expand-Archive "$d/cabo.zip" "$d/x"
+          # quem assina o driver passa a ser aceito nesta máquina, que é descartada no fim: sem isso, o Windows abre uma pergunta
+          $a = Get-AuthenticodeSignature (Get-ChildItem "$d/x" -Filter *.cat | Select-Object -First 1).FullName
+          if ($a.Status -ne 'Valid') { throw "assinatura do driver: $($a.Status)" }
+          $l = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine'); $l.Open('ReadWrite'); $l.Add($a.SignerCertificate); $l.Close()
+          Set-Service Audiosrv -StartupType Automatic; Start-Service Audiosrv
+          $p = Start-Process "$d/x/VBCABLE_Setup_x64.exe" -ArgumentList '-i', '-h' -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'o instalador do VB-Cable não terminou' }
+          Start-Sleep 10
+          $dispositivos = Get-CimInstance Win32_SoundDevice
+          $dispositivos | ForEach-Object { "$($_.Name): $($_.Status)" }
+          $disponivel = [bool]($dispositivos.Name -match 'CABLE|VB-Audio')
+          "disponivel=$($disponivel.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      # nesta máquina a privacidade do Windows vem fechada: aqui vai o "sim" que a pessoa dá em Configurações › Privacidade
+      - name: Microfone e câmera permitidos (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' -ErrorAction SilentlyContinue | Format-List LetApps*
+          foreach ($raiz in 'HKLM:', 'HKCU:') { foreach ($oque in 'microphone', 'webcam') { foreach ($sub in '', '\NonPackaged') {
+            $k = "$raiz\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$oque$sub"
+            if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+            "$k antes: $((Get-ItemProperty $k).Value)"
+            Set-ItemProperty $k -Name Value -Value Allow
+          } } }
+          Restart-Service camsvc -Force -ErrorAction Continue
+      - name: Cabo de som (Mac)
+        id: cabo_som_mac
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install --quiet switchaudio-osx
+          brew install --quiet --cask blackhole-2ch
+          sudo killall coreaudiod
+          for _ in $(seq 30); do SwitchAudioSource -a | grep -q 'BlackHole 2ch' && break; sleep 1; done
+          for tipo in output input system; do SwitchAudioSource -t "$tipo" -s 'BlackHole 2ch'; done
+          osascript -e 'set volume output volume 100 without output muted' -e 'set volume input volume 100'
+      - name: Câmera de teste (Linux)
+        id: camera_linux
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          uname -r
+          sudo apt-get install -y -q --no-install-recommends "linux-modules-extra-$(uname -r)" || apt-cache search linux-modules-extra | head
+          sudo modprobe vivid n_devs=1 node_types=0x1 num_inputs=1 input_types=0x0
+          for _ in $(seq 20); do [ -e /dev/video0 ] && break; sleep 0.5; done
+          if [ -e /dev/video0 ]; then
+            sudo chmod a+rw /dev/video*
+            grep . /sys/class/video4linux/*/name /sys/class/video4linux/*/index
+            echo 'disponivel=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'disponivel=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Câmera de teste (Windows)
+        id: camera_windows
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install obs-studio --yes --no-progress --limit-output
+          $m = Get-ChildItem "$env:ProgramFiles/obs-studio" -Recurse -Filter 'obs-virtualcam-module64.dll' | Select-Object -First 1
+          "módulo: $($m.FullName)"
+          $p = Start-Process regsvr32.exe -ArgumentList '/s', "`"$($m.FullName)`"" -PassThru -Wait; "regsvr32: $($p.ExitCode)"
+          python -m pip install --quiet --only-binary=:all: --disable-pip-version-check pyvirtualcam==0.15.0 numpy==2.3.5
+          # LABORATÓRIO (sai quando a webcam passar): o que o ffmpeg vê com a câmera mandando imagem, e sem ninguém mandando
+          $p = Start-Process python -ArgumentList '-I', 'tests/fixtures/cameraDoWindows.py' -WindowStyle Hidden -PassThru
+          Start-Sleep 6
+          "ligada: $(-not $p.HasExited)"
+          cmd /c "ffmpeg -hide_banner -y -loglevel debug -f dshow -video_size 1280x720 -i video=`"OBS Virtual Camera`" -frames:v 1 $env:RUNNER_TEMP\um.jpg 2>&1" | Select-Object -Last 45
+          cmd /c "ffmpeg -hide_banner -y -loglevel debug -f dshow -i video=`"OBS Virtual Camera`" -frames:v 1 $env:RUNNER_TEMP\dois.jpg 2>&1" | Select-Object -Last 30
+          "ainda ligada: $(-not $p.HasExited)"
+          Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+          Start-Sleep 1
+          cmd /c "ffmpeg -hide_banner -list_options true -f dshow -i video=`"OBS Virtual Camera`" 2>&1"
+          Get-Item "$env:RUNNER_TEMP\um.jpg", "$env:RUNNER_TEMP\dois.jpg" -ErrorAction SilentlyContinue | Select-Object Name, Length
+          $disponivel = Test-Path "$env:RUNNER_TEMP\um.jpg"
+          "disponivel=$($disponivel.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          exit 0
+      - name: Com a tela de verdade
+        shell: bash
+        env:
+          GEMINI_CODE_EXIGIR_PC: '1'
+          GEMINI_CODE_GUARDAR_PRINT: ${{ runner.temp }}/tela.png
+        run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/computadorDeVerdade.test.js
+      # numa máquina nova, o macOS confere o Chrome inteiro na primeira vez que ele abre ("Verificando…"), e isso passava de um
+      # minuto e meio: aqui ele abre uma vez antes, como no Mac de quem já o usa
+      - name: Chrome já aberto uma vez (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          open -g -n -a 'Google Chrome' --args --no-first-run --no-default-browser-check --user-data-dir="$RUNNER_TEMP/chrome-aquecer" about:blank
+          for n in $(seq 100); do pgrep -f 'Google Chrome Helper.*chrome-aquecer' >/dev/null && break; sleep 3; done
+          echo "pronto em cerca de $((n * 3)) s"
+          pkill -f chrome-aquecer || true
+      - name: Pelo ícone de verdade
+        if: ${{ !cancelled() && success() }}
+        shell: bash
+        env:
+          GEMINI_CODE_EXIGIR_PC: '1'
+          GEMINI_CODE_GUARDAR_ICONE: ${{ runner.temp }}/icone.png
+        run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/iconeDeVerdade.test.js
+      - name: Com som e câmera de verdade
+        if: ${{ !cancelled() && success() }}
+        shell: bash
+        env:
+          GEMINI_CODE_EXIGIR_SOM: ${{ runner.os == 'Windows' && steps.cabo_som_windows.outputs.disponivel != 'true' && '0' || '1' }}
+          GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || (runner.os == 'Windows' && steps.camera_windows.outputs.disponivel != 'true' && 'nenhuma') || (runner.os == 'Linux' && steps.camera_linux.outputs.disponivel != 'true' && 'nenhuma') || '1' }}
+          GEMINI_CODE_GUARDAR_FOTO: ${{ runner.temp }}/camera.jpg
+        run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/vozDeVerdade.test.js
+      - name: As imagens, no registro
+        if: ${{ always() && !cancelled() }}
+        shell: bash
+        run: |
+          mostrar() { # NOME ARQUIVO LARGURA
+            j="$RUNNER_TEMP/$1.jpg"
+            [ -s "$2" ] || { echo "$1: não saiu"; return 0; }
+            if [ "$RUNNER_OS" = macOS ]; then sips -s format jpeg -s formatOptions 45 -Z "$3" "$2" --out "$j" >/dev/null; else command -v ffmpeg >/dev/null 2>&1 || { echo "$1: ffmpeg ausente; não converti"; return 0; }; ffmpeg -v error -y -i "$2" -vf "scale=$3:-2" -q:v 12 "$j"; fi
+            node -e "for (const l of require('fs').readFileSync(process.argv[1]).toString('base64').match(/.{1,180}/g)) console.log(process.argv[2] + ' ' + l)" "$j" "$1"
+          }
+          mostrar IMG "$RUNNER_TEMP/tela.png" 900
+          mostrar ICONE "$RUNNER_TEMP/icone.png" 900
+          mostrar FOTO "$RUNNER_TEMP/camera.jpg" 480
+      - name: O print, para baixar
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tela-${{ matrix.nome }}
+          path: |
+            ${{ runner.temp }}/tela.png
+            ${{ runner.temp }}/icone.png
+          if-no-files-found: ignore
+          retention-days: 7

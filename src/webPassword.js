@@ -20,8 +20,7 @@ function gravarSeguro(arquivo, registro) {
   const temporario = arquivo + '.tmp';
   let fd;
   try {
-    const noFollow = fs.constants.O_NOFOLLOW || 0;
-    fd = fs.openSync(temporario, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | noFollow, 0o600);
+    fd = require('./caminhos').abrirSemLink(temporario, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC, 0o600);
     if (process.platform !== 'win32') fs.fchmodSync(fd, 0o600);
     fs.writeFileSync(fd, JSON.stringify(registro) + '\n', 'utf8');
     try { fs.fsyncSync(fd); } catch { /* sistema de arquivos sem fsync */ }
@@ -79,7 +78,11 @@ function criarVerificadorSenha(senha, arquivo) {
   let formato = validarRegistroAtual();
   // A variável de ambiente continua sendo a fonte de configuração do dono:
   // se ele trocar a senha, atualizamos o verificador sem guardar a senha em disco.
-  if (formato === 'scrypt') {
+  if (formato === 'sha256') {
+    // A senha configurada é a fonte de verdade: substitui o hash rápido legado já na inicialização.
+    registro = novoRegistro(senha);
+    formato = 'scrypt';
+  } else if (formato === 'scrypt') {
     const salt = Buffer.from(registro.salt, 'hex');
     const calculado = derivar(senha, salt);
     const esperado = Buffer.from(registro.hash, 'hex');
@@ -91,19 +94,6 @@ function criarVerificadorSenha(senha, arquivo) {
   return Object.freeze({
     verificar(candidato) {
       if (typeof candidato !== 'string' || Buffer.byteLength(candidato, 'utf8') > 1024) return false;
-      if (formato === 'sha256') {
-        const legado = crypto.createHash('sha256').update(candidato).digest();
-        const esperado = Buffer.from(registro.digest, 'hex');
-        const valido = comparar(legado, esperado);
-        legado.fill(0);
-        esperado.fill(0);
-        if (valido) {
-          registro = novoRegistro(candidato);
-          formato = 'scrypt';
-          return true;
-        }
-        return false;
-      }
       const salt = Buffer.from(registro.salt, 'hex');
       const calculado = derivar(candidato, salt);
       const esperado = Buffer.from(registro.hash, 'hex');

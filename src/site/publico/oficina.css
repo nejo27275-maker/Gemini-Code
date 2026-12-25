@@ -1,0 +1,21 @@
+/* A Oficina (v0.110.0): por cima do dia.css, do aprendizado.css e do aliados.css */
+.abas { flex-wrap: nowrap; overflow-x: auto; margin: 10px -16px 4px; padding: 2px 16px 8px; scrollbar-width: thin; }
+.abas .filtro { flex: 0 0 auto; min-height: 40px; padding: 6px 14px; }
+.abas .filtro[aria-selected="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+/* no computador, a roda do mouse não corre para o lado: as abas que não cabem descem para a linha de baixo */
+@media (min-width: 700px) { .abas { flex-wrap: wrap; overflow-x: visible; } }
+.campos .marcar { display: flex; align-items: center; gap: 8px; color: var(--texto); }
+.campos .marcar input, .campos input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; padding: 0; flex: 0 0 auto; }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.quadro { display: block; width: 100%; max-height: 62vh; object-fit: contain; border-radius: 12px; background: #000; margin: 10px 0; }
+.quadro:fullscreen { max-height: none; height: 100%; border-radius: 0; margin: 0; }
+.resultado { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
+.resultado pre { max-width: 100%; }
+.resultado img, .resultado video { display: block; width: 100%; max-height: 62vh; object-fit: contain; border-radius: 12px; background: var(--superficie-2); }
+.conclusao { margin: 0; font-weight: 600; border-radius: 10px; padding: 10px 12px; background: var(--superficie-2); }
+.conclusao[data-nivel="perigo"] { color: var(--perigo); }
+.conclusao[data-nivel="atencao"] { color: var(--alerta); background: var(--alerta-fundo); }
+.conclusao[data-nivel="ok"] { color: var(--ok); }
+progress { width: 100%; margin-top: 10px; accent-color: var(--acento); }
+#molde-resultado img { background: #ffffff; }
+#painel-golpe, #painel-senha, #painel-cofre, #painel-foto { overflow-wrap: anywhere; }

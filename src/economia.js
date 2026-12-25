@@ -4,7 +4,8 @@
 //  - leituras repetidas: a mesma leitura (read_file, list_dir, search_files...) com o mesmo resultado, no mesmo
 //    pedido, não vai de novo — vai um aviso curto apontando o passo em que ela já está. O modelo continua vendo tudo
 //    (o resultado anterior segue no histórico); se o arquivo mudou, o resultado é outro e vai inteiro;
-//  - pensamento por modo (config set-pensamento): "auto" (o padrão) deixa o modelo decidir — esforço máximo;
+//  - pensamento por modo (config set-pensamento): "auto" (o padrão) pensa na medida do pedido (um pedido simples pensa
+//    pouco antes da primeira palavra; o resto fica com o modelo — src/site/publico/resposta-nucleo.js);
 //    "economico" pensa no máximo no primeiro passo de cada pedido e pouco nos passos de ferramenta; "baixo" e "alto"
 //    fixam. O campo certo para cada família (Gemini 3: thinkingLevel; 2.5: thinkingBudget); se a API recusar, o
 //    pedido volta sem ele e o modelo fica anotado para não receber mais (nesta execução);
@@ -14,6 +15,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const R = require('./site/publico/resposta-nucleo');
 
 const MODOS_PENSAMENTO = Object.freeze(['auto', 'economico', 'baixo', 'alto']);
 const semPensamento = new Set();
@@ -23,31 +25,40 @@ const semPensamento = new Set();
 // pensamento baixo (a resposta começa bem mais cedo); qualquer sinal de trabalho de verdade (código, conta, arquivo,
 // explicação, plano, texto longo) continua com o modelo decidindo, no máximo. Só no 1º passo do pedido: os passos de
 // ferramenta seguem o modo. Desliga com: gemini-code config set-pensamento-adaptativo off.
+// v0.107.0: a regra (uma só: src/site/publico/resposta-nucleo.js) também conhece saúde, lei e dinheiro: "tô com dor no
+// peito" é curto, mas não é uma conversa simples.
 const { conversaSimples: pedidoSimples, MAX_SIMPLES } = require('./site/publico/melhorar-nucleo');
+const nivelDoPedido = (pedido) => (typeof pedido === 'string' && pedido.trim() ? R.avaliar(pedido).nivel : '');
 
-/** 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget) ou null (não mexe). */
+/**
+ * 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget), 'gemma' (Gemma 4 em diante: só o nível
+ * alto, que o Google documenta para eles) ou null (não mexe).
+ */
 function familia(modelo) {
   const m = String(modelo || '').toLowerCase().replace(/^models\//, '');
   if (/^gemini-([3-9]|[1-9]\d)(\.\d+)?-/.test(m)) return 'nivel';
   if (/^gemini-2\.5-/.test(m)) return 'orcamento';
+  if (/^gemma-([4-9]|[1-9]\d)(\.\d+)?-/.test(m)) return 'gemma';
   return null;
 }
 
 /**
- * O thinkingConfig deste passo, ou null (o modelo decide). Só "low" e "high": são os dois níveis que todos os
- * modelos Gemini 3 aceitam (minimal e medium não valem em todos).
+ * O thinkingConfig deste passo, ou null (o modelo decide). Nos modos fixos, só "low" e "high": são os dois níveis que
+ * todos os modelos Gemini 3 aceitam (minimal e medium não valem em todos). No "auto", o começo de um pedido simples
+ * pensa pouco; se ele precisou de uma ferramenta, dali em diante o modelo decide. `nivel`: o que o pedido precisa, de quem
+ * tem o texto da pessoa sem as notas e os contextos; sem ele, vale o `pedido` (o texto); `adaptativo: false` desliga.
  */
-function configDoPensamento({ modelo, passo = 0, modo = 'auto', pedido, adaptativo = true } = {}) {
+function configDoPensamento({ modelo, passo = 0, modo = 'auto', nivel = '', pedido, adaptativo = true } = {}) {
   if (!MODOS_PENSAMENTO.includes(modo)) return null;
-  // "auto": o modelo decide, a não ser no 1º passo de um pedido simples (o adaptativo, acima)
-  if (modo === 'auto' && !(adaptativo && Number(passo) === 0 && pedidoSimples(pedido))) return null;
   const f = familia(modelo);
   if (!f || semPensamento.has(String(modelo))) return null;
-  const nivel = modo === 'auto' || modo === 'baixo' ? 'low' : modo === 'alto' ? 'high' : (passo > 0 ? 'low' : null);
-  if (!nivel) return null;
-  if (f === 'nivel') return { thinkingLevel: nivel };
+  if (modo === 'auto') return adaptativo && !(Number(passo) > 0) ? R.pensamento(modelo, nivel || nivelDoPedido(pedido)) : null;
+  const fixo = modo === 'alto' ? 'high' : modo === 'baixo' ? 'low' : (passo > 0 ? 'low' : null);
+  if (!fixo) return null;
+  if (f === 'gemma') return fixo === 'high' ? { thinkingLevel: 'high' } : null;
+  if (f === 'nivel') return { thinkingLevel: fixo };
   // 2.5: -1 = dinâmico (o padrão); 1024 cabe no mínimo e no máximo de todos (Pro, Flash e Flash-Lite)
-  return { thinkingBudget: nivel === 'high' ? -1 : 1024 };
+  return { thinkingBudget: fixo === 'high' ? -1 : 1024 };
 }
 
 /** A API recusou o thinkingConfig? Anota o modelo (não manda mais nesta execução) e diz se vale tentar sem. */
@@ -97,4 +108,4 @@ function criarMemoriaDeLeituras() {
   };
 }
 
-module.exports = { MODOS_PENSAMENTO, LEITURAS, pedidoSimples, MAX_SIMPLES, MIN_REPETIDO, familia, configDoPensamento, recusouPensamento, criarMemoriaDeLeituras, chaveDe, _semPensamento: semPensamento };
+module.exports = { MODOS_PENSAMENTO, LEITURAS, pedidoSimples, MAX_SIMPLES, nivelDoPedido, MIN_REPETIDO, familia, configDoPensamento, recusouPensamento, criarMemoriaDeLeituras, chaveDe, _semPensamento: semPensamento };

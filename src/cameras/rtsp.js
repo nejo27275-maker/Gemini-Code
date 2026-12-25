@@ -6,6 +6,7 @@
 // parado para sempre esperando), e `aoAmostra`, uma miniatura cinza de 32x18 por quadro (pipe:3) para a detecção de
 // movimento local, sem IA.
 const { spawn } = require('node:child_process');
+const { encerrarFilho } = require('../arvoreDeProcessos');
 
 const AMOSTRA_LARGURA = 32;
 const AMOSTRA_ALTURA = 18;
@@ -132,7 +133,7 @@ function abrirFluxoRTSP({
     if (parado || fechado || childEncerrado || !child) return;
     if (Date.now() - ultimoDado > vigia) {
       erro = 'A câmera parou de enviar vídeo (sem dados).';
-      try { child.kill('SIGKILL'); } catch { /* já saiu */ }
+      encerrarFilho(child, 'SIGKILL');
     }
   }, Math.min(5000, Math.max(250, Math.floor(vigia / 4))));
   timerVigia.unref?.();
@@ -145,7 +146,7 @@ function abrirFluxoRTSP({
       parado = true;
       if (timer) clearTimeout(timer);
       clearInterval(timerVigia);
-      if (child && !childEncerrado && !fechado) child.kill('SIGTERM');
+      if (child && !childEncerrado && !fechado) encerrarFilho(child);
       else finalizar();
       return encerrado;
     },

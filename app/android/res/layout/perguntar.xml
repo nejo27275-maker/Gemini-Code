@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <View
+        android:id="@+id/fora"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:contentDescription="@string/fechar" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/painel_fundo"
+        android:clickable="true"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@mipmap/ic_launcher" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/nome"
+            android:textColor="@color/texto"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/nova"
+            style="@style/Icone"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/nova"
+            android:src="@drawable/ic_nova" />
+
+        <ImageView
+            android:id="@+id/abrir"
+            style="@style/Icone"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/abrir_no_app"
+            android:src="@drawable/ic_abrir" />
+        </LinearLayout>
+
+        <!-- o peso faz a conversa encolher (e rolar) quando não cabe: sem ele, o campo de escrever sumia embaixo -->
+        <ScrollView
+            android:id="@+id/rolagem"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/falas"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="6dp" />
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/pensando"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:indeterminateTint="@color/acento" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:text="@string/pensando"
+                android:textColor="@color/texto_2"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/erro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingTop="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/erro_texto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/erro_texto"
+                android:textIsSelectable="true"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/tentar"
+                style="@style/BotaoDeTexto"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/tentar" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/barra"
+            android:gravity="bottom"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <EditText
+                android:id="@+id/campo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="@string/pergunte"
+                android:imeOptions="actionSend"
+                android:importantForAutofill="no"
+                android:inputType="textCapSentences|textMultiLine|textAutoCorrect"
+                android:maxLines="5"
+                android:minHeight="48dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="6dp"
+                android:textColor="@color/texto"
+                android:textColorHint="@color/texto_2"
+                android:textSize="16sp" />
+
+            <ImageButton
+                android:id="@+id/microfone"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/botao_redondo"
+                android:contentDescription="@string/falar"
+                android:src="@drawable/ic_microfone"
+                android:tint="@color/acento_texto" />
+
+            <ImageButton
+                android:id="@+id/enviar"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/botao_redondo"
+                android:contentDescription="@string/mandar"
+                android:src="@drawable/ic_enviar"
+                android:tint="@color/acento_texto"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

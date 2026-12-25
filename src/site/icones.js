@@ -276,6 +276,9 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
   return px;
 }
 
+/** Os pixels (RGBA) do ícone de um atalho. */
+const pixelsDe = (tipo, n) => (tipo === 'esfera' ? desenhar(n) : desenharSimbolo(tipo, n));
+
 /** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0), 'dia' (v0.69.0), 'estudo' (v0.87.0) ou 'bichinho' (v0.99.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
@@ -284,4 +287,49 @@ function iconeDe(tipo, n, { mascaravel = false } = {}) {
   return cache.get(chave);
 }
 
-module.exports = { icone, desenhar, iconeDe, desenharSimbolo, SIMBOLOS };
+/**
+ * v0.107.0: o ícone de um atalho do Windows (.ico): os tamanhos pequenos em bitmap, que toda parte do Windows lê, e o de 256
+ * em PNG.
+ */
+function icoDe(tipo) {
+  const bitmap = (n) => {
+    const px = pixelsDe(tipo, n);
+    const mascara = Math.ceil(n / 32) * 4 * n; // a máscara antiga, toda zero: quem manda é a transparência dos pixels
+    const b = Buffer.alloc(40 + n * n * 4 + mascara);
+    b.writeUInt32LE(40, 0); b.writeInt32LE(n, 4); b.writeInt32LE(n * 2, 8); b.writeUInt16LE(1, 12); b.writeUInt16LE(32, 14); b.writeUInt32LE(n * n * 4 + mascara, 20);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const de = (y * n + x) * 4;
+        b.set([px[de + 2], px[de + 1], px[de], px[de + 3]], 40 + ((n - 1 - y) * n + x) * 4); // de baixo para cima, em BGRA
+      }
+    }
+    return b;
+  };
+  const imagens = [16, 24, 32, 48, 256].map((n) => ({ n, dados: n === 256 ? iconeDe(tipo, n) : bitmap(n) }));
+  const cab = Buffer.alloc(6 + 16 * imagens.length);
+  cab.writeUInt16LE(1, 2); cab.writeUInt16LE(imagens.length, 4);
+  let onde = cab.length;
+  imagens.forEach(({ n, dados }, i) => {
+    const e = 6 + 16 * i;
+    cab[e] = n % 256; cab[e + 1] = n % 256; // 0 quer dizer 256
+    cab.writeUInt16LE(1, e + 4); cab.writeUInt16LE(32, e + 6); cab.writeUInt32LE(dados.length, e + 8); cab.writeUInt32LE(onde, e + 12);
+    onde += dados.length;
+  });
+  return Buffer.concat([cab, ...imagens.map((x) => x.dados)]);
+}
+
+/** v0.107.0: o ícone de um aplicativo do Mac (.icns): um PNG de cada tamanho, com o código que o macOS dá a ele. */
+function icnsDe(tipo) {
+  const partes = [['icp4', 16], ['ic11', 32], ['icp5', 32], ['ic12', 64], ['ic07', 128], ['ic13', 256], ['ic08', 256], ['ic14', 512], ['ic09', 512]].map(([codigo, n]) => {
+    const png = iconeDe(tipo, n);
+    const cab = Buffer.alloc(8);
+    cab.write(codigo, 0, 'latin1'); cab.writeUInt32BE(png.length + 8, 4);
+    return Buffer.concat([cab, png]);
+  });
+  const corpo = Buffer.concat(partes);
+  const cab = Buffer.alloc(8);
+  cab.write('icns', 0, 'latin1'); cab.writeUInt32BE(corpo.length + 8, 4);
+  return Buffer.concat([cab, corpo]);
+}
+
+module.exports = { icone, desenhar, iconeDe, icoDe, icnsDe, desenharSimbolo, SIMBOLOS };

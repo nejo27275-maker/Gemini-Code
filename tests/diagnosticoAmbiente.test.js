@@ -106,7 +106,7 @@ test('o "doctor" de verdade traz o ambiente: o UDP, a pasta temporária que ele 
   try {
     const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'gemini-code.js'), 'doctor'], {
       encoding: 'utf8', timeout: 50000,
-      env: { ...process.env, HOME, USERPROFILE: HOME, TMPDIR: TMP, NO_COLOR: '1', FORCE_COLOR: '0' },
+      env: { ...process.env, HOME, USERPROFILE: HOME, TMPDIR: TMP, TMP, TEMP: TMP, NO_COLOR: '1', FORCE_COLOR: '0' },
     });
     assert.equal(r.status, 0, r.stderr);
     const { ambiente } = JSON.parse(r.stdout);

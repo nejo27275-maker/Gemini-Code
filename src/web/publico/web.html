@@ -12,6 +12,7 @@
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
 <link rel="stylesheet" href="/web.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div class="app">
@@ -47,7 +48,7 @@
     <!-- criar site -->
     <section id="aba-site" class="painel" aria-label="Criar site">
       <form id="form-site" class="compor" novalidate>
-        <textarea id="site-pedido" rows="3" maxlength="8000" placeholder="Descreva o site. Ex.: uma página para a minha padaria, com o cardápio, o horário e um botão do WhatsApp" aria-label="Descrição do site"></textarea>
+        <textarea id="site-pedido" rows="3" maxlength="8000" placeholder="Descreva o site. Ex.: uma página para a minha padaria, com o cardápio, o horário e um botão do WhatsApp" aria-label="Descrição do site" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
         <div class="linha-compor">
           <label class="ultra"><input id="site-ultra" type="checkbox"> <span>Ultra</span></label>
           <button id="btn-site-parar" class="botao" type="button" hidden>Parar</button>
@@ -71,8 +72,8 @@
         <details id="site-melhorado" class="melhorado" hidden><summary>Pedido melhorado</summary><p id="site-melhorado-texto"></p></details>
         <iframe id="site-previa" class="previa" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Prévia do site"></iframe>
         <p class="explica">Na prévia o site roda isolado: não vê a sua chave nem os dados deste app, e não acessa a internet (só imagens e fontes).</p>
-        <form id="form-mudar" class="compor linha" novalidate>
-          <input id="site-mudanca" type="text" maxlength="4000" placeholder="Pedir uma mudança: deixa o fundo azul" aria-label="Mudança no site" autocomplete="off">
+        <form id="form-mudar" class="compor linha" novalidate autocomplete="off">
+          <input id="site-mudanca" type="text" maxlength="4000" placeholder="Pedir uma mudança: deixa o fundo azul" aria-label="Mudança no site" spellcheck="true" autocapitalize="sentences" autocorrect="on">
           <button class="botao primario" type="submit">Mudar</button>
         </form>
       </div>
@@ -83,7 +84,8 @@
       <h2 id="t-chave">A sua chave do Gemini</h2>
       <p id="chave-estado" class="chave-estado">Nenhuma chave guardada.</p>
       <div class="linha">
-        <input id="chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400" placeholder="Cole a chave (começa com AQ. ou AIza)" aria-label="A chave do Gemini">
+        <!-- v0.107.0: o id não pode ser igual ao da aba no endereço (#chave): o navegador rolava até ele e o topo o cobria -->
+        <input id="chave-nova" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400" placeholder="Cole a chave (começa com AQ. ou AIza)" aria-label="A chave do Gemini">
         <button id="btn-guardar-chave" class="botao primario" type="button">Guardar</button>
       </div>
       <p class="explica">Pegue grátis em <strong>aistudio.google.com/apikey</strong>. Depois de guardada, ela <strong>não aparece mais — nem para você</strong>: fica cifrada neste aparelho e só vai para o Google, dentro de cada pedido. Para trocar, cole outra.</p>
@@ -116,8 +118,14 @@
         <p class="explica">Em qualquer caso, a IA segue as regras de respeito: nada de palavrão, ofensa ou ajuda para machucar alguém. Se ela for ofendida de propósito, pede respeito e, se continuar, encerra a conversa (você continua numa conversa nova).</p>
       </fieldset>
       <fieldset class="grupo">
+        <legend>Tamanho da resposta</legend>
+        <label class="opcao"><input type="radio" name="tamanho" value="curta"> <span><strong>Curta</strong>: só o essencial.</span></label>
+        <label class="opcao"><input type="radio" name="tamanho" value="normal" checked> <span><strong>Na medida</strong>: a resposta primeiro, depois o que ajuda a entender e a decidir (dados, exemplos, passos, cuidados).</span></label>
+        <label class="opcao"><input type="radio" name="tamanho" value="completa"> <span><strong>Completa</strong>: vai fundo, com exemplos, comparação, erros comuns e o próximo passo (demora um pouco mais).</span></label>
+      </fieldset>
+      <fieldset class="grupo">
         <legend>Melhorar o pedido</legend>
-        <label class="opcao"><input id="melhorar" type="checkbox" checked> <span>✨ Melhorar cada pedido automaticamente: antes de ir para a IA, ele fica mais claro e completo (o seu original vai junto e sempre vale). Gasta um pedido curto do modelo rápido.</span></label>
+        <label class="opcao"><input id="melhorar" type="checkbox" checked> <span>✨ Quando você pede para criar algo (um site, um texto, um programa), deixar o pedido mais claro e completo antes de ir para a IA (o seu original vai junto e sempre vale). Gasta um pedido curto do modelo rápido. As perguntas vão direto, sem espera.</span></label>
       </fieldset>
       <fieldset class="grupo">
         <legend>Modo contínuo</legend>
@@ -136,9 +144,11 @@
 <script src="/comum.js"></script>
 <script src="/seguranca-nucleo.js"></script>
 <script src="/ate-terminar-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/melhorar-nucleo.js"></script>
 <script src="/segredos-nucleo.js"></script>
 <script src="/gemini-erros-nucleo.js"></script>
+<script src="/modelos-nucleo.js"></script>
 <script src="/web-nucleo.js"></script>
 <script src="/web-base.js"></script>
 <script src="/web.js"></script>

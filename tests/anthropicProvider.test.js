@@ -97,7 +97,7 @@ test('manda a chave só no x-api-key, a versão, as betas e o corpo certo; junta
   assert.deepEqual(body.cache_control, { type: 'ephemeral' });
   assert.equal(body.fallbacks, 'default');
   assert.deepEqual(body.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } });
-  assert.deepEqual(body.output_config, { effort: 'high' });
+  assert.deepEqual(body.output_config, { effort: 'low' }, '"oi" é um pedido simples (v0.107.0)');
   // nada de temperatura nem de "budget_tokens" (a API recusa nos modelos novos)
   assert.equal(body.temperature, undefined);
   assert.deepEqual(body.messages, [{ role: 'user', content: [{ type: 'text', text: 'oi' }] }]);
@@ -370,9 +370,32 @@ test('400 que pede um ajuste: tira a beta, o raciocínio velho, o esforço ou o 
   config.saveConfig({ iaModelos: { claude: 'claude-opus-4-8' } });
   await claude.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }] });
   assert.equal(pedidos[1].body.max_tokens, 8192);
-  assert.deepEqual(pedidos[1].body.output_config, { effort: 'high' });
+  assert.deepEqual(pedidos[1].body.output_config, { effort: 'low' }, 'v0.107.0: "oi" é um pedido simples');
   assert.equal(pedidos[2].body.output_config, undefined);
   assert.equal(pedidos.length, 3);
+});
+
+test('v0.107.0: no automático, o esforço segue o pedido, igual do começo ao fim da execução, e para de seguir numa conversa comprida', async () => {
+  const esforco = async (history, mais = {}) => {
+    pedidos = [];
+    respostas = [sse(inicio('claude-opus-5-5'), texto(0, 'ok'), fim())];
+    await claude.chatWithTools({ modelName: 'claude-opus-5-5', history, ...mais });
+    return pedidos[0].body.output_config.effort;
+  };
+  const pergunta = (t) => ({ role: 'user', parts: [{ text: t }] });
+  assert.equal(await esforco([pergunta('oi')]), 'low');
+  assert.equal(await esforco([pergunta('explique a diferença entre TCP e UDP com um exemplo')]), 'medium');
+  assert.equal(await esforco([pergunta('refatore o servidor inteiro, com testes, e explique cada decisão')]), 'high');
+  assert.equal(await esforco([pergunta('oi')], { nivel: 'dificil' }), 'high', 'quem tem o texto sem as notas diz o nível');
+  // no meio das ferramentas da mesma pergunta, o mesmo esforço (senão o cache das mensagens se perderia)
+  const meio = [pergunta('oi'), { role: 'model', parts: [{ functionCall: { name: 'list_dir', args: {}, id: 'a' } }] }, { role: 'user', parts: [{ functionResponse: { name: 'list_dir', id: 'a', response: { result: 'x'.repeat(90000) } } }] }];
+  assert.equal(await esforco(meio), 'low');
+  // conversa comprida: regravar o cache custaria mais; desligado ou com um modo fixo, não segue
+  assert.equal(await esforco([pergunta('x'.repeat(50000)), { role: 'model', parts: [{ text: 'ok' }] }, pergunta('oi')]), 'high');
+  config.saveConfig({ pensamentoAdaptativo: false });
+  try { assert.equal(await esforco([pergunta('oi')]), 'high'); } finally { config.saveConfig({ pensamentoAdaptativo: undefined }); }
+  assert.equal(await esforco([pergunta('oi')], { modoPensamento: 'alto' }), 'xhigh');
+  assert.equal(claude.nivelParaEsforco(null, ''), '');
 });
 
 test('o modelo escolhido define o que vai: o Opus 4.8 pede o raciocínio adaptativo, sem betas; um desconhecido vai sem nada', async () => {
@@ -395,6 +418,11 @@ test('o modelo escolhido define o que vai: o Opus 4.8 pede o raciocínio adaptat
   assert.equal(claude.esforcoPara('claude-opus-5-5', 'baixo'), 'low');
   assert.equal(claude.esforcoPara('claude-sonnet-5-5-20261001', 'auto'), 'high');
   assert.equal(claude.capacidades('__proto__').esforcos.length, 0);
+  // v0.107.0: um modelo que saiu depois da tabela aceita o que o mais novo da família dele aceita (o Ultra vale nele também)
+  assert.equal(claude.capacidades('claude-sonnet-9-1'), claude.capacidades('claude-sonnet-5-5'));
+  assert.equal(claude.capacidades('claude-haiku-9-20281001'), claude.capacidades('claude-haiku-5-5'));
+  assert.equal(claude.esforcoPara('claude-opus-9', 'alto'), 'xhigh');
+  for (const m of ['claude-opus-4-5', 'claude-opus-4-1-20250805', 'claude-3-5-sonnet-20241022', 'claude-novo-9', 'claude-opus-latest', 'claude-opus-9-rapido']) assert.equal(claude.esforcoPara(m, 'alto'), null, m);
   await assert.rejects(claude.chatWithTools({ modelName: 'x y', history: [{ role: 'user', parts: [{ text: 'oi' }] }] }), /nome de modelo inválido/);
 });
 

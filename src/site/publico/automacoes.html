@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#111827">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Automações</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/automacoes.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -69,7 +71,7 @@
   </div>
 
   <main class="area">
-    <div id="tela" class="tela" aria-label="Os nós da automação">
+    <div id="tela" class="tela" role="group" aria-label="Os nós da automação">
       <div id="mundo" class="mundo">
         <svg id="ligacoes" class="ligacoes" aria-hidden="true"></svg>
         <div id="nos" class="camada-nos"></div>
@@ -128,7 +130,7 @@
       <button class="chip" type="button" data-pedido="Melhore esta automação: o que pode dar errado e como evitar?">Melhorar esta</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Descreva o que fazer sozinho, e quando…" aria-label="Pedido para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Descreva o que fazer sozinho, e quando…" aria-label="Pedido para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
@@ -210,6 +212,8 @@
   </dialog>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/automacoes.js"></script>
 </body>
 </html>

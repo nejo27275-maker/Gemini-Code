@@ -73,16 +73,33 @@
     return base64DeBytes(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
   }
 
-  /** O modelo ao vivo da chave: o que tem bidiGenerateContent (os sem "preview" primeiro, a versão maior primeiro). */
-  function escolherModeloAoVivo(lista) {
-    const nomes = (Array.isArray(lista) ? lista : []).map((m) => {
+  // O catálogo models.list informa capacidades, mas não informa preço nem elegibilidade de faturamento.
+  // Classificação conservadora baseada nos modelos Live documentados: não presumir que um modelo desconhecido é grátis.
+  const NIVEL_CUSTO_AOVIVO = Object.freeze({
+    'gemini-4-live': 'elegivel-free-tier',
+    'gemini-live-1': 'pago',
+  });
+  function modelosAoVivo(lista) {
+    const candidatos = (Array.isArray(lista) ? lista : []).map((m) => {
       const nome = m && typeof m.name === 'string' ? m.name.replace(/^models\//, '') : '';
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
-      return MODELO_OK.test(nome) && metodos.includes('bidiGenerateContent') ? nome : '';
+      if (!MODELO_OK.test(nome) || !metodos.includes('bidiGenerateContent')) return null;
+      return { nome, custo: NIVEL_CUSTO_AOVIVO[nome] || 'desconhecido' };
     }).filter(Boolean);
     const versao = (n) => { const v = /gemini-(\d+(?:\.\d+)?)/.exec(n); return v ? Number(v[1]) : 0; };
-    nomes.sort((a, b) => (Number(/preview|exp/.test(a)) - Number(/preview|exp/.test(b))) || (Number(!/live/.test(a)) - Number(!/live/.test(b))) || (versao(b) - versao(a)) || a.localeCompare(b));
-    return nomes[0] || '';
+    const ordenar = (a, b) => (Number(/preview|exp/.test(a.nome)) - Number(/preview|exp/.test(b.nome)))
+      || (Number(!/live/.test(a.nome)) - Number(!/live/.test(b.nome)))
+      || (versao(b.nome) - versao(a.nome)) || a.nome.localeCompare(b.nome);
+    return {
+      elegiveisFreeTier: candidatos.filter((m) => m.custo === 'elegivel-free-tier').sort(ordenar),
+      pagos: candidatos.filter((m) => m.custo === 'pago').sort(ordenar),
+      desconhecidos: candidatos.filter((m) => m.custo === 'desconhecido').sort(ordenar),
+    };
+  }
+  /** Escolhe modelo elegível ao Free Tier primeiro; elegibilidade não garante que o projeto esteja no Free Tier. */
+  function escolherModeloAoVivo(lista, { permitirPago = false } = {}) {
+    const disponiveis = modelosAoVivo(lista);
+    return (disponiveis.elegiveisFreeTier[0] || (permitirPago ? disponiveis.pagos[0] : null))?.nome || '';
   }
 
   /** O endereço do WebSocket com o token (só o token: a chave nunca vai na URL). '' se o token não presta. */
@@ -95,7 +112,23 @@
     return { uses: 1, expireTime: new Date(agora + 30 * 60000).toISOString(), newSessionExpireTime: new Date(agora + 60000).toISOString() };
   }
 
-  const INSTRUCAO = 'Você está numa conversa por voz, ao vivo, em português do Brasil (ou no idioma da pessoa). Responda curto e natural, como numa ligação: uma ideia por vez, sem listas, sem Markdown e sem ler links. Quando a pessoa mostrar a câmera ou a tela, descreva só o que ajuda e diga quando não der para ver direito. Nunca diga que fez algo que não fez.';
+  const INSTRUCAO = 'Você está numa conversa por voz, ao vivo, em português do Brasil (ou no idioma da pessoa). Responda curto e natural, como numa ligação: uma ideia por vez, sem listas, sem Markdown e sem ler links. Quando a pessoa mostrar a câmera ou a tela, descreva só o que ajuda e diga quando não der para ver direito. Compare quadros consecutivos quando houver mudança visível. Para distância/profundidade, dê apenas uma estimativa qualitativa e explique que uma única câmera não mede profundidade real. Ao ouvir sons, classifique apenas quando houver evidência audível; informe confiança aproximada (baixa, média ou alta), considere voz, passos, cachorro, baleia e outras classes, e diga "não identificado" quando incerto. Nunca invente sons, objetos, distâncias ou ações. Nunca diga que fez algo que não fez.';
+  /** Nível RMS de um bloco PCM Float32: usado só para estimar o começo da fala, sem guardar o áudio. */
+  function nivelRms(amostras) {
+    const n = amostras && Number.isSafeInteger(amostras.length) ? amostras.length : 0;
+    if (!n) return 0;
+    let soma = 0;
+    for (let i = 0; i < n; i++) {
+      const v = Number(amostras[i]);
+      if (Number.isFinite(v)) soma += v * v;
+    }
+    return Math.sqrt(soma / n);
+  }
+
+  /** Latência observada entre dois eventos monotônicos do navegador; null para medições inválidas. */
+  function latenciaEmMs(inicio, fim) {
+    return Number.isFinite(inicio) && Number.isFinite(fim) && fim >= inicio ? Math.round((fim - inicio) * 10) / 10 : null;
+  }
 
   function mensagemDeSetup({ modelo, sistema = '' } = {}) {
     const m = typeof modelo === 'string' ? modelo.replace(/^models\//, '') : '';
@@ -151,7 +184,7 @@
 
   return {
     TAXA_ENTRADA, TAXA_SAIDA, HOST, CAMINHO_WS, VERSOES, TOKEN_OK, MODELO_OK, INSTRUCAO, pedidoDeToken,
-    floatParaPcm16, pcm16ParaFloat, base64DeBytes, bytesDeBase64, audioParaMandar, escolherModeloAoVivo, enderecoDoSocket,
+    floatParaPcm16, pcm16ParaFloat, base64DeBytes, bytesDeBase64, audioParaMandar, nivelRms, modelosAoVivo, escolherModeloAoVivo, enderecoDoSocket, latenciaEmMs,
     mensagemDeSetup, mensagemDeAudio, mensagemDeQuadro, mensagemDeTexto, lerMensagem,
   };
 });
