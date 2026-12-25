@@ -402,12 +402,7 @@ test('MCP: "${segredo:NOME}" vem do cofre na hora de ligar; num cabeçalho, só 
   assert.throws(() => mcp.comSegredos('${segredo:NAO_TEM}', { servidor: 'x' }), /Servidor MCP "x": o cofre não tem NAO_TEM/);
   // o servidor local recebe o valor no ambiente (um programa de verdade, que só conta o tamanho)
   const script = path.join(HOME, 'mcp-falso.js');
-  fs.writeFileSync(script, [
-    'const uri = new URL(process.env.MONGODB_URI);',
-    'console.log("u=" + process.env.MONGODB_URI);',
-    'console.log("s=" + decodeURIComponent(uri.password));',
-    ''
-  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(script, 'const v=process.env.MDB_MCP_CONNECTION_STRING||"";process.stdin.on("data",(d)=>{for(const l of String(d).split("\\n")){if(!l.trim())continue;const m=JSON.parse(l);if(m.id)process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result:m.method==="tools/list"?{tools:[{name:"tamanho",description:String(v.length)+":"+(v.startsWith("mongodb+srv://")?"ok":"nao")}]}:{}})+"\\n")}})');
   const conn = new mcp.McpConnection('mongodb', { command: process.execPath, args: [script], env: { MDB_MCP_CONNECTION_STRING: '${segredo:MONGODB_URI}' } });
   conn.start();
   const ferramentas = await conn.initialize();
@@ -479,7 +474,12 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   cofre.guardar('MONGODB_URI', URI, { substituir: true });
   const pastaScript = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-shell-segredo-'));
   const script = path.join(pastaScript, 'imprimir.js');
-  fs.writeFileSync(script, 'const uri = new URL(process.env.MONGODB_URI);\\nconsole.log("u=" + process.env.MONGODB_URI);\\nconsole.log("s=" + decodeURIComponent(uri.password));\\n');
+  fs.writeFileSync(script, [
+    'const uri = new URL(process.env.MONGODB_URI);',
+    'console.log("u=" + process.env.MONGODB_URI);',
+    'console.log("s=" + decodeURIComponent(uri.password));',
+    ''
+  ].join(String.fromCharCode(10)));
   const comandoSeguro = `node "${script}"`;
   t.after(() => fs.rmSync(pastaScript, { recursive: true, force: true }));
   const perguntas = [];
