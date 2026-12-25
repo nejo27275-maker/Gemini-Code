@@ -52,7 +52,13 @@ jobs:
       # sem o ffmpeg e o ImageMagick, os testes de foto, vídeo e música seriam pulados
       - name: Programas de mídia (Windows)
         if: runner.os == 'Windows'
-        run: choco install ffmpeg --yes --no-progress --limit-output
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress --limit-output
+          $ffmpeg = Get-ChildItem "$env:ChocolateyInstall/lib/ffmpeg/tools" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'ffmpeg.exe não encontrado após a instalação' }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & $ffmpeg.FullName -version
       # o que só existe no Linux está em tests/soNoLinux.json, com o motivo de cada um (scripts/testes.js diz na saída)
       - name: Testes
         shell: bash
@@ -106,8 +112,15 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Programas (Windows)
         if: runner.os == 'Windows'
-        run: choco install ffmpeg --yes --no-progress --limit-output
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress --limit-output
+          $ffmpeg = Get-ChildItem "$env:ChocolateyInstall/lib/ffmpeg/tools" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'ffmpeg.exe não encontrado após a instalação' }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & $ffmpeg.FullName -version
       - name: Programas (Linux)
+        id: programas_linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
@@ -119,6 +132,7 @@ jobs:
           sudo chmod -R go-w /opt/google
       # estas máquinas não têm placa de som: o cabo virtual liga o alto-falante ao microfone (no Linux, scripts/area-de-trabalho.sh)
       - name: Cabo de som (Windows)
+        id: cabo_som_windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -134,8 +148,11 @@ jobs:
           Set-Service Audiosrv -StartupType Automatic; Start-Service Audiosrv
           $p = Start-Process "$d/x/VBCABLE_Setup_x64.exe" -ArgumentList '-i', '-h' -PassThru
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'o instalador do VB-Cable não terminou' }
-          Start-Sleep 5
-          Get-CimInstance Win32_SoundDevice | ForEach-Object { "$($_.Name): $($_.Status)" }
+          Start-Sleep 10
+          $dispositivos = Get-CimInstance Win32_SoundDevice
+          $dispositivos | ForEach-Object { "$($_.Name): $($_.Status)" }
+          $disponivel = [bool]($dispositivos.Name -match 'CABLE|VB-Audio')
+          "disponivel=$($disponivel.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       # nesta máquina a privacidade do Windows vem fechada: aqui vai o "sim" que a pessoa dá em Configurações › Privacidade
       - name: Microfone e câmera permitidos (Windows)
         if: runner.os == 'Windows'
@@ -150,6 +167,7 @@ jobs:
           } } }
           Restart-Service camsvc -Force -ErrorAction Continue
       - name: Cabo de som (Mac)
+        id: cabo_som_mac
         if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -162,15 +180,23 @@ jobs:
           for tipo in output input system; do SwitchAudioSource -t "$tipo" -s 'BlackHole 2ch'; done
           osascript -e 'set volume output volume 100 without output muted' -e 'set volume input volume 100'
       - name: Câmera de teste (Linux)
+        id: camera_linux
         if: runner.os == 'Linux'
+        continue-on-error: true
         run: |
           uname -r
           sudo apt-get install -y -q --no-install-recommends "linux-modules-extra-$(uname -r)" || apt-cache search linux-modules-extra | head
           sudo modprobe vivid n_devs=1 node_types=0x1 num_inputs=1 input_types=0x0
           for _ in $(seq 20); do [ -e /dev/video0 ] && break; sleep 0.5; done
-          sudo chmod a+rw /dev/video*
-          grep . /sys/class/video4linux/*/name /sys/class/video4linux/*/index
+          if [ -e /dev/video0 ]; then
+            sudo chmod a+rw /dev/video*
+            grep . /sys/class/video4linux/*/name /sys/class/video4linux/*/index
+            echo 'disponivel=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'disponivel=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Câmera de teste (Windows)
+        id: camera_windows
         if: runner.os == 'Windows'
         continue-on-error: true
         shell: pwsh
@@ -190,7 +216,10 @@ jobs:
           Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
           Start-Sleep 1
           cmd /c "ffmpeg -hide_banner -list_options true -f dshow -i video=`"OBS Virtual Camera`" 2>&1"
-          Get-Item "$env:RUNNER_TEMP\um.jpg", "$env:RUNNER_TEMP\dois.jpg" -ErrorAction SilentlyContinue | Select-Object Name, Length; exit 0
+          Get-Item "$env:RUNNER_TEMP\um.jpg", "$env:RUNNER_TEMP\dois.jpg" -ErrorAction SilentlyContinue | Select-Object Name, Length
+          $disponivel = Test-Path "$env:RUNNER_TEMP\um.jpg"
+          "disponivel=$($disponivel.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          exit 0
       - name: Com a tela de verdade
         shell: bash
         env:
@@ -207,28 +236,28 @@ jobs:
           echo "pronto em cerca de $((n * 3)) s"
           pkill -f chrome-aquecer || true
       - name: Pelo ícone de verdade
-        if: always()
+        if: ${{ !cancelled() && success() }}
         shell: bash
         env:
           GEMINI_CODE_EXIGIR_PC: '1'
           GEMINI_CODE_GUARDAR_ICONE: ${{ runner.temp }}/icone.png
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/iconeDeVerdade.test.js
       - name: Com som e câmera de verdade
-        if: always()
+        if: ${{ !cancelled() && success() }}
         shell: bash
         env:
-          GEMINI_CODE_EXIGIR_SOM: '1'
-          GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || '1' }}
+          GEMINI_CODE_EXIGIR_SOM: ${{ runner.os == 'Windows' && steps.cabo_som_windows.outputs.disponivel != 'true' && '0' || '1' }}
+          GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || (runner.os == 'Windows' && steps.camera_windows.outputs.disponivel != 'true' && 'nenhuma') || (runner.os == 'Linux' && steps.camera_linux.outputs.disponivel != 'true' && 'nenhuma') || '1' }}
           GEMINI_CODE_GUARDAR_FOTO: ${{ runner.temp }}/camera.jpg
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/vozDeVerdade.test.js
       - name: As imagens, no registro
-        if: always()
+        if: ${{ always() && !cancelled() }}
         shell: bash
         run: |
           mostrar() { # NOME ARQUIVO LARGURA
             j="$RUNNER_TEMP/$1.jpg"
             [ -s "$2" ] || { echo "$1: não saiu"; return 0; }
-            if [ "$RUNNER_OS" = macOS ]; then sips -s format jpeg -s formatOptions 45 -Z "$3" "$2" --out "$j" >/dev/null; else ffmpeg -v error -y -i "$2" -vf "scale=$3:-2" -q:v 12 "$j"; fi
+            if [ "$RUNNER_OS" = macOS ]; then sips -s format jpeg -s formatOptions 45 -Z "$3" "$2" --out "$j" >/dev/null; else command -v ffmpeg >/dev/null 2>&1 || { echo "$1: ffmpeg ausente; não converti"; return 0; }; ffmpeg -v error -y -i "$2" -vf "scale=$3:-2" -q:v 12 "$j"; fi
             node -e "for (const l of require('fs').readFileSync(process.argv[1]).toString('base64').match(/.{1,180}/g)) console.log(process.argv[2] + ' ' + l)" "$j" "$1"
           }
           mostrar IMG "$RUNNER_TEMP/tela.png" 900

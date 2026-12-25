@@ -472,12 +472,25 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   t.after(() => saveConfig({ confirmShell: true, shellSandbox: 'auto' }));
   const cofre = C.padrao();
   cofre.guardar('MONGODB_URI', URI, { substituir: true });
+  const pastaScript = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-shell-segredo-'));
+  const script = path.join(pastaScript, 'imprimir.js');
+  fs.writeFileSync(script, [
+    'const uri = new URL(process.env.MONGODB_URI);',
+    'console.log("u=" + process.env.MONGODB_URI);',
+    'console.log("s=" + decodeURIComponent(uri.password));',
+    ''
+  ].join(String.fromCharCode(10)));
+  const comandoSeguro = `node "${script}"`;
+  t.after(() => fs.rmSync(pastaScript, { recursive: true, force: true }));
   const perguntas = [];
   const askAntes = prompt.ask;
   let resposta = 's';
   prompt.ask = async (q) => { perguntas.push(q); return resposta; };
   t.after(() => { prompt.ask = askAntes; });
-  let r = await sh.execute('run_shell', { command: 'echo "u=$MONGODB_URI"; echo "s=' + SENHA_DB + '"', segredos: ['MONGODB_URI'] });
+  const literal = await sh.execute('run_shell', { command: `echo "${SENHA_DB}"`, segredos: ['MONGODB_URI'] });
+  assert.match(literal, /valor literal do cofre/);
+  assert.equal(perguntas.length, 0, 'valor literal é bloqueado antes da confirmação e da execução');
+  let r = await sh.execute('run_shell', { command: comandoSeguro, segredos: ['MONGODB_URI'] });
   assert.equal(r, 'u=«segredo MONGODB_URI»\ns=«segredo MONGODB_URI»\n[exit code 0]');
   assert.equal(perguntas.length, 1, 'perguntou mesmo com confirmShell desligado');
   assert.match(perguntas[0], /vai receber do cofre de segredos: MONGODB_URI \(MongoDB · cluster0\.ab1cd\.mongodb\.net\)/);
@@ -496,12 +509,18 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   assert.equal(perguntas.length, n);
   // em segundo plano: o log nunca guarda o valor
   resposta = 's';
-  const bg = await sh.execute('run_shell', { command: `echo "bg $MONGODB_URI"; echo "senha ${SENHA_DB}"`, segredos: ['MONGODB_URI'], em_segundo_plano: true });
+  const bg = await sh.execute('run_shell', { command: comandoSeguro, segredos: ['MONGODB_URI'], em_segundo_plano: true });
   const id = /id=(bg\d+)/.exec(bg)[1];
   const fim = Date.now() + 10000;
   let st = '';
   while (Date.now() < fim) { st = await sh.execute('shell_status', { id }); if (/terminou/.test(st)) break; await new Promise((ok) => setTimeout(ok, 100)); }
-  assert.match(st, /bg «segredo MONGODB_URI»\nsenha «segredo MONGODB_URI»/);
+  assert.match(st, /u=«segredo MONGODB_URI»\ns=«segredo MONGODB_URI»/);
+  assert.ok(!st.includes(SENHA_DB), 'o cabeçalho de shell_status não pode repetir o segredo do comando');
+  const listaBg = await sh.execute('shell_status', {});
+  assert.ok(!listaBg.includes(SENHA_DB), 'a listagem geral de shell_status também não pode expor o segredo');
+  assert.ok(st.includes('u=«segredo MONGODB_URI»'), 'a URI na saída do processo é mascarada');
+  assert.ok(st.includes('s=«segredo MONGODB_URI»'), 'a senha extraída da URI também é mascarada');
+
   const pastaLogs = path.join(require('../src/config').HOME_DIR, 'shells');
   for (const f of fs.readdirSync(pastaLogs)) assert.ok(!fs.readFileSync(path.join(pastaLogs, f), 'utf8').includes(SENHA_DB), f);
 });

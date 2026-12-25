@@ -145,7 +145,7 @@ const declarations = [
         cwd: { type: 'string', description: 'Diretório onde rodar o comando (padrão: diretório atual do processo)' },
         em_segundo_plano: { type: 'boolean', description: 'true para comandos que não terminam sozinhos (servidor de dev, watch): roda em segundo plano e devolve um id; veja a saída com shell_status.' },
         fora_da_sandbox: { type: 'boolean', description: 'true só se o comando falhou POR CAUSA da sandbox (precisa de rede ou de gravar fora do projeto): roda sem ela e o usuário sempre confirma antes.' },
-        segredos: { type: 'array', items: { type: 'string' }, description: 'Nomes de segredos do cofre do gemini-code (ex.: ["MONGODB_URI"]) para o comando receber como variáveis de ambiente. Você nunca vê os valores: na saída eles aparecem como «segredo NOME». O usuário sempre confirma.' },
+        segredos: { type: 'array', items: { type: 'string' }, description: 'Nomes de segredos do cofre do gemini-code (ex.: ["MONGODB_URI"]) para o comando receber como variáveis de ambiente. Use a variável pelo nome; nunca cole o valor literal no comando. Você nunca vê os valores: na saída eles aparecem como «segredo NOME». O usuário sempre confirma.' },
       },
       required: ['command'],
     },
@@ -238,9 +238,12 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
     }
   } else fs.closeSync(fd);
   if (prep) { filho.stdio[3].on('error', () => { /* bwrap saiu antes de ler o filtro */ }); filho.stdio[3].end(prep.bpf); }
-  const item = { id, command, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
-  filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
-  filho.on('error', (err) => { item.codigo = `erro: ${err.message}`; });
+  // O comando pode conter partes de um segredo (por exemplo, a senha extraída de uma URI); não guarde o texto cru no histórico exibido.
+  const comandoExibido = segredos?.mascara?.aplicar ? segredos.mascara.aplicar(command) : command;
+  const item = { id, command: comandoExibido, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
+  // `close` só chega depois de stdout/stderr fecharem; `exit` pode marcar como terminado antes da última saída ir ao log.
+  filho.on('close', (codigo, sinal) => { item.codigo = item.erro || (codigo === null ? `sinal ${sinal}` : codigo); });
+  filho.on('error', (err) => { item.erro = `erro: ${err.message}`; });
   segundoPlano.set(id, item);
   return `Iniciado em segundo plano${prep ? ' na sandbox' : ''}: id=${id} (pid ${filho.pid}). Veja a saída com shell_status {"id":"${id}"}; encerre com {"id":"${id}","encerrar":true}.`;
 }
@@ -357,6 +360,9 @@ async function execute(name, args) {
   // (sempre, nenhuma regra dispensa), e a saída volta com «segredo NOME» no lugar de cada valor.
   const segredos = prepararSegredos(args.segredos);
   if (typeof segredos === 'string') return segredos;
+  if (segredos && segredos.mascara.aplicar(args.command) !== args.command) {
+    return 'Erro: o comando contém um valor literal do cofre. Não cole valores de segredos no comando; use a variável de ambiente pelo nome (por exemplo, process.env.MONGODB_URI).';
+  }
 
   const protegido = touchesProtectedFile(args.command);
   const destrutivo = isDestructiveCommand(args.command);

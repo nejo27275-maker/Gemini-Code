@@ -78,7 +78,11 @@ function criarVerificadorSenha(senha, arquivo) {
   let formato = validarRegistroAtual();
   // A variável de ambiente continua sendo a fonte de configuração do dono:
   // se ele trocar a senha, atualizamos o verificador sem guardar a senha em disco.
-  if (formato === 'scrypt') {
+  if (formato === 'sha256') {
+    // A senha configurada é a fonte de verdade: substitui o hash rápido legado já na inicialização.
+    registro = novoRegistro(senha);
+    formato = 'scrypt';
+  } else if (formato === 'scrypt') {
     const salt = Buffer.from(registro.salt, 'hex');
     const calculado = derivar(senha, salt);
     const esperado = Buffer.from(registro.hash, 'hex');
@@ -90,19 +94,6 @@ function criarVerificadorSenha(senha, arquivo) {
   return Object.freeze({
     verificar(candidato) {
       if (typeof candidato !== 'string' || Buffer.byteLength(candidato, 'utf8') > 1024) return false;
-      if (formato === 'sha256') {
-        const legado = crypto.createHash('sha256').update(candidato).digest();
-        const esperado = Buffer.from(registro.digest, 'hex');
-        const valido = comparar(legado, esperado);
-        legado.fill(0);
-        esperado.fill(0);
-        if (valido) {
-          registro = novoRegistro(candidato);
-          formato = 'scrypt';
-          return true;
-        }
-        return false;
-      }
       const salt = Buffer.from(registro.salt, 'hex');
       const calculado = derivar(candidato, salt);
       const esperado = Buffer.from(registro.hash, 'hex');

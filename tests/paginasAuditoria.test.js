@@ -118,7 +118,7 @@ test('auditoria das páginas num navegador de verdade: celular, 320 px e computa
     await js('document.getElementById("btn-conversas").click()');
     await esperar('document.querySelector(".principal").inert === true && document.getElementById("lateral").contains(document.activeElement)');
     await esperar('document.querySelectorAll("#lista-conversas .item-conversa").length > 0');
-    await A.dormir(400); // termina de deslizar
+    await esperar('document.getElementById("lateral").getBoundingClientRect().left >= -1', 3000); // só audita depois do fim real da transição
     await conferir(`${tela.nome}/${tema} /chat com a gaveta aberta`);
     await js('document.getElementById("btn-fechar-lateral").click()');
     await esperar('document.querySelector(".principal").inert === false && document.activeElement === document.getElementById("btn-conversas")');

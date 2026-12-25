@@ -1869,7 +1869,7 @@ test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, a
   assert.equal(AV.escolherModeloAoVivo(catalogoLive, { permitirPago: true }), 'gemini-4-live', 'mesmo com permissão, o elegível ao Free Tier tem prioridade');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }]), '', 'não ativa modelo pago sem permissão');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }], { permitirPago: true }), 'gemini-live-1');
-  assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-live-misterioso']);
+  assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-3.8-live', 'gemini-live-misterioso', 'gemini-3.1-flash-live-preview'], 'modelos Live sem preço confirmado continuam desconhecidos, não são presumidos gratuitos');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }]), '');
   assert.equal(AV.escolherModeloAoVivo('x'), '');
   // a URL só com o token (de uso único), na versão da API em que ele foi feito
