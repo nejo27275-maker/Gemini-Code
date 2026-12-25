@@ -111,8 +111,10 @@
     mudo.gain.value = 0; // o processador só roda ligado a uma saída; o som do microfone não toca de volta
     processador.onaudioprocess = (ev) => {
       if (!pronto) return;
-      mandar(AV.mensagemDeAudio(AV.audioParaMandar(ev.inputBuffer.getChannelData(0), ctx.sampleRate)));
-      if (!latenciaInicioDesdeAudio) latenciaInicioDesdeAudio = performance.now();
+      const amostras = ev.inputBuffer.getChannelData(0);
+      // Marca o primeiro bloco com energia de voz; é uma estimativa local, não uma medição acústica de laboratório.
+      if (!latenciaInicioDesdeAudio && AV.nivelRms(amostras) >= 0.018) latenciaInicioDesdeAudio = performance.now();
+      mandar(AV.mensagemDeAudio(AV.audioParaMandar(amostras, ctx.sampleRate)));
     };
     fonte.connect(processador);
     processador.connect(mudo);
@@ -135,7 +137,7 @@
       latenciaMedida = AV.latenciaEmMs(latenciaInicioDesdeAudio, performance.now());
       elLatencia.textContent = latenciaMedida === null
         ? 'Primeira resposta: medição indisponível'
-        : `Primeiro áudio recebido: ${latenciaMedida.toFixed(1)} ms desde o início do envio do microfone`;
+        : `Primeiro áudio recebido: ${latenciaMedida.toFixed(1)} ms desde o início estimado da voz`;
     }
     for (const b of r.audios) tocar(b);
     escrever('voce', r.daPessoa);
