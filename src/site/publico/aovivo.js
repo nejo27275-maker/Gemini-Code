@@ -198,7 +198,9 @@
     a.download = `gemini-code-live-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    status('Gravação salva pelo navegador na pasta de downloads.');
+    status(window.GeminiApp
+      ? 'Gravação enviada ao app para salvar na pasta Downloads.'
+      : 'Gravação baixada pelo navegador.');
   }
   function pararGravacao() {
     if (!gravador) return;
@@ -213,7 +215,10 @@
     if (!video || typeof window.MediaRecorder !== 'function') return;
     try {
       const tipo = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => window.MediaRecorder.isTypeSupported(t)) || '';
-      const r = new window.MediaRecorder(video.stream, tipo ? { mimeType: tipo } : undefined);
+      // Inclui o microfone já autorizado nesta conversa; a gravação só começa após o toque explícito.
+      const faixas = [...video.stream.getVideoTracks(), ...(microfone ? microfone.stream.getAudioTracks() : [])];
+      const fluxoGravacao = new MediaStream(faixas);
+      const r = new window.MediaRecorder(fluxoGravacao, tipo ? { mimeType: tipo } : undefined);
       const partes = [];
       r.ondataavailable = (ev) => { if (ev.data && ev.data.size) partes.push(ev.data); };
       r.onerror = () => { elIndicadorGravacao.hidden = true; status('Falha ao gravar o vídeo.', true); };
