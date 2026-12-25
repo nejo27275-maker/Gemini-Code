@@ -241,8 +241,9 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
   // O comando pode conter partes de um segredo (por exemplo, a senha extraída de uma URI); não guarde o texto cru no histórico exibido.
   const comandoExibido = segredos ? segredos.mascara.aplicar(command) : command;
   const item = { id, command: comandoExibido, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
-  filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
-  filho.on('error', (err) => { item.codigo = `erro: ${err.message}`; });
+  // `close` só chega depois de stdout/stderr fecharem; `exit` pode marcar como terminado antes da última saída ir ao log.
+  filho.on('close', (codigo, sinal) => { item.codigo = item.erro || (codigo === null ? `sinal ${sinal}` : codigo); });
+  filho.on('error', (err) => { item.erro = `erro: ${err.message}`; });
   segundoPlano.set(id, item);
   return `Iniciado em segundo plano${prep ? ' na sandbox' : ''}: id=${id} (pid ${filho.pid}). Veja a saída com shell_status {"id":"${id}"}; encerre com {"id":"${id}","encerrar":true}.`;
 }
