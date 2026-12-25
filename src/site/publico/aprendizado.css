@@ -47,4 +47,5 @@
   body .botao:not(.primario) { background: #171a20; color: #eceef2; }
   body .botao.perigo { background: #171a20; color: #fca5a5; border-color: #fca5a5; }
   body .botao.primario { background: #1d5bd8; border-color: #1d5bd8; color: #ffffff; }
+  body .botao.primario:hover:not(:disabled), body .botao.primario:active:not(:disabled) { background: #174bb5; border-color: #174bb5; color: #ffffff; }
 }
