@@ -1792,6 +1792,14 @@ test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa
   assert.ok(fs.existsSync(path.join(HOME, 'sem-vtuber', 'vtuber.html')));
 });
 
+test('Live 1.0: RMS distingue silêncio de voz sem guardar o áudio', () => {
+  const AV = require('../src/site/publico/aovivo-nucleo');
+  assert.equal(AV.nivelRms(new Float32Array(0)), 0);
+  assert.equal(AV.nivelRms(new Float32Array(4)), 0);
+  assert.equal(AV.nivelRms(new Float32Array([0.5, -0.5, 0.5, -0.5])), 0.5);
+  assert.equal(AV.nivelRms(null), 0);
+});
+
 test('Live 1.0: a medição monotônica da primeira resposta é numérica, não negativa e rejeita relógio inválido', () => {
   const AV = require('../src/site/publico/aovivo-nucleo');
   assert.equal(AV.latenciaEmMs(100, 850.25), 750.3);
