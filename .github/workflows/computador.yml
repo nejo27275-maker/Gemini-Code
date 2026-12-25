@@ -199,13 +199,15 @@ jobs:
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/computadorDeVerdade.test.js
       # num Mac novo, a primeira vez que o Chrome abre pelo Finder, o macOS pergunta "foi baixado da internet, quer abrir?" e
       # espera o clique (a janela é do CoreServicesUIAgent). Quem usa o Chrome já respondeu; nesta máquina descartável não há
-      # ninguém para clicar: a marca de "baixado" sai do Chrome (só dele), e ele abre uma vez, com prazo
+      # ninguém para clicar: a marca de "baixado" sai do Chrome (só dele), o arquivo "First Run" diz que a janela de boas-vindas
+      # já passou, e ele abre uma vez, com prazo
       - name: Chrome já aberto uma vez (Mac)
         if: runner.os == 'macOS'
         timeout-minutes: 4
         continue-on-error: true
         run: |
           sudo xattr -dr com.apple.quarantine '/Applications/Google Chrome.app' || true
+          mkdir -p "$HOME/Library/Application Support/Google/Chrome" && touch "$HOME/Library/Application Support/Google/Chrome/First Run"
           open -g -n -a 'Google Chrome' --args --no-first-run --no-default-browser-check --user-data-dir="$RUNNER_TEMP/chrome-aquecer" about:blank &
           for n in $(seq 60); do pgrep -f 'Google Chrome Helper.*chrome-aquecer' >/dev/null && break; sleep 3; done
           echo "pronto em cerca de $((n * 3)) s"
