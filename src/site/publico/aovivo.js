@@ -106,7 +106,7 @@
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {}); // o toque em Começar libera o som
     const fonte = ctx.createMediaStreamSource(stream);
-    const processador = ctx.createScriptProcessor(4096, 1, 1);
+    const processador = ctx.createScriptProcessor(2048, 1, 1);
     const mudo = ctx.createGain();
     mudo.gain.value = 0; // o processador só roda ligado a uma saída; o som do microfone não toca de volta
     processador.onaudioprocess = (ev) => {
@@ -168,7 +168,11 @@
     }
     const url = AV.enderecoDoSocket(d.token, d.versao);
     if (!url) { status('O Google mandou um acesso que não confere.', true); parar(false); return; }
-    ws = new WebSocket(url);
+    try { ws = new WebSocket(url); } catch (e) {
+      status('O navegador não conseguiu abrir a conexão ao vivo.', true);
+      parar(false);
+      return;
+    }
     controles();
     ws.onopen = () => {
       try { mandar(AV.mensagemDeSetup({ modelo: d.modelo })); } catch (e) { status(e.message, true); parar(false); }
@@ -243,16 +247,31 @@
     elPrevia.hidden = false;
     elPrevia.play().catch(() => {});
     const tela = document.createElement('canvas');
-    const relogio = setInterval(() => {
-      if (!pronto || !elPrevia.videoWidth) return;
+    const captura = { stream, tipo, relogio: 0, quadroPendente: false };
+    captura.relogio = setInterval(() => {
+      if (!pronto || !elPrevia.videoWidth || captura.quadroPendente || !stream.active) return;
       const escala = Math.min(1, LADO_QUADRO / Math.max(elPrevia.videoWidth, elPrevia.videoHeight));
       tela.width = Math.round(elPrevia.videoWidth * escala);
       tela.height = Math.round(elPrevia.videoHeight * escala);
-      tela.getContext('2d').drawImage(elPrevia, 0, 0, tela.width, tela.height);
-      const b64 = tela.toDataURL('image/jpeg', 0.7).split(',')[1] || '';
-      try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* quadro grande demais: pula */ }
+      const contexto = tela.getContext('2d');
+      if (!contexto) return;
+      contexto.drawImage(elPrevia, 0, 0, tela.width, tela.height);
+      captura.quadroPendente = true;
+      tela.toBlob((blob) => {
+        if (!blob || video !== captura || !pronto) { captura.quadroPendente = false; return; }
+        const leitor = new FileReader();
+        leitor.onload = () => {
+          if (video === captura && pronto && typeof leitor.result === 'string') {
+            const b64 = leitor.result.split(',')[1] || '';
+            try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* quadro grande demais: pula */ }
+          }
+          captura.quadroPendente = false;
+        };
+        leitor.onerror = () => { captura.quadroPendente = false; };
+        leitor.readAsDataURL(blob);
+      }, 'image/jpeg', 0.7);
     }, QUADRO_MS);
-    video = { stream, tipo, relogio };
+    video = captura;
     for (const t of stream.getVideoTracks()) t.addEventListener('ended', pararVideo);
     status(tipo === 'tela' ? 'A IA está vendo a sua tela (um quadro por segundo).' : 'A IA está vendo a câmera (um quadro por segundo).');
     controles();
