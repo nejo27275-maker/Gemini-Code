@@ -239,7 +239,7 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
   } else fs.closeSync(fd);
   if (prep) { filho.stdio[3].on('error', () => { /* bwrap saiu antes de ler o filtro */ }); filho.stdio[3].end(prep.bpf); }
   // O comando pode conter partes de um segredo (por exemplo, a senha extraída de uma URI); não guarde o texto cru no histórico exibido.
-  const comandoExibido = segredos ? segredos.mascara.aplicar(command) : command;
+  const comandoExibido = segredos?.mascara?.aplicar ? segredos.mascara.aplicar(command) : command;
   const item = { id, command: comandoExibido, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
   // `close` só chega depois de stdout/stderr fecharem; `exit` pode marcar como terminado antes da última saída ir ao log.
   filho.on('close', (codigo, sinal) => { item.codigo = item.erro || (codigo === null ? `sinal ${sinal}` : codigo); });
