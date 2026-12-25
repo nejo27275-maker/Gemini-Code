@@ -502,6 +502,9 @@ test('run_shell com segredos: sempre pergunta (mesmo sem confirmação), nunca n
   let st = '';
   while (Date.now() < fim) { st = await sh.execute('shell_status', { id }); if (/terminou/.test(st)) break; await new Promise((ok) => setTimeout(ok, 100)); }
   assert.match(st, /bg «segredo MONGODB_URI»\nsenha «segredo MONGODB_URI»/);
+  assert.ok(!st.includes(SENHA_DB), 'o cabeçalho de shell_status não pode repetir o segredo do comando');
+  const listaBg = await sh.execute('shell_status', {});
+  assert.ok(!listaBg.includes(SENHA_DB), 'a listagem geral de shell_status também não pode expor o segredo');
   assert.ok(st.includes('bg «segredo MONGODB_URI»'), 'a saída do processo é mascarada');
   assert.ok(st.includes('senha «segredo MONGODB_URI»'), 'a senha isolada também é mascarada');
   assert.ok(!st.includes(SENHA_DB), 'o cabeçalho de shell_status não pode repetir o segredo do comando');
