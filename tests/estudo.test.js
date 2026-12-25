@@ -854,9 +854,15 @@ test('estudo (v0.93.0): o leitor de tabela — uma passada só, rápido com 8 MB
     ['campo', `a;${'b'.repeat(8e6)}`],
     ['aspas dobradas', `x;"${'""'.repeat(2e6)}"`],
   ]) {
-    const inicio = Date.now();
-    E.lerArquivoDeCartoes(t, 'x.csv');
-    assert.ok(Date.now() - inicio < 2000, `${nome}: ${Date.now() - inicio} ms`);
+    // o normal são uns 20 ms. A melhor de 3: uma pausa da máquina (um Mac do GitHub com outros testes juntos) atrasa uma; um
+    // leitor que ficasse lento de verdade atrasaria as três
+    const tempos = [];
+    while (tempos.length < 3 && !tempos.some((ms) => ms < 2000)) {
+      const inicio = Date.now();
+      E.lerArquivoDeCartoes(t, 'x.csv');
+      tempos.push(Date.now() - inicio);
+    }
+    assert.ok(tempos.some((ms) => ms < 2000), `${nome}: ${tempos.join(', ')} ms`);
   }
 });
 
