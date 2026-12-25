@@ -43,6 +43,8 @@ const CSP_APP_AOVIVO = `${CSP_AOVIVO}; frame-ancestors 'none'`;
 const HOSTS_SERVICOS = 'https://api.open-meteo.com https://www.googleapis.com https://gmail.googleapis.com https://tasks.googleapis.com';
 const CSP_SERVICOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_SERVICOS}`);
 const CSP_APP_SERVICOS = `${CSP_SERVICOS}; frame-ancestors 'none'`;
+// v0.111.0: a Central chama as próprias funções serverless (/api/gc-backend) além dos serviços Google.
+const CSP_CENTRAL = CSP_SERVICOS.replace('connect-src https://generativelanguage.googleapis.com', "connect-src 'self' https://generativelanguage.googleapis.com");
 const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes', '/central']);
 // v0.105.0: as outras IAs (src/ias.js: só os endereços oficiais fixos da tabela) respondem no chat e no modo voz; a página
 // Chaves confere a chave delas. Nenhuma outra página fala com essas empresas.
@@ -77,7 +79,7 @@ const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self'
 const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
