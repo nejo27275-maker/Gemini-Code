@@ -73,16 +73,33 @@
     return base64DeBytes(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
   }
 
-  /** O modelo ao vivo da chave: o que tem bidiGenerateContent (os sem "preview" primeiro, a versão maior primeiro). */
-  function escolherModeloAoVivo(lista) {
-    const nomes = (Array.isArray(lista) ? lista : []).map((m) => {
+  // O catálogo models.list informa capacidades, mas não informa preço nem elegibilidade de faturamento.
+  // Classificação conservadora baseada nos modelos Live documentados: não presumir que um modelo desconhecido é grátis.
+  const NIVEL_CUSTO_AOVIVO = Object.freeze({
+    'gemini-4-live': 'gratuito',
+    'gemini-live-1': 'pago',
+  });
+  function modelosAoVivo(lista) {
+    const candidatos = (Array.isArray(lista) ? lista : []).map((m) => {
       const nome = m && typeof m.name === 'string' ? m.name.replace(/^models\//, '') : '';
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
-      return MODELO_OK.test(nome) && metodos.includes('bidiGenerateContent') ? nome : '';
+      if (!MODELO_OK.test(nome) || !metodos.includes('bidiGenerateContent')) return null;
+      return { nome, custo: NIVEL_CUSTO_AOVIVO[nome] || 'desconhecido' };
     }).filter(Boolean);
     const versao = (n) => { const v = /gemini-(\d+(?:\.\d+)?)/.exec(n); return v ? Number(v[1]) : 0; };
-    nomes.sort((a, b) => (Number(/preview|exp/.test(a)) - Number(/preview|exp/.test(b))) || (Number(!/live/.test(a)) - Number(!/live/.test(b))) || (versao(b) - versao(a)) || a.localeCompare(b));
-    return nomes[0] || '';
+    const ordenar = (a, b) => (Number(/preview|exp/.test(a.nome)) - Number(/preview|exp/.test(b.nome)))
+      || (Number(!/live/.test(a.nome)) - Number(!/live/.test(b.nome)))
+      || (versao(b.nome) - versao(a.nome)) || a.nome.localeCompare(b.nome);
+    return {
+      gratuitos: candidatos.filter((m) => m.custo === 'gratuito').sort(ordenar),
+      pagos: candidatos.filter((m) => m.custo === 'pago').sort(ordenar),
+      desconhecidos: candidatos.filter((m) => m.custo === 'desconhecido').sort(ordenar),
+    };
+  }
+  /** Escolhe grátis primeiro. Pago só entra quando a chamada recebe permissão explícita. */
+  function escolherModeloAoVivo(lista, { permitirPago = false } = {}) {
+    const disponiveis = modelosAoVivo(lista);
+    return (disponiveis.gratuitos[0] || (permitirPago ? disponiveis.pagos[0] : null))?.nome || '';
   }
 
   /** O endereço do WebSocket com o token (só o token: a chave nunca vai na URL). '' se o token não presta. */
@@ -155,7 +172,7 @@
 
   return {
     TAXA_ENTRADA, TAXA_SAIDA, HOST, CAMINHO_WS, VERSOES, TOKEN_OK, MODELO_OK, INSTRUCAO, pedidoDeToken,
-    floatParaPcm16, pcm16ParaFloat, base64DeBytes, bytesDeBase64, audioParaMandar, escolherModeloAoVivo, enderecoDoSocket, latenciaEmMs,
+    floatParaPcm16, pcm16ParaFloat, base64DeBytes, bytesDeBase64, audioParaMandar, modelosAoVivo, escolherModeloAoVivo, enderecoDoSocket, latenciaEmMs,
     mensagemDeSetup, mensagemDeAudio, mensagemDeQuadro, mensagemDeTexto, lerMensagem,
   };
 });
