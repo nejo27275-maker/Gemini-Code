@@ -1809,7 +1809,7 @@ test('Live 1.0: a medição monotônica da primeira resposta é numérica, não 
   assert.equal(AV.latenciaEmMs(1, Infinity), null);
 });
 
-test('Live 1.0: a interface exige confirmação do Free Tier porque a API não revela o nível de faturamento', () => {
+test('Live 1.0: a interface exige confirmação por sessão porque a API não revela o nível de faturamento', () => {
   const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
   const html = fs.readFileSync(path.join(publico, 'aovivo.html'), 'utf8');
   const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
