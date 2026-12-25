@@ -178,7 +178,7 @@
     }
     const url = AV.enderecoDoSocket(d.token, d.versao);
     if (!url) { status('O Google mandou um acesso que não confere.', true); parar(false); return; }
-    try { ws = new WebSocket(url); } catch (e) {
+    try { ws = new WebSocket(url); } catch {
       status('O navegador não conseguiu abrir a conexão ao vivo.', true);
       parar(false);
       return;
@@ -227,7 +227,7 @@
       const tipo = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => window.MediaRecorder.isTypeSupported(t)) || '';
       // Inclui o microfone já autorizado nesta conversa; a gravação só começa após o toque explícito.
       const faixas = [...video.stream.getVideoTracks(), ...(microfone ? microfone.stream.getAudioTracks() : [])];
-      const fluxoGravacao = new MediaStream(faixas);
+      const fluxoGravacao = new window.MediaStream(faixas);
       const r = new window.MediaRecorder(fluxoGravacao, tipo ? { mimeType: tipo } : undefined);
       const partes = [];
       r.ondataavailable = (ev) => { if (ev.data && ev.data.size) partes.push(ev.data); };

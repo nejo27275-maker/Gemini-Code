@@ -25,6 +25,10 @@
   <main class="principal">
     <p class="explica">Fale com a IA como numa ligação: ela ouve, responde falando e, se você quiser, vê a câmera ou a tela. Você pode falar por cima para interromper.</p>
     <p id="status" class="status" role="status" aria-live="polite">Toque em Começar. O navegador vai pedir o microfone.</p>
+    <label class="confirmacao-custo">
+      <input id="confirmar-free-tier" type="checkbox">
+      <span>Confirmei no Google AI Studio que este projeto está no Free Tier, sem faturamento vinculado. A API não permite ao Gemini Code verificar isso; em projeto pago, o uso pode gerar cobrança. No Free Tier, áudio, vídeo, texto e respostas podem ser usados pelo Google para melhorar produtos e podem passar por revisão humana. Não mostre senhas, dados pessoais ou conteúdo confidencial.</span>
+    </label>
     <div class="controles">
       <button id="btn-comecar" class="botao primario grande" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
@@ -43,14 +47,9 @@
         <span>Parar</span>
       </button>
       <button id="btn-gravar" class="botao" type="button" disabled aria-pressed="false">Gravar vídeo</button>
-      <span id="indicador-gravacao" class="indicador-gravacao" hidden>● GRAVANDO</span>
+      <span id="indicador-gravacao" class="indicador-gravacao" hidden>● Gravando</span>
       <output id="modelo" class="latencia" aria-live="polite">Modelo: aguardando seleção</output>
       <output id="latencia" class="latencia" aria-live="polite">Primeira resposta: aguardando medição</output>
-      <label class="confirmacao-custo">
-        <input id="confirmar-free-tier" type="checkbox">
-        <span>Confirmei no Google AI Studio que este projeto está no Free Tier, sem faturamento vinculado. A API não permite ao Gemini Code verificar isso; em projeto pago, o uso pode gerar cobrança. No Free Tier, áudio, vídeo, texto e respostas podem ser usados pelo Google para melhorar produtos e podem passar por revisão humana. Não mostre senhas, dados pessoais ou conteúdo confidencial.</span>
-      </label>
-
     </div>
     <video id="previa" class="previa" muted playsinline hidden></video>
     <ol id="falas" class="falas" aria-live="polite" aria-label="O que foi dito"></ol>

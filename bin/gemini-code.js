@@ -1998,6 +1998,7 @@ async function main() {
         ramo: flags.ramo,
         forcar: flags.forcar,
         confirmar: async (pergunta) => /^s(im)?$/i.test(String(await ask(pergunta)).trim()),
+        instalar: at.instalarDependencias,
       });
       // v0.107.0: o que um ícone ligou (src/pc/app.js) não tem terminal para fechar: aberto de novo, ele já vem na versão nova
       const doIcone = r.ok && r.mudou ? S.siteAnotado() : null;

@@ -62,9 +62,11 @@ const resumo = (erro) => String(erro || '').split('\n').map((l) => l.trim()).fil
  * @param {string|null} [o.ramo] trocar para este ramo (padrão: o atual)
  * @param {boolean} [o.forcar] descartar o que estiver diferente do GitHub — só depois de `confirmar` responder true
  * @param {(pergunta: string) => Promise<boolean>} [o.confirmar]
+ * @param {(raiz: string) => Promise<string>} [o.conferir] a versão nova abre? ('' é sim)
+ * @param {(raiz: string) => Promise<boolean>} [o.instalar] instala as dependências quando elas mudam (padrão: só avisa)
  * @returns {Promise<{ok: true, mudou: boolean, antes: string, depois: string, ramo: string, novidades: object[], avisos: string[]} | {ok: false, motivo: string, texto: string}>}
  */
-async function atualizar({ raiz = RAIZ, ramo = null, forcar = false, confirmar = async () => false, execFileFn } = {}) {
+async function atualizar({ raiz = RAIZ, ramo = null, forcar = false, confirmar = async () => false, execFileFn, conferir = abreDeVerdade, versaoDoNode = process.versions.node, instalar = null } = {}) {
   const g = (args, o) => git(args, { cwd: raiz, execFileFn, ...o });
   const falha = (motivo, texto) => ({ ok: false, motivo, texto });
   const pacoteAntes = lerPacote(raiz);
@@ -99,6 +101,12 @@ async function atualizar({ raiz = RAIZ, ramo = null, forcar = false, confirmar =
   const novo = await g(['rev-parse', rastreio]);
   if (!novo.ok) return falha('busca', `O git baixou, mas não achei a versão nova (${resumo(novo.erro)}).`);
 
+  // v0.110.0: a versão nova pede um Node mais novo que o daqui? Diz antes, e nada muda
+  const pede = nodePedido((await g(['show', `${rastreio}:package.json`])).saida);
+  if (pede && Number(String(versaoDoNode).split('.')[0]) < pede) {
+    return falha('node-antigo', `A versão nova do gemini-code precisa do Node ${pede}, e o daqui é o ${versaoDoNode}. Nada foi alterado. ${process.env.PREFIX && process.env.TERMUX_VERSION ? 'Atualize com: pkg upgrade -y' : 'Atualize o Node (https://nodejs.org)'}, e rode de novo: gemini-code atualizar`);
+  }
+
   const trocando = alvo !== atual;
   if (trocando) {
     // -B: cria ou move o ramo local; o git recusa sozinho se um arquivo mexido à mão fosse sobrescrito
@@ -127,13 +135,54 @@ async function atualizar({ raiz = RAIZ, ramo = null, forcar = false, confirmar =
   const fim = await g(['rev-parse', 'HEAD']);
   const mudou = fim.ok && fim.saida !== cabeca.saida;
 
+  // v0.110.0: a versão nova abre neste aparelho? Se não abrir, volta para a que funcionava (--keep não apaga o que foi mexido
+  // à mão), e a pessoa fica com o gemini-code de antes em vez de um comando quebrado
+  if (mudou) {
+    const defeito = await conferir(raiz);
+    if (defeito) {
+      const volta = trocando && atual !== 'HEAD' ? await g(['checkout', '--quiet', '-B', atual, cabeca.saida]) : await g(['reset', '--quiet', '--keep', cabeca.saida]);
+      const texto = `A versão nova baixou, mas não abriu neste aparelho (${defeito})`;
+      return volta.ok ? falha('nao-abriu', `${texto}. Voltei para a v${antes}, que continua funcionando. Tente de novo mais tarde.`)
+        : falha('nao-abriu', `${texto}, e não consegui voltar sozinho. Rode: git -C ${raiz} reset --keep ${cabeca.saida.slice(0, 12)}`);
+    }
+  }
+
   // só leitura de arquivos daqui em diante: o processo ainda está com o código antigo na memória
   const pacoteDepois = lerPacote(raiz);
   const depois = pacoteDepois.version || '?';
   const avisos = [];
   const deps = (p) => JSON.stringify(p.dependencies || {});
-  if (deps(pacoteAntes) !== deps(pacoteDepois)) avisos.push(`As dependências mudaram. Rode: cd ${raiz} && npm install --omit=dev`);
+  if (deps(pacoteAntes) !== deps(pacoteDepois) && !(instalar && await instalar(raiz))) avisos.push(`As dependências mudaram. Rode: cd ${raiz} && npm install --omit=dev`);
   return { ok: true, mudou, antes, depois, ramo: alvo, novidades: mudou && antes !== depois ? novidades(raiz, antes) : [], avisos };
+}
+
+/** O Node mínimo que um package.json (texto) pede: ">=22" -> 22; sem isso, 0. */
+function nodePedido(texto) {
+  try { const m = /^>=\s*(\d{1,3})/.exec(String(JSON.parse(texto).engines.node)); return m ? Number(m[1]) : 0; } catch { return 0; }
+}
+
+/** O programa desta pasta responde ao --version? @returns {Promise<string>} '' (abre) ou o que houve, numa linha */
+function abreDeVerdade(raiz) {
+  const programa = path.join(raiz, 'bin', 'gemini-code.js');
+  if (!fs.existsSync(programa)) return Promise.resolve('');
+  return new Promise((resolve) => {
+    execFile(process.execPath, [programa, '--version'], { cwd: raiz, timeout: 60000, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      if (!err) { resolve(''); return; }
+      const linha = String(stderr || '').split('\n').map((l) => l.trim()).find((l) => /Error|Erro/.test(l)) || (err.killed ? 'demorou demais' : err.message);
+      resolve(linha.replace(/\s+/g, ' ').slice(0, 160));
+    });
+  });
+}
+
+/** O npm install da pasta (as dependências mudaram). @returns {Promise<boolean>} deu certo? */
+function instalarDependencias(raiz) {
+  const vizinho = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'); // no Windows
+  const doUnix = path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const npm = [vizinho, doUnix].find((p) => fs.existsSync(p));
+  if (!npm) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile(process.execPath, [npm, 'install', '--omit=dev', '--no-audit', '--no-fund', '--no-update-notifier'], { cwd: raiz, timeout: 180000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err) => resolve(!err));
+  });
 }
 
 function mudancasLocais(raiz) {
@@ -162,4 +211,4 @@ function linhasDoResultado(r, { doIcone = null } = {}) {
   return linhas;
 }
 
-module.exports = { atualizar, novidades, linhasDoResultado, ramoValido, RAIZ };
+module.exports = { atualizar, instalarDependencias, abreDeVerdade, nodePedido, novidades, linhasDoResultado, ramoValido, RAIZ };

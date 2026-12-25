@@ -77,6 +77,9 @@
   // Classificação conservadora baseada nos modelos Live documentados: não presumir que um modelo desconhecido é grátis.
   const NIVEL_CUSTO_AOVIVO = Object.freeze({
     'gemini-4-live': 'elegivel-free-tier',
+    // a tabela de preços do Google (conferida em 25/12/2026) também põe estes no Free Tier: a chave que não tem o 4 usa o 3.8
+    'gemini-3.8-live': 'elegivel-free-tier',
+    'gemini-3.1-flash-live-preview': 'elegivel-free-tier',
     'gemini-live-1': 'pago',
   });
   function modelosAoVivo(lista) {

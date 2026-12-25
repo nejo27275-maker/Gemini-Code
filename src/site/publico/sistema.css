@@ -75,7 +75,7 @@ header.topo { background: var(--superficie); border-bottom: 1px solid var(--bord
 .botao {
   min-height: var(--alvo); padding: 8px 14px; border: 1px solid var(--borda-botao); border-radius: var(--raio);
   background: var(--superficie); color: var(--texto); font-size: 15px; font-weight: 600; line-height: 1.25; text-decoration: none;
-  touch-action: manipulation; cursor: pointer; transition: background-color 0.12s ease, border-color 0.12s ease;
+  touch-action: manipulation; cursor: pointer;
 }
 .botao svg { width: 20px; height: 20px; flex: none; }
 .botao:hover:not(:disabled) { background: var(--superficie-2); filter: none; }

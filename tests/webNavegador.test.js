@@ -2808,9 +2808,19 @@ test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso 
   await ir(nav, `${base}/aovivo`);
   assert.equal(await js(nav, 'document.title'), 'Gemini Code — Voz ao vivo');
   // um toque de verdade (o navegador só libera o som com um gesto da pessoa)
-  const ponto = await js(nav, '(() => { const b = document.getElementById("btn-comecar").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
-  for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: ponto.x, y: ponto.y, button: 'left', clickCount: 1 });
+  const tocar = async (seletor) => {
+    const p = await js(nav, `(() => { const e = document.querySelector(${JSON.stringify(seletor)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+  };
+  // Live 1.0: sem confirmar o nível grátis, nada é pedido ao Google; confirmado, a conversa abre
+  await tocar('#btn-comecar');
+  await esperar(nav, '/Confirme primeiro/.test(document.getElementById("status").textContent)');
+  assert.equal(await js(nav, 'document.activeElement.id'), 'confirmar-free-tier');
+  assert.equal((await pedidos(nav)).filter((p) => p.url.endsWith('/auth_tokens')).length, 0);
+  await tocar('#confirmar-free-tier');
+  await tocar('#btn-comecar');
   await esperar(nav, '/Pode falar/.test(document.getElementById("status").textContent)');
+  assert.match(await js(nav, 'document.getElementById("modelo").textContent'), /^Modelo: gemini-4-live/);
   const ws = await js(nav, '({ url: window.__ws[0].url, setup: window.__ws[0].enviados[0] })');
   assert.equal(ws.url, 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens%2Ftoken-de-teste-123');
   assert.ok(!ws.url.includes(CHAVE), 'a chave nunca vai na URL');
@@ -2829,6 +2839,16 @@ test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso 
   await esperar(nav, 'window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.video)', 15000);
   assert.equal(await js(nav, 'window.__ws[0].enviados.find((m) => m.realtimeInput && m.realtimeInput.video).realtimeInput.video.mimeType'), 'image/jpeg');
   assert.equal(await js(nav, 'document.getElementById("btn-camera").getAttribute("aria-pressed")'), 'true');
+  // Live 1.0: gravar só com o toque, com o aviso à vista; parar entrega o arquivo
+  await js(nav, `(() => { window.__baixados = []; const clicarDeVerdade = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__baixados.push(this.download); else clicarDeVerdade.call(this); }; return true; })()`);
+  assert.equal(await js(nav, 'document.getElementById("indicador-gravacao").hidden'), true);
+  await clicar(nav, 'btn-gravar');
+  await esperar(nav, '!document.getElementById("indicador-gravacao").hidden && document.getElementById("btn-gravar").getAttribute("aria-pressed") === "true"');
+  await js(nav, 'new Promise((ok) => setTimeout(() => ok(true), 1300))');
+  await clicar(nav, 'btn-gravar');
+  await esperar(nav, 'window.__baixados.length === 1');
+  assert.match(await js(nav, 'window.__baixados[0]'), /^gemini-code-live-[\dTZ-]+\.webm$/);
+  assert.equal(await js(nav, 'document.getElementById("indicador-gravacao").hidden'), true);
   // o texto escrito durante a conversa
   await js(nav, "document.getElementById('texto').value = 'e a câmera?'; document.getElementById('form').requestSubmit()");
   assert.ok(await js(nav, "window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.text === 'e a câmera?')"));
@@ -2836,6 +2856,7 @@ test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso 
   await clicar(nav, 'btn-parar');
   assert.equal(await js(nav, 'window.__ws[0].readyState'), 3);
   assert.equal(await js(nav, 'document.getElementById("btn-comecar").disabled'), false);
+  assert.equal(await js(nav, 'document.getElementById("confirmar-free-tier").checked'), false, 'a próxima conversa pede para confirmar de novo');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
