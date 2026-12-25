@@ -12,6 +12,8 @@ qualquer PC/Linux com Node.js.
 
 1. **Instale.** No Termux: `pkg upgrade -y` (sozinho) e depois a linha de [Instalação (Termux)](#instalação-termux). No
    PC: `npm install && npm link` ([Instalação (PC / Linux / Mac)](#instalação-pc--linux--mac)).
+
+   **Com um comando:** Termux/Linux/macOS: `curl -fsSL https://raw.githubusercontent.com/nejo27275-maker/Gemini-Code/main/instalar.sh | bash`. Windows PowerShell: `irm https://raw.githubusercontent.com/nejo27275-maker/Gemini-Code/main/instalar.ps1 | iex`.
 2. **Ponha a chave do Gemini** (grátis em <https://aistudio.google.com/apikey>): `gemini-code config set-key SUA_CHAVE`.
 3. **Use:**
 

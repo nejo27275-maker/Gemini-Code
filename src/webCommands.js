@@ -43,7 +43,9 @@ const CSP_APP_AOVIVO = `${CSP_AOVIVO}; frame-ancestors 'none'`;
 const HOSTS_SERVICOS = 'https://api.open-meteo.com https://www.googleapis.com https://gmail.googleapis.com https://tasks.googleapis.com';
 const CSP_SERVICOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_SERVICOS}`);
 const CSP_APP_SERVICOS = `${CSP_SERVICOS}; frame-ancestors 'none'`;
-const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes']);
+// v0.111.0: a Central chama as próprias funções serverless (/api/gc-backend) além dos serviços Google.
+const CSP_CENTRAL = CSP_SERVICOS.replace('connect-src https://generativelanguage.googleapis.com', "connect-src 'self' https://generativelanguage.googleapis.com");
+const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes', '/central']);
 // v0.105.0: as outras IAs (src/ias.js: só os endereços oficiais fixos da tabela) respondem no chat e no modo voz; a página
 // Chaves confere a chave delas. Nenhuma outra página fala com essas empresas.
 const HOSTS_IAS = [...new Set(Object.values(require('./ias').IAS).map((ia) => new URL(ia.base).origin))].join(' ');
@@ -77,7 +79,7 @@ const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self'
 const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -103,6 +105,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'minha-voz.html': 'minha-voz.html', // v0.110.0: a cópia da própria voz (ElevenLabs), com a frase de autorização
   'oficina.html': 'oficina.html', // v0.110.0: as ferramentas sem IA (golpe, senha, cofre, foto, holograma, vídeo, prancheta...)
   'aliados.html': 'aliados.html', // v0.110.0: os aliados (agentes com papel, memória e arquivos próprios)
+  'central.html': 'central.html', // v0.111.0: Central web serverless para Google, automações e plugins
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -245,6 +248,8 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  * comum.js; um script do motor que a página já carregava depois (o segredos-nucleo do chat) sai, para rodar uma vez só.
  */
 function paginaWeb(nome, html) {
+  // A Central é uma página serverless independente: tem CSP e scripts próprios, sem o motor do chat.
+  if (nome === 'central.html') return html;
   const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
