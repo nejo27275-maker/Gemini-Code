@@ -246,7 +246,7 @@ jobs:
         if: ${{ !cancelled() && success() }}
         shell: bash
         env:
-          GEMINI_CODE_EXIGIR_SOM: ${{ runner.os == 'Windows' && steps.cabo_som_windows.outputs.disponivel != 'true' && '' || '1' }}
+          GEMINI_CODE_EXIGIR_SOM: ${{ runner.os == 'Windows' && steps.cabo_som_windows.outputs.disponivel != 'true' && '0' || '1' }}
           GEMINI_CODE_EXIGIR_CAMERA: ${{ runner.os == 'macOS' && 'nenhuma' || (runner.os == 'Windows' && steps.camera_windows.outputs.disponivel != 'true' && 'nenhuma') || (runner.os == 'Linux' && steps.camera_linux.outputs.disponivel != 'true' && 'nenhuma') || '1' }}
           GEMINI_CODE_GUARDAR_FOTO: ${{ runner.temp }}/camera.jpg
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/vozDeVerdade.test.js
