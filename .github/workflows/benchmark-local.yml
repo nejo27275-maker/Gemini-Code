@@ -1,0 +1,91 @@
+name: Benchmark modelo local (CPU)
+
+on:
+  push:
+    branches: [benchmark-local-github-actions]
+    paths:
+      - ".github/workflows/benchmark-local.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-local-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: llama.cpp + Gemini Code eval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Toolchain
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build llama.cpp CPU server
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${RUNNER_TEMP}/llama.cpp"
+          cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_CUDA=OFF -DLLAMA_BUILD_SERVER=ON
+          cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-server -j2
+      - name: Download small local coding model
+        run: |
+          mkdir -p "${RUNNER_TEMP}/models"
+          curl -fL --retry 3 "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf" -o "${RUNNER_TEMP}/models/qwen-coder-1.5b-q4_k_m.gguf"
+          test -s "${RUNNER_TEMP}/models/qwen-coder-1.5b-q4_k_m.gguf"
+      - name: Start local model server
+        run: |
+          "${RUNNER_TEMP}/llama.cpp/build/bin/llama-server" -m "${RUNNER_TEMP}/models/qwen-coder-1.5b-q4_k_m.gguf" --host 127.0.0.1 --port 8080 --ctx-size 8192 --n-gpu-layers 0 > "${RUNNER_TEMP}/llama-server.log" 2>&1 &
+          echo $! > "${RUNNER_TEMP}/llama-server.pid"
+          for i in $(seq 1 180); do
+            if curl -fsS http://127.0.0.1:8080/health >/dev/null; then echo "llama.cpp está pronto"; exit 0; fi
+            sleep 2
+          done
+          cat "${RUNNER_TEMP}/llama-server.log"
+          exit 1
+      - name: Configure Gemini Code for local-only inference
+        env:
+          HOME: ${{ runner.temp }}/gemini-code-home
+        run: |
+          mkdir -p "$HOME"
+          node bin/gemini-code.js config set-provider llamacpp
+          node bin/gemini-code.js config set-llamacpp-url http://127.0.0.1:8080
+          node bin/gemini-code.js config set-llamacpp-model local-model
+          node - <<'NODE'
+          const fs = require('fs');
+          const p = require('path').join(process.env.HOME, '.gemini-code', 'config.json');
+          const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+          c.confirmShell = false;
+          c.llamaCppCtx = 8192;
+          fs.writeFileSync(p, JSON.stringify(c, null, 2));
+          NODE
+      - name: Validate benchmark checkers
+        run: node evals/run.js --self-test
+      - name: Run reproducible agent benchmark
+        env:
+          HOME: ${{ runner.temp }}/gemini-code-home
+        run: |
+          node evals/run.js --agent "node $GITHUB_WORKSPACE/bin/gemini-code.js run --json {prompt}" --tasks corrigir-paginacao,implementar-slug,edicao-cirurgica --timeout 600 --out benchmark-local.json
+      - name: Stop local model
+        if: always()
+        run: |
+          if [ -f "${RUNNER_TEMP}/llama-server.pid" ]; then kill "$(cat "${RUNNER_TEMP}/llama-server.pid")" || true; fi
+      - name: Upload benchmark report and model log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-modelo-local
+          path: |
+            benchmark-local.json
+            ${{ runner.temp }}/llama-server.log
+          if-no-files-found: warn
+          retention-days: 14
