@@ -1165,7 +1165,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script defer src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aliados.html', 'aovivo.html', 'aparelho.html', 'aprendizado.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'minha-voz.html', 'musica.html', 'oficina.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aliados.html', 'aovivo.html', 'aparelho.html', 'aprendizado.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'central.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'minha-voz.html', 'musica.html', 'oficina.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
@@ -1194,7 +1194,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
     // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
     const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES : nome === 'aparelho.html' ? wc.CSP_APARELHO : nome === 'aprendizado.html' ? wc.CSP_APRENDIZADO
-      : nome === 'aliados.html' ? wc.CSP_WIDGET : nome === 'oficina.html' ? wc.CSP_OFICINA : nome === 'minha-voz.html' ? wc.CSP_VOZ_CLONADA
+      : nome === 'aliados.html' ? wc.CSP_WIDGET : nome === 'oficina.html' ? wc.CSP_OFICINA : nome === 'minha-voz.html' ? wc.CSP_VOZ_CLONADA : nome === 'central.html' ? wc.CSP_CENTRAL
       : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
     const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
@@ -1269,6 +1269,9 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   assert.match(wc.CSP_AOVIVO, /connect-src https:\/\/generativelanguage\.googleapis\.com wss:\/\/generativelanguage\.googleapis\.com;/);
   assert.doesNotMatch(wc.CSP_PAGINA, /wss:/);
   assert.match(wc.PERMISSOES_AOVIVO, /^camera=\(self\), microphone=\(self\), display-capture=\(self\),/);
+  // v0.111.0: a Central só fala com o servidor do próprio site (nem com o Google: quem fala com ele é o servidor)
+  assert.equal(cabDe('/central')['Content-Security-Policy'], `${wc.CSP_CENTRAL}; frame-ancestors 'none'`);
+  assert.match(wc.CSP_CENTRAL, /connect-src 'self';/);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
   assert.equal(cabDe('/previa.js')['Cross-Origin-Resource-Policy'], 'cross-origin');
   assert.equal(cabDe('/(.*)')['X-Content-Type-Options'], 'nosniff');
@@ -1869,7 +1872,7 @@ test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, a
   assert.equal(AV.escolherModeloAoVivo(catalogoLive, { permitirPago: true }), 'gemini-4-live', 'mesmo com permissão, o elegível ao Free Tier tem prioridade');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }]), '', 'não ativa modelo pago sem permissão');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }], { permitirPago: true }), 'gemini-live-1');
-  assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-3.8-live', 'gemini-live-misterioso', 'gemini-3.1-flash-live-preview'], 'modelos Live sem preço confirmado continuam desconhecidos, não são presumidos gratuitos');
+  assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-live-misterioso'], 'um modelo Live fora da tabela de preços do Google continua desconhecido, não é presumido gratuito');
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }]), '');
   assert.equal(AV.escolherModeloAoVivo('x'), '');
   // a URL só com o token (de uso único), na versão da API em que ele foi feito

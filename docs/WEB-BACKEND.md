@@ -1,38 +1,48 @@
-# Backend da versão web — Gemini Code
+# O servidor da versão web (a Central)
 
-A central web usa funções serverless em `/api/gc-backend`. Ela não usa a chave Gemini do navegador para autenticar o backend e não guarda tokens OAuth no JavaScript.
+A versão web funciona inteira no navegador, sem servidor nenhum. A **Central** (`/central`) é a única página que usa um: as
+funções da Vercel em `api/gc-backend`. Ela serve para o que precisa durar mais do que uma aba aberta:
 
-## Recursos nesta primeira etapa
+- **A ligação com o Google que não cai.** Em "Meu dia", o acesso ao Google vale uma hora. Pela Central, ele é renovado pelo
+  servidor: agenda de hoje e de amanhã, tarefas e quantos e-mails não lidos (só leitura; nada é enviado, mudado ou apagado).
+- **As ideias de automação.** Você anota aqui; "Montar" leva a ideia para a página Automações, onde a IA desenha os passos e
+  a automação roda de verdade. O servidor só guarda: ele não executa automações.
+- **O estado das integrações**, sem botão de ligar o que ainda não existe no servidor.
+- **Apagar tudo** o que é seu do servidor, com um botão.
 
-- Sessão anônima por navegador, assinada no servidor e entregue em cookie `HttpOnly; Secure; SameSite=Lax`.
-- Armazenamento por usuário usando Upstash Redis/Vercel KV.
-- Automações: criar, listar, ativar, pausar e excluir. **A execução agendada ainda não está implementada**; o endpoint informa isso e não finge executar.
-- Plugins: catálogo e preferências por usuário. Gemini aparece como disponível; Google exige OAuth. OpenAI, Claude e MCP ainda precisam de adaptadores próprios e credenciais.
-- Meu dia: leitura da agenda, tarefas e quantidade de e-mails não lidos, após OAuth Google. Nenhum e-mail é enviado, alterado ou apagado.
+## Configurar (quem publica o site, uma vez)
 
-## Variáveis de ambiente na Vercel
+Sem isto, a página mostra os nomes que faltam e diz onde fazer cada coisa sem servidor.
 
-Configure em Project → Settings → Environment Variables (Production e Preview, conforme necessário):
+1. **Um banco pequeno:** na Vercel, *Storage › Upstash for Redis* (o plano grátis serve). A integração cria `KV_REST_API_URL` e
+   `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN`: os dois nomes servem).
+2. **Dois segredos**, gerados no seu aparelho (nunca no chat nem no Git) e postos em *Settings › Environment Variables*:
 
-- `GC_SESSION_SECRET`: segredo aleatório longo usado para assinar sessões.
-- `GC_TOKEN_ENCRYPTION_KEY`: chave AES-256 em Base64, com exatamente 32 bytes antes da codificação.
-- `KV_REST_API_URL` e `KV_REST_API_TOKEN`: credenciais de uma instância Upstash Redis/Vercel KV.
-- `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`: credenciais OAuth do Google.
-- `GOOGLE_REDIRECT_URI`: URL exata `https://SEU-DOMINIO/api/gc-backend/google`.
+   ```sh
+   openssl rand -hex 32      # GC_SESSION_SECRET
+   openssl rand -base64 32   # GC_TOKEN_ENCRYPTION_KEY
+   ```
 
-Exemplo para gerar segredos localmente (não cole os resultados no chat nem no Git):
-```sh
-openssl rand -hex 32
-openssl rand -base64 32
-```
-Use o primeiro como `GC_SESSION_SECRET` e o segundo como `GC_TOKEN_ENCRYPTION_KEY`.
+3. **O Google (opcional):** no Google Cloud Console, crie um cliente OAuth do tipo *Aplicativo da Web*, ponha
+   `https://SEU-DOMINIO/api/gc-backend/google` em *URIs de redirecionamento autorizados* e guarde `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` (esse mesmo endereço). Os escopos são só de leitura: agenda, tarefas e Gmail.
+4. Publique de novo (*Deployments › Redeploy*).
 
-No Google Cloud Console, crie um cliente OAuth do tipo Web, adicione a URL de callback acima em Authorized redirect URIs e configure a tela de consentimento. Os escopos solicitados são somente leitura: Calendar events, Tasks e Gmail.
+## Como ele protege os seus dados
 
-## Limites conhecidos
+- **A sessão** é um número sorteado, assinado pelo servidor, num cookie que a página não lê (`HttpOnly; Secure; SameSite=Lax`). Não
+  há conta nem senha: os dados ficam ligados a este navegador, e outro aparelho não os vê.
+- **O acesso ao Google** fica cifrado (AES-256-GCM) no banco; a chave só existe na Vercel. A entrada usa `state` e PKCE: a volta do
+  Google só vale no navegador que saiu daqui, uma vez.
+- **"Desconectar"** apaga o acesso no servidor e também no Google. **Sem uso por 40 dias**, tudo some sozinho.
+- **Cada pedido que muda algo** precisa vir da própria página, e cada endereço de internet tem um limite de 90 pedidos por minuto (o
+  endereço fica guardado só como um resumo, por dois minutos).
+- **Nenhum erro** mostra texto do Google, do banco ou do código: só as frases do gemini-code. Todo pedido para fora tem prazo de 8 s.
+- **A sua chave do Gemini** (e a das outras IAs) nunca passa por este servidor.
 
-- Sem as variáveis acima, as rotas respondem com erro de configuração e a página mostra a causa; não há fallback inseguro.
-- A autorização Google só funciona depois de configurar o cliente OAuth e a URL de callback.
-- As automações são persistidas, mas ainda não possuem executor nem agendador. Não ative uma automação esperando que ela rode sozinha nesta versão.
-- Plugins externos só serão marcados como funcionais depois que cada adaptador tiver implementação, credenciais e testes.
-- O backend usa sessões anônimas por navegador nesta etapa; não há recuperação de conta entre dispositivos.
+## O que ainda não existe
+
+- Executar ou agendar automações no servidor (elas rodam com a página Automações aberta, ou no gemini-code do aparelho).
+- Conta para usar os mesmos dados em dois aparelhos.
+- Conferido só com um banco e um Google de mentira (`tests/central.test.js`, `tests/centralNavegador.test.js`): a entrada no Google
+  de verdade depende do cliente OAuth de quem publica.

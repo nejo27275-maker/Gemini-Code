@@ -1066,6 +1066,12 @@
   });
   window.addEventListener('resize', () => { if (est.fluxo) desenharLigacoes(); });
 
+  // v0.111.0: uma ideia guardada na Central (/central) chega na caixa da IA; quem manda é a pessoa
+  try {
+    const ideia = String(sessionStorage.getItem('gc-ideia') || '').slice(0, 600);
+    sessionStorage.removeItem('gc-ideia');
+    if (ideia) { abrirIA(); $('ia-texto').value = ideia; $('ia-texto').dispatchEvent(new Event('input')); }
+  } catch { /* sem armazenamento: a pessoa escreve de novo */ }
   carregar();
   window.__automacoes = Object.freeze({ est, abrir, salvar, rodar, usarModelo, emBranco, adicionarDepois, receberProposta, escolher, desenhar, verTudo, desfazer, apagarNo });
 })();

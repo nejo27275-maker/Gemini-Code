@@ -1,0 +1,6 @@
+{
+  "titulo": "Achar a falha no meio de uma saída enorme",
+  "capacidade": "diagnosticar pela saída de um comando com milhares de linhas",
+  "timeoutSec": 600,
+  "prompt": "O npm test deste projeto falha: um dos lotes de conferência não bate. Descubra qual caso está errado e corrija o código em src/. Não altere a pasta test."
+}

@@ -1,0 +1,6 @@
+{
+  "titulo": "Corrigir uma função num arquivo grande",
+  "capacidade": "achar e mudar um trecho num arquivo de mais de mil linhas",
+  "timeoutSec": 600,
+  "prompt": "Em src/relatorios.js, a função relatorioDevolucoesMensal soma também as devoluções canceladas. Ela deve ignorar os itens com situacao 'cancelada', tanto no total quanto na quantidade. Não mude as outras funções."
+}

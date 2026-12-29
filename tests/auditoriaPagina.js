@@ -385,6 +385,6 @@ const TELAS = Object.freeze({
   pequeno: Object.freeze({ nome: 'celular pequeno', width: 320, height: 640, mobile: true }),
   computador: Object.freeze({ nome: 'computador', width: 1280, height: 900, mobile: false }),
 });
-const PAGINAS = Object.freeze(['/', '/chat', '/chaves', '/dia', '/plugins', '/aprendizado', '/design', '/xadrez', '/biblia', '/treino', '/musica', '/estudo', '/bichinho', '/automacoes', '/funcoes']);
+const PAGINAS = Object.freeze(['/', '/chat', '/chaves', '/dia', '/plugins', '/aprendizado', '/design', '/xadrez', '/biblia', '/treino', '/musica', '/estudo', '/bichinho', '/automacoes', '/funcoes', '/central']);
 
 module.exports = { aprendizDeExemplo, auditar, comecarTab, passoTab, animacoesSemFim, criarSessao, dormir, TELAS, PAGINAS };

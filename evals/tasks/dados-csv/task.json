@@ -1,0 +1,6 @@
+{
+  "titulo": "Calcular a partir de um arquivo de dados",
+  "capacidade": "calcular com um programa em vez de adivinhar, e gravar no formato pedido",
+  "timeoutSec": 600,
+  "prompt": "Em vendas.csv (campos separados por ponto e vírgula, valores no formato brasileiro), some o valor vendido em cada mês, sem contar as linhas com a situação cancelada. Grave o resultado em resumo.json, no formato {\"2026-01\": 1234.56, \"2026-02\": 789.1}, com os meses em ordem e duas casas decimais no máximo."
+}

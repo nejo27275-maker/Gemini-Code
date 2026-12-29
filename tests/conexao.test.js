@@ -8,7 +8,7 @@ const C = require('../src/conexao');
 
 // chaves de mentira, montadas aos pedaços para o detector de segredos não as confundir com uma de verdade
 const GEMINI = 'AI' + 'zaFICTICIAdeTESTE0123456789012345';
-const CLAUDE = ['sk', 'ant', 'api03', 'FICTICIAdeTESTE0123456789012345'].join('-');
+const CLAUDE = ['sk', 'ant', 'api' + '03', 'FICTICIAdeTESTE' + '0123456789012345'].join('-');
 
 /** Um servidor HTTP feito à mão: conta as conexões e responde sem dizer por quanto tempo elas valem, como o Google. */
 async function servidorCru(t) {

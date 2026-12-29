@@ -1,28 +1,21 @@
 'use strict';
+// As integrações do servidor e o estado de cada uma: pronta, faltando configurar, ou que ainda não existe aqui (e onde ela já
+// funciona). É só leitura: não há botão de ligar o que não faria nada.
 const B = require('./_lib');
-const googleConfigurado = () => ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REDIRECT_URI','GC_TOKEN_ENCRYPTION_KEY','KV_REST_API_URL','KV_REST_API_TOKEN'].every(k => Boolean(process.env[k]));
-const CATALOGO = [
-  { id: 'google', nome: 'Google Agenda, Tarefas e Gmail', descricao: 'Leitura dos seus compromissos, tarefas e e-mails não lidos.', configuravel: true },
-  { id: 'gemini', nome: 'Gemini', descricao: 'Usa a chave já configurada na aba Chave.', configuravel: false },
-  { id: 'openai', nome: 'OpenAI', descricao: 'Provedor opcional; requer credencial própria no servidor.', configuravel: true },
-  { id: 'anthropic', nome: 'Claude', descricao: 'Provedor opcional; requer credencial própria no servidor.', configuravel: true },
-  { id: 'mcp', nome: 'Conectores MCP', descricao: 'Conectores externos; cada conector exige configuração e permissões.', configuravel: true }
-];
+
+const CATALOGO = Object.freeze([
+  { id: 'google', nome: 'Google Agenda, Tarefas e Gmail', descricao: 'Só leitura: os seus compromissos, as tarefas e quantos e-mails não lidos.', estado: () => (B.faltam([...B.PARA_ABRIR, ...B.PARA_O_GOOGLE]).length ? 'falta' : 'pronto') },
+  { id: 'gemini', nome: 'Gemini', descricao: 'A chave fica cifrada no seu navegador (página Chaves) e não passa por este servidor.' },
+  { id: 'ias', nome: 'OpenAI, Claude e outras IAs', descricao: 'No chat, com a sua chave (página Chaves). As chaves não passam por este servidor.' },
+  { id: 'mcp', nome: 'Conectores MCP', descricao: 'No gemini-code instalado no aparelho (gemini-code mcp).' },
+]);
+
 module.exports = async function handler(req, res) {
   try {
     if (!B.sameOrigin(req)) return B.send(res, 403, { erro: 'Origem não permitida.' });
-    const user = B.requireSession(req), key = 'gc:plugins:' + user;
-    if (req.method === 'GET') {
-      const ligados = await B.read(key, ['gemini']);
-      return B.send(res, 200, { plugins: CATALOGO.map(p => ({ ...p, ligado: ligados.includes(p.id), pronto: p.id === 'gemini' || (p.id === 'google' && googleConfigurado()) })) });
-    }
-    if (req.method !== 'POST') { res.setHeader('allow', 'GET, POST'); return B.send(res, 405, { erro: 'Método não permitido.' }); }
-    const { id, ligado } = B.body(req);
-    if (!CATALOGO.some(p => p.id === id)) return B.send(res, 404, { erro: 'Plugin não encontrado.' });
-    if (ligado && id !== 'gemini' && id !== 'google') return B.send(res, 409, { erro: 'Este conector ainda precisa de uma integração própria; não será marcado como funcional antes disso.' });
-    const ligados = await B.read(key, ['gemini']);
-    const next = ligado ? [...new Set([...ligados, id])] : ligados.filter(x => x !== id);
-    await B.write(key, next);
-    return B.send(res, 200, { plugins: CATALOGO.map(p => ({ ...p, ligado: next.includes(p.id), pronto: p.id === 'gemini' || (p.id === 'google' && Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)) })) });
+    if (req.method !== 'GET') { res.setHeader('allow', 'GET'); return B.send(res, 405, { erro: 'Método não permitido.' }); }
+    B.requireSession(req);
+    await B.limitar(req);
+    return B.send(res, 200, { plugins: CATALOGO.map(({ estado, ...p }) => ({ ...p, estado: estado ? estado() : 'fora' })) });
   } catch (e) { return B.handleError(res, e); }
 };

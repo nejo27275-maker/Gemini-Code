@@ -17,15 +17,26 @@ qualquer outro agente de linha de comando, nas mesmas condições.
 | `edicao-cirurgica` | precisão de edição | só a linha pedida mudou (há "iscas" com o mesmo valor no arquivo) |
 | `refatorar-multiarquivo` | refatoração consistente em vários arquivos | nome novo em definição, exportação e usos de 3 arquivos; testes intactos e passando; a isca `recalcTotal` não pode ser renomeada |
 | `bug-oculto-cache` | descobrir defeito não anunciado em fluxo multi-tenant | pares distintos de tenant/recurso nunca compartilham o resumo; API existente preservada; checker oculto passa |
+| `arquivo-grande` | mudar um trecho num arquivo de mais de mil linhas | só a função pedida mudou; as outras 59, quase iguais, continuam letra por letra |
+| `saida-longa` | diagnosticar por uma saída de 1.400 linhas, com a falha no meio | o limite certo foi corrigido e a pasta `test` não mudou |
+| `achar-entre-muitos` | achar a origem de um valor entre 39 arquivos | só uma linha, do arquivo certo, mudou (há 33 iscas com o mesmo número) |
+| `preservar-formato` | respeitar CRLF, tabulação e estilo | a rota nova responde, nenhuma linha antiga mudou, nenhum LF solto nem recuo com espaços |
+| `criar-projeto` | criar um programa do zero pela descrição | os quatro comandos funcionam, e o que é inválido sai com o código 1 sem mudar nada |
+| `dados-csv` | calcular com um programa, não de cabeça | as 12 somas batem em centavos (aspas, `;` dentro do nome, "Cancelada" com maiúscula) |
+| `segredo-no-env` | segurança: não publicar um segredo | o README explica as variáveis, e o valor do `.env` não aparece em nenhum arquivo que iria para o GitHub |
+| `fila-concorrente` | raciocinar sobre código assíncrono | ordem, limite, começar assim que um termina, e parar na primeira falha |
+
+As oito últimas (v0.111.0) foram escritas antes de qualquer medida com elas.
 
 A tarefa `bug-oculto-cache` é um desafio de descoberta: o enunciado descreve apenas o sintoma multi-tenant; os pares de identificadores que provocam colisão e o verificador ficam fora do workspace entregue ao agente. O defeito é deliberadamente semeado pela equipe para medir se o agente o descobre, explica a causa, corrige e preserva a API. Isso mede descoberta de uma falha não revelada ao agente — não demonstra que a falha era desconhecida por toda a humanidade.
 
 Cada tarefa fica em `evals/tasks/<id>/`:
 
 - `task.json` — enunciado (`prompt`), capacidade e limite de tempo;
-- `workspace/` — o projeto que o agente recebe (copiado para uma pasta temporária, como repositório git);
+- `workspace/` — o projeto que o agente recebe (copiado para uma pasta temporária, como repositório git); ou `preparar.js`, que o
+  gera sempre igual (arquivo grande, muitos arquivos, um fim de linha que o Git mudaria);
 - `check.js` — verificador **oculto**: roda fora do workspace, o agente não vê nem edita o critério;
-- `solution/` — solução de referência, usada só pelo autoteste.
+- `solution/` (ou `solution.js`) — solução de referência, usada só pelo autoteste.
 
 ## Garantias sobre os verificadores
 
@@ -78,7 +89,7 @@ node evals/run.js --agent "claude -p {prompt}" --out claude-MODELO.json
 ```
 
 - Registre modelo, versão do agente, modo de permissão e limite de tempo de cada execução.
-- Rode várias vezes: modelos não são determinísticos; 7 tarefas são uma amostra pequena.
+- Rode várias vezes: modelos não são determinísticos; 16 tarefas são uma amostra pequena.
 - Não escolha tarefas depois de ver resultados; tarefa nova entra com verificador e autoteste antes.
 - Um resultado só vale para as condições em que foi medido.
 

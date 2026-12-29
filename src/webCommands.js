@@ -43,9 +43,9 @@ const CSP_APP_AOVIVO = `${CSP_AOVIVO}; frame-ancestors 'none'`;
 const HOSTS_SERVICOS = 'https://api.open-meteo.com https://www.googleapis.com https://gmail.googleapis.com https://tasks.googleapis.com';
 const CSP_SERVICOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_SERVICOS}`);
 const CSP_APP_SERVICOS = `${CSP_SERVICOS}; frame-ancestors 'none'`;
-// v0.111.0: a Central chama as próprias funções serverless (/api/gc-backend) além dos serviços Google.
-const CSP_CENTRAL = CSP_SERVICOS.replace('connect-src https://generativelanguage.googleapis.com', "connect-src 'self' https://generativelanguage.googleapis.com");
-const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes', '/central']);
+// v0.111.0: a Central fala só com o servidor do próprio site (api/gc-backend, as funções da Vercel); com o Google fala ele
+const CSP_CENTRAL = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', "connect-src 'self'");
+const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes']);
 // v0.105.0: as outras IAs (src/ias.js: só os endereços oficiais fixos da tabela) respondem no chat e no modo voz; a página
 // Chaves confere a chave delas. Nenhuma outra página fala com essas empresas.
 const HOSTS_IAS = [...new Set(Object.values(require('./ias').IAS).map((ia) => new URL(ia.base).origin))].join(' ');
@@ -105,7 +105,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'minha-voz.html': 'minha-voz.html', // v0.110.0: a cópia da própria voz (ElevenLabs), com a frase de autorização
   'oficina.html': 'oficina.html', // v0.110.0: as ferramentas sem IA (golpe, senha, cofre, foto, holograma, vídeo, prancheta...)
   'aliados.html': 'aliados.html', // v0.110.0: os aliados (agentes com papel, memória e arquivos próprios)
-  'central.html': 'central.html', // v0.111.0: Central web serverless para Google, automações e plugins
+  'central.html': 'central.html', // v0.111.0: o que fica no servidor do site (o Google que não cai, as ideias de automação)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -248,8 +248,6 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  * comum.js; um script do motor que a página já carregava depois (o segredos-nucleo do chat) sai, para rodar uma vez só.
  */
 function paginaWeb(nome, html) {
-  // A Central é uma página serverless independente: tem CSP e scripts próprios, sem o motor do chat.
-  if (nome === 'central.html') return html;
   const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
@@ -707,5 +705,5 @@ module.exports = {
   CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
-  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
+  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_CENTRAL, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
 };

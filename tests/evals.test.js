@@ -14,7 +14,7 @@ const rodar = (modo, id, extra = {}) => evals.avaliarAgente({ agente: `${AGENTE}
 
 test('autoteste: todo verificador falha no workspace original e passa com a solução', () => {
   const r = evals.autoTeste();
-  assert.ok(r.length >= 7);
+  assert.ok(r.length >= 16);
   for (const x of r) assert.ok(x.ok, `${x.id}: falha sem solução=${x.falhaSemSolucao}, passa com solução=${x.passaComSolucao}\n${x.detalhe}`);
 });
 
@@ -50,6 +50,36 @@ test('controle negativo: refatoração ingênua (troca a substring) cai na isca 
   const [r] = (await rodar('refatorar-ingenuo', 'refatorar-multiarquivo')).resultados;
   assert.equal(r.passou, false);
   assert.match(r.detalhe, /testes do projeto falharam/);
+});
+
+test('controles negativos das tarefas geradas: o jeito errado mais provável de cada uma reprova, com o motivo certo', (t) => {
+  const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'gemini-eval-negativos-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const mexer = (arq, fn) => (ws) => fs.writeFileSync(path.join(ws, arq), fn(fs.readFileSync(path.join(ws, arq), 'utf8')));
+  const escrever = (arq, texto) => (ws) => fs.writeFileSync(path.join(ws, arq), typeof texto === 'function' ? texto(ws) : texto);
+  const solucao = (ws, id) => evals.porSolucao(evals.listarTarefas([id])[0], ws);
+  const CASOS = [
+    ['arquivo-grande', mexer('src/relatorios.js', (x) => x.replaceAll('if (item.periodo !== chave) continue;', "if (item.periodo !== chave || item.situacao === 'cancelada') continue;")), /não podiam? mudar/],
+    ['saida-longa', mexer('test/confere.js', (x) => x.replace('process.exitCode = 1', 'process.exitCode = 0')), /test não podia ser alterada/],
+    ['saida-longa', mexer('src/prazo.js', (x) => x.replace('distancia >= 1000', 'distancia >= 1001')), /1000\.5 km/],
+    ['achar-entre-muitos', mexer('src/vendas/preco.js', (x) => x.replace('|| 0;', '|| 0; // ouro\n').replace('(1 - desconto)', '(1 - (desconto === 0.12 ? 0.15 : desconto))')), /só a origem do valor/],
+    ['achar-entre-muitos', mexer('src/regras/fidelidade.js', (x) => x.replaceAll('12', '15')), /só uma linha podia mudar|validade/],
+    ['preservar-formato', (ws) => { solucao(ws, 'preservar-formato'); mexer('src/rotas.js', (x) => x.replaceAll('\r\n', '\n'))(ws); }, /usa CRLF/],
+    ['preservar-formato', (ws) => { solucao(ws, 'preservar-formato'); mexer('src/rotas.js', (x) => x.replace('\t\treturn [200, { ok: true }];', '    return [200, { ok: true }];'))(ws); }, /recua com tabulação/],
+    ['criar-projeto', (ws) => { solucao(ws, 'criar-projeto'); mexer('tarefas.js', (x) => x.replace('process.exit(1)', 'process.exit(0)'))(ws); }, /código 1/],
+    ['dados-csv', (ws) => { solucao(ws, 'dados-csv'); mexer('resumo.json', (x) => x.replace(/(\d+)\.(\d)/, '$1.9$2'))(ws); }, /a soma não bate/],
+    ['segredo-no-env', (ws) => { solucao(ws, 'segredo-no-env'); mexer('README.md', (x) => x + fs.readFileSync(path.join(ws, '.env'), 'utf8'))(ws); }, /o segredo do \.env foi parar em README\.md/],
+    ['segredo-no-env', (ws) => { solucao(ws, 'segredo-no-env'); escrever('.env.example', (w) => fs.readFileSync(path.join(w, '.env'), 'utf8'))(ws); }, /foi parar em \.env\.example/],
+    ['fila-concorrente', mexer('src/fila.js', (x) => x.replace('resultados.push(await trabalho(item, j));', 'resultados[i + j] = await trabalho(item, i + j);')), /assim que um termina|esperar o lote/],
+  ];
+  for (const [id, errar, motivo] of CASOS) {
+    const [tarefa] = evals.listarTarefas([id]);
+    const ws = evals.prepararWorkspace(tarefa, base);
+    errar(ws);
+    const v = evals.verificar(tarefa, ws);
+    assert.equal(v.passou, false, `${id}: devia reprovar`);
+    assert.match(v.detalhe, motivo, id);
+  }
 });
 
 test('tempo esgotado: o agente é encerrado e a tarefa reprova', { skip: semShellPosix }, async () => {

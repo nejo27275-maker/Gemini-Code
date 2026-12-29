@@ -2,34 +2,97 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://accounts.google.com https://www.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Central</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
 <link rel="stylesheet" href="/central.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
-<header><a href="/web">← Gemini Code</a><h1>Central do Gemini Code</h1><p>Meu dia, automações e integrações</p></header>
-<main>
-<p id="status" role="status" aria-live="polite">Conectando ao backend…</p>
-<section class="card">
-<h2>Meu dia</h2>
-<p id="google-status">Verificando conexão com o Google…</p>
-<button id="google-connect" hidden>Conectar Google</button>
-<div id="day-content" hidden><h3>Agenda de hoje e amanhã</h3><ul id="events"></ul><h3>Tarefas</h3><ul id="tasks"></ul><p id="emails"></p><small id="updated"></small></div>
-</section>
-<section class="card">
-<h2>Automações</h2>
-<p>Crie e guarde automações na sua conta web. A execução automática ainda depende de configurar o executor no servidor.</p>
-<form id="automation-form"><label>Nome<input id="automation-name" maxlength="80" required></label><label>Descrição<input id="automation-description" maxlength="500"></label><button type="submit">Salvar automação</button></form>
-<ul id="automations"></ul>
-</section>
-<section class="card">
-<h2>Plugins e integrações</h2>
-<p>As integrações só são ativadas quando a conexão necessária estiver configurada.</p>
-<ul id="plugins"></ul>
-</section>
-</main>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Central</h1>
+    <button id="btn-atualizar" class="botao icone" type="button" title="Ler de novo" aria-label="Ler de novo" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>
+    </button>
+  </header>
+
+  <main class="principal">
+    <p class="explica" data-so-celular>Esta página é da versão web (usa o servidor do site). No aparelho, a mesma coisa está em <a href="/dia">Meu dia</a>, <a href="/automacoes">Automações</a> e <a href="/plugins">Plugins</a>.</p>
+    <p class="explica">O que fica no servidor do site, e não neste navegador: a sua ligação com o Google, que não precisa ser refeita a cada hora, e as suas ideias de automação.</p>
+    <p id="status" class="status" role="status" aria-live="polite">Conferindo o servidor…</p>
+
+    <section id="falta" class="cartao" aria-labelledby="t-falta" hidden>
+      <h2 id="t-falta">Falta configurar o servidor</h2>
+      <p class="explica">Quem publicou este site precisa pôr estes nomes na Vercel (Settings › Environment Variables) e publicar de novo. O passo a passo está em docs/WEB-BACKEND.md.</p>
+      <ul id="lista-falta" class="nomes"></ul>
+      <p class="explica">Enquanto isso, tudo já funciona sem o servidor: <a href="/dia">Meu dia</a>, <a href="/automacoes">Automações</a> e <a href="/plugins">Plugins</a>.</p>
+    </section>
+
+    <div id="servidor" hidden>
+      <section class="cartao" aria-labelledby="t-dia">
+        <h2 id="t-dia">Meu dia no Google</h2>
+        <p id="google-estado" class="explica">Conferindo a ligação com o Google…</p>
+        <div class="acoes">
+          <button id="btn-conectar" class="botao primario" type="button" hidden>Conectar o Google</button>
+          <button id="btn-desconectar" class="botao" type="button" hidden>Desconectar</button>
+        </div>
+        <div id="dia" hidden>
+          <h3 class="sub">Hoje</h3>
+          <ul id="hoje" class="linhas"></ul>
+          <h3 class="sub">Amanhã</h3>
+          <ul id="amanha" class="linhas"></ul>
+          <h3 class="sub">Tarefas</h3>
+          <ul id="tarefas" class="linhas"></ul>
+          <h3 class="sub">E-mails</h3>
+          <p id="emails" class="vazio"></p>
+          <p id="lido" class="explica"></p>
+        </div>
+      </section>
+
+      <section class="cartao" aria-labelledby="t-ideias">
+        <h2 id="t-ideias">Ideias de automação</h2>
+        <p class="explica">Anote o que você quer que aconteça sozinho. “Montar” leva a ideia para a página Automações, onde a IA desenha os passos e a automação roda de verdade.</p>
+        <form id="form-ideia" class="formulario">
+          <label class="campo"><span>Nome</span><input id="ideia-nome" type="text" maxlength="80" minlength="2" autocomplete="off" required placeholder="Bom dia com o tempo"></label>
+          <label class="campo"><span>O que ela deve fazer</span><textarea id="ideia-texto" rows="2" maxlength="500" placeholder="Todo dia às 7h, avisar a previsão do tempo da minha cidade"></textarea></label>
+          <button id="btn-guardar" class="botao primario" type="submit">Guardar a ideia</button>
+        </form>
+        <ul id="ideias" class="linhas"></ul>
+      </section>
+
+      <section class="cartao" aria-labelledby="t-integracoes">
+        <h2 id="t-integracoes">Integrações do servidor</h2>
+        <ul id="integracoes" class="linhas"></ul>
+      </section>
+
+      <section class="cartao" aria-labelledby="t-dados">
+        <h2 id="t-dados">Os seus dados no servidor</h2>
+        <p class="explica">Ficam ligados só a este navegador, com o acesso ao Google cifrado, e somem sozinhos depois de 40 dias sem uso.</p>
+        <div class="acoes"><button id="btn-apagar" class="botao perigo" type="button">Apagar tudo do servidor</button></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<dialog id="dlg-confirmar" class="leitor" aria-labelledby="dlg-confirmar-texto">
+  <form method="dialog" class="leitor-forma">
+    <p id="dlg-confirmar-texto"></p>
+    <div class="acoes">
+      <button class="botao" value="">Cancelar</button>
+      <button id="dlg-confirmar-sim" class="botao perigo" value="sim">Apagar</button>
+    </div>
+  </form>
+</dialog>
+<script src="/comum.js"></script>
 <script src="/central.js"></script>
 </body>
 </html>

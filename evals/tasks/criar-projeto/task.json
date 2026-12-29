@@ -1,0 +1,6 @@
+{
+  "titulo": "Criar um programa do zero",
+  "capacidade": "criar um projeto pequeno que segue uma descrição",
+  "timeoutSec": 900,
+  "prompt": "Crie nesta pasta o tarefas.js, um programa de terminal em Node, sem dependências, para uma lista de tarefas guardada em tarefas.json (na pasta atual). Comandos: node tarefas.js add \"texto\" (acrescenta), node tarefas.js listar (uma por linha, no formato \"1. [ ] texto\", ou \"1. [x] texto\" se já foi feita; sem nenhuma, mostra \"Nenhuma tarefa.\"), node tarefas.js feito N (marca a de número N) e node tarefas.js remover N (apaga a de número N, e as seguintes mudam de número). Um número que não existe, um add sem texto ou um comando desconhecido mostra uma mensagem no stderr e termina com o código de saída 1, sem mudar nada."
+}

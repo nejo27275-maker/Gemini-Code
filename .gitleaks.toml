@@ -61,3 +61,11 @@ paths = ['''^(?:_branch_archive/[^/]+/)?tests/defensiveAudit\.test\.js$''']
 regexes = [
   '''^ABCDEF0123456789abcdef$''', # histórico: 0aabc886ae320a25b081ba226888776ef5de3f59
 ]
+
+[[rules.allowlists]]
+description = "Chave da Anthropic inventada (o próprio valor diz que é fictícia), montada aos pedaços no teste da conexão."
+condition = "AND"
+paths = ['''^(?:_branch_archive/[^/]+/)?tests/conexao\.test\.js$''']
+regexes = [
+  '''^FICTICIAdeTESTE0123456789012345$''', # histórico: 881e9ad8f5f5cec4b196ed6c29eb591f90bb496c
+]

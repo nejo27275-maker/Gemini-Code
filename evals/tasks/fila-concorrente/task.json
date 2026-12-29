@@ -1,0 +1,6 @@
+{
+  "titulo": "Consertar uma fila de trabalhos concorrentes",
+  "capacidade": "raciocinar sobre código assíncrono",
+  "timeoutSec": 600,
+  "prompt": "Em src/fila.js, emLotes(itens, limite, trabalho) deveria: devolver os resultados na mesma ordem dos itens; nunca ter mais do que `limite` trabalhos ao mesmo tempo, começando o próximo assim que um termina; e, se um trabalho falhar, rejeitar com o erro dele e não começar mais nenhum. Hoje ela não faz isso. Corrija, sem mudar o nome nem os parâmetros."
+}

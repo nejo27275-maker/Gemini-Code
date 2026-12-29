@@ -189,6 +189,8 @@ jobs:
           sudo modprobe vivid n_devs=1 node_types=0x1 num_inputs=1 input_types=0x0
           for _ in $(seq 20); do [ -e /dev/video0 ] && break; sleep 0.5; done
           if [ -e /dev/video0 ]; then
+            # o udev ainda pode estar pondo as permissões dele: sem esperar, ele desfazia este chmod
+            sudo udevadm settle --timeout=20
             sudo chmod a+rw /dev/video*
             grep . /sys/class/video4linux/*/name /sys/class/video4linux/*/index
             echo 'disponivel=true' >> "$GITHUB_OUTPUT"
@@ -206,17 +208,11 @@ jobs:
           "módulo: $($m.FullName)"
           $p = Start-Process regsvr32.exe -ArgumentList '/s', "`"$($m.FullName)`"" -PassThru -Wait; "regsvr32: $($p.ExitCode)"
           python -m pip install --quiet --only-binary=:all: --disable-pip-version-check pyvirtualcam==0.15.0 numpy==2.3.5
-          # LABORATÓRIO (sai quando a webcam passar): o que o ffmpeg vê com a câmera mandando imagem, e sem ninguém mandando
+          # a câmera existe mesmo nesta máquina? O ffmpeg tira uma foto dela, com alguém mandando imagem
           $p = Start-Process python -ArgumentList '-I', 'tests/fixtures/cameraDoWindows.py' -WindowStyle Hidden -PassThru
           Start-Sleep 6
-          "ligada: $(-not $p.HasExited)"
-          cmd /c "ffmpeg -hide_banner -y -loglevel debug -f dshow -video_size 1280x720 -i video=`"OBS Virtual Camera`" -frames:v 1 $env:RUNNER_TEMP\um.jpg 2>&1" | Select-Object -Last 45
-          cmd /c "ffmpeg -hide_banner -y -loglevel debug -f dshow -i video=`"OBS Virtual Camera`" -frames:v 1 $env:RUNNER_TEMP\dois.jpg 2>&1" | Select-Object -Last 30
-          "ainda ligada: $(-not $p.HasExited)"
+          cmd /c "ffmpeg -hide_banner -y -f dshow -video_size 1280x720 -i video=`"OBS Virtual Camera`" -frames:v 1 $env:RUNNER_TEMP\um.jpg 2>&1" | Select-Object -Last 12
           Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
-          Start-Sleep 1
-          cmd /c "ffmpeg -hide_banner -list_options true -f dshow -i video=`"OBS Virtual Camera`" 2>&1"
-          Get-Item "$env:RUNNER_TEMP\um.jpg", "$env:RUNNER_TEMP\dois.jpg" -ErrorAction SilentlyContinue | Select-Object Name, Length
           $disponivel = Test-Path "$env:RUNNER_TEMP\um.jpg"
           "disponivel=$($disponivel.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           exit 0

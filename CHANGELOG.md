@@ -1,3 +1,43 @@
+## 0.111.0 — a Central que funciona, tudo ligando junto com o computador, e os testes verdes de novo
+
+**A Central (`/central`) agora faz o que diz**
+
+- **O Google não cai mais a cada hora:** pela Central, a agenda de hoje e de amanhã, as tarefas e quantos e-mails não lidos ficam
+  ligados até você desconectar. Só leitura.
+- **Os botões que não ligavam nada saíram.** Uma ideia de automação vai, com um toque em **Montar**, para a página Automações,
+  onde a IA desenha os passos e ela roda de verdade.
+- **Os seus dados no servidor:** somem sozinhos com 40 dias sem uso, e um botão apaga tudo na hora, também o acesso no Google.
+- **O fuso certo:** "hoje" era o dia de Londres; agora é o do seu aparelho.
+- **Sem servidor configurado,** a página diz os nomes que faltam na Vercel e onde fazer cada coisa sem ele. Guia:
+  `docs/WEB-BACKEND.md`.
+
+**Lembretes e automações ligando junto com o computador** (Windows, Mac e Linux; no celular já ligavam, pelo Termux:Boot)
+
+- Um toque em **Ligar junto com o computador** (nas páginas Automações e Meu dia), ou `gemini-code routines boot`. Não pede senha, e
+  `routines boot remover` tira.
+- `gemini-code routines ligar` põe o serviço em segundo plano, sem prender o terminal; `routines reiniciar` troca para a versão nova
+  depois de atualizar.
+- **O ícone do computador** tenta o navegador seguinte quando o primeiro abre mas não chega à página; antes, podia não aparecer nada.
+
+**Instalar e atualizar sem medo**
+
+- **`gemini-code atualizar` confere a versão nova antes de ficar com ela:** se ela não abrir no seu aparelho, volta sozinho
+  para a de antes. Se ela precisar de um Node mais novo, avisa e não muda nada. Se as dependências mudaram, instala.
+- **O README** diz em uma tela o que é, como instalar e como fica. `docs/GUIA.md` tem um exemplo de cada função principal, e os
+  marcados rodam de verdade na suíte. O texto antigo está inteiro em `docs/HISTORICO.md`.
+
+**Consertos**
+
+- **O texto pela metade não some mais** se você trocar de app enquanto a página abre: ela gravava a caixa ainda vazia por cima
+  do que você tinha escrito.
+- **Com as animações do aparelho desligadas,** cada mudança na tela vale na hora.
+- **O topo do chat numa janela média** (1200 px, com os aliados) cortava o nome das escolhas; agora cada uma aparece inteira.
+- **Comando em segundo plano com segredos:** a última linha da saída podia faltar logo depois de ele terminar.
+- **No Mac,** fechar uma janela que já tinha fechado dizia que faltava permissão; agora diz que ela já não está aberta.
+- **Marcar a prova sem o ano:** em dezembro, `--prova 10/02` agora é o fevereiro que vem; antes dizia que já tinha passado.
+- **Voz ao vivo:** a confirmação do plano grátis vem antes do botão de começar, e uma chave sem o modelo mais novo usa o 3.8, que a
+  tabela do Google também põe no plano grátis.
+
 ## 0.110.0 — todas as funções já criadas, agora também no site
 
 **O que só existia no celular, em branches paradas ou no terminal, agora abre no site** (a página **Todas as funções** lista
@@ -46,29 +86,15 @@
   `avisarAoTerminar` na config muda os segundos; 0 desliga.
 - **A trava dos arquivos protegidos ficou 3 vezes mais rápida** (1,46 ms → 0,49 ms por arquivo, medido no mesmo computador),
   com o mesmo resultado. Era ela que fazia a engenharia reversa estourar o tempo com a máquina ocupada.
-- **O texto pela metade não some mais** se você trocar de app enquanto a página abre: ela gravava a caixa ainda vazia por cima
-  do que você tinha escrito.
-- **Com as animações do aparelho desligadas,** cada mudança na tela vale na hora.
-- **O topo do chat numa janela média** (1200 px, com os aliados) cortava o nome das escolhas; agora cada uma aparece inteira.
-- **Comando em segundo plano com segredos:** a última linha da saída podia faltar logo depois de ele terminar.
-- **No Mac,** fechar uma janela que já tinha fechado dizia que faltava permissão; agora diz que ela já não está aberta.
-- **Marcar a prova sem o ano:** em dezembro, `--prova 10/02` agora é o fevereiro que vem; antes dizia que já tinha passado.
 - **`<br>` no título de uma tabela** quebra a linha, também quando a IA manda a marca já escapada (`&lt;br&gt;`).
 
-**Instalar com um comando, e atualizar sem medo**
+**Instalar com um comando**
 
 - **Uma linha instala tudo:** `instalar.sh` no Termux, no Linux e no Mac; `instalar.ps1` no Windows. Se faltar o Node 22 ou
   o Git, ele diz e pergunta antes. No Linux e no Mac, o Node vem do nodejs.org, conferido pelo SHA-256, numa pasta só dele.
 - **Cada erro diz o que houve e o que fazer.** Rodar de novo atualiza e não apaga nada seu; um download cortado no meio não
   instala pela metade.
-- **`gemini-code atualizar` confere a versão nova antes de ficar com ela:** se ela não abrir no seu aparelho, volta sozinho
-  para a de antes. Se ela precisar de um Node mais novo, avisa e não muda nada. Se as dependências mudaram, instala.
 - **Testado em máquinas limpas do GitHub** (Windows, Mac e Linux) a cada mudança: `.github/workflows/instalar.yml`.
-
-**README e guia novos**
-
-- O README diz em uma tela o que é, como instalar e como fica. `docs/GUIA.md` tem um exemplo de cada função principal, e os
-  marcados rodam de verdade na suíte. O texto antigo está inteiro em `docs/HISTORICO.md`.
 
 **Voz ao vivo 1.0**
 

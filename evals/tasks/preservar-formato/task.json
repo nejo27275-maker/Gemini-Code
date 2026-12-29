@@ -1,0 +1,6 @@
+{
+  "titulo": "Editar sem estragar o formato do arquivo",
+  "capacidade": "respeitar fim de linha (CRLF), tabulação e estilo do arquivo",
+  "timeoutSec": 600,
+  "prompt": "Em src/rotas.js, acrescente a rota GET /saude, que responde 200 com { ok: true }, do mesmo jeito das outras rotas do arquivo. Não mude mais nada."
+}

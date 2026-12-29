@@ -1,1 +1,13 @@
-*{box-sizing:border-box}body{margin:0;background:#101426;color:#f3f5ff;font:16px system-ui,sans-serif}header,main{max-width:850px;margin:auto;padding:20px}header a{color:#a9c5ff}h1{margin-bottom:4px}header p,small{color:#aeb8d3}section.card{background:#1b2340;border:1px solid #344064;border-radius:16px;padding:18px;margin:16px 0}h2{margin-top:0}button{background:#7898ff;color:#101426;border:0;border-radius:10px;padding:10px 14px;font-weight:650;cursor:pointer;margin:6px 6px 6px 0}button.secondary{background:#3a4669;color:#fff}button.danger{background:#8b4054;color:white}input{display:block;width:100%;padding:11px;border-radius:9px;border:1px solid #566487;background:#101a32;color:white;margin:6px 0 12px}form{max-width:520px}label{display:block;margin:10px 0}li{padding:10px 0;border-bottom:1px solid #35405f;list-style:none}ul{padding:0}#status{padding:10px 14px;border-radius:10px;background:#222e50}#status.error{background:#542b3a}.muted{color:#aeb8d3}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.pill{font-size:12px;color:#cbd6f5}
+/* central.css — a Central da versão web (as cores, os cartões e as linhas vêm do dia.css e do sistema.css) */
+.nomes { margin: 8px 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.campo textarea { width: 100%; resize: vertical; }
+#ideias { margin-top: 14px; }
+.linhas > li.sem-hora { grid-template-columns: minmax(0, 1fr) auto; }
+.linhas > li.feita .principal-texto { color: var(--texto-2); text-decoration: line-through; }
+.selo.pronto { color: var(--ok); background: var(--superficie-2); }
+.selo.falta { color: var(--alerta); background: var(--alerta-fundo); }
+.selo.breve { color: var(--texto-2); background: var(--superficie-2); }
+@media (max-width: 560px) {
+  .linhas > li.sem-hora { grid-template-columns: minmax(0, 1fr); }
+  .linhas > li.sem-hora .acoes { margin-top: 6px; }
+}

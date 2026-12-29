@@ -110,7 +110,7 @@ const ARQUIVOS = Object.freeze({
   '/plugins': ['plugins.html', HTML],
   '/plugins.js': ['plugins.js', JS],
   '/plugins.css': ['plugins.css', CSS],
-  // v0.111.0: central web para integrações, agenda, tarefas, e-mails e automações serverless.
+  // v0.111.0: a Central (o servidor da versão web); aqui a página só diz onde está a mesma coisa no aparelho
   '/central': ['central.html', HTML],
   '/central.js': ['central.js', JS],
   '/central.css': ['central.css', CSS],

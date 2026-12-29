@@ -50,10 +50,22 @@ function git(ws, args) {
   });
 }
 
+/**
+ * Põe na pasta `ws` os arquivos de uma tarefa: a pasta `<nome>/` dela, copiada, e/ou o que o `<script>.js` dela gera (para um
+ * arquivo grande, muitos arquivos ou um fim de linha que o Git mudaria; sempre igual em toda máquina).
+ */
+function montar(tarefa, ws, nome, script = nome) {
+  const pasta = path.join(tarefa.dir, nome);
+  const gerador = path.join(tarefa.dir, `${script}.js`);
+  if (fs.existsSync(pasta)) fs.cpSync(pasta, ws, { recursive: true });
+  if (fs.existsSync(gerador)) require(gerador)(ws);
+}
+const porSolucao = (tarefa, ws) => montar(tarefa, ws, 'solution');
+
 /** Cópia nova do workspace, como repositório git (para o agente poder usar diff/restore). */
 function prepararWorkspace(tarefa, base) {
   const ws = fs.mkdtempSync(path.join(base, `${tarefa.id}-`));
-  fs.cpSync(path.join(tarefa.dir, 'workspace'), ws, { recursive: true });
+  montar(tarefa, ws, 'workspace', 'preparar');
   if (git(ws, ['init', '-q']).status === 0) {
     git(ws, ['add', '-A']);
     // Sem assinatura nem hooks do git global do usuário (podem pedir senha ou falhar).
@@ -75,7 +87,7 @@ function autoTeste({ ids, base = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-c
   const resultados = listarTarefas(ids).map((tarefa) => {
     const ws = prepararWorkspace(tarefa, base);
     const antes = verificar(tarefa, ws);
-    fs.cpSync(path.join(tarefa.dir, 'solution'), ws, { recursive: true });
+    porSolucao(tarefa, ws);
     const depois = verificar(tarefa, ws);
     return { id: tarefa.id, ok: !antes.passou && depois.passou, falhaSemSolucao: !antes.passou, passaComSolucao: depois.passou, detalhe: depois.passou ? antes.detalhe : depois.detalhe };
   });
@@ -294,4 +306,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.message); process.exitCode = 2; });
 }
 
-module.exports = { listarTarefas, prepararWorkspace, verificar, autoTeste, avaliarAgente, lerArgs, separarComando, prepararComando, rodarAgente, main };
+module.exports = { listarTarefas, prepararWorkspace, porSolucao, verificar, autoTeste, avaliarAgente, lerArgs, separarComando, prepararComando, rodarAgente, main };

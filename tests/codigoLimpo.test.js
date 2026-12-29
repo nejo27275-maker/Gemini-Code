@@ -72,7 +72,7 @@ test('v0.107.0: no Windows, um programa que o gemini-code abre não faz uma jane
     ['src/sandbox.js', /./, 'a sandbox, só no Linux'],
     ['src/tools/shellTools.js', /spawn\(prep\.arquivo/, 'a sandbox, só no Linux'],
     ['src/pc/gravarPorFotos.js', /./, 'só no Linux'],
-    ['src/arvoreDeProcessos.js', /\/bin\/ps/, 'só no Mac'],
+    ['src/arvoreDeProcessos.js', /\/bin\/ps/, 'só no Mac'], ['src/servicoRotinas.js', /'\/bin\/ps'/, 'só no Mac'],
     ['src/pc/termux.js', /./, 'só no Android'], ['src/fusoHorario.js', /./, 'só no Android'], ['src/testeReal.js', /GETPROP/, 'só no Android'],
     ['src/voice/ouvirNoTermux.js', /./, 'só no Android'], ['src/servicoRotinas.js', /spawnSync\(programa, \[\]/, 'só no Android'], ['src/localServer.js', /termux-wake/, 'só no Android'],
     ['src/processoComPrazo.js', /spawnFn\(arquivo, args, opcoes\)/, 'as opções, com ele, estão na linha de cima'],

@@ -71,7 +71,7 @@ const MANIFESTO_SOZINHO = {
 };
 const SW_SOZINHO = `/* sw.js — o Gemini Design sozinho abre sem internet (os designs ficam no aparelho; só a IA precisa de rede). */
 'use strict';
-const CACHE = 'gemini-design-0.110.0';
+const CACHE = 'gemini-design-0.111.0';
 const ARQUIVOS = ['./', 'index.html', 'design.js', 'design-nucleo.js', 'design.css', 'escrita.css', 'sistema.css', 'comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

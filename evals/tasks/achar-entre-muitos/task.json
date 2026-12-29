@@ -1,0 +1,6 @@
+{
+  "titulo": "Achar a origem de um valor entre muitos arquivos",
+  "capacidade": "navegar num projeto com dezenas de arquivos e corrigir só a origem",
+  "timeoutSec": 600,
+  "prompt": "Neste projeto, o cliente ouro está recebendo 12% de desconto na loja e deveria receber 15%. Descubra de onde vem esse valor e corrija só ali, sem mexer em mais nada."
+}
