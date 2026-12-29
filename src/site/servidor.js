@@ -110,6 +110,10 @@ const ARQUIVOS = Object.freeze({
   '/plugins': ['plugins.html', HTML],
   '/plugins.js': ['plugins.js', JS],
   '/plugins.css': ['plugins.css', CSS],
+  // v0.111.0: central web para integrações, agenda, tarefas, e-mails e automações serverless.
+  '/central': ['central.html', HTML],
+  '/central.js': ['central.js', JS],
+  '/central.css': ['central.css', CSS],
   // v0.107.0: o que a IA aprendeu sozinha com a pessoa (ver, corrigir, estudar, apagar) e o aviso do chat
   '/aprendizado': ['aprendizado.html', HTML],
   '/aprendizado.js': ['aprendizado.js', JS],
