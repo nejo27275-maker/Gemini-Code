@@ -75,7 +75,7 @@ test('a trava: um serviço só; a trava velha (processo morto ou pid de outro pr
 
 test('a linha de comando de um serviço: o bin pelo caminho ou pelo nome, "routines service|servico|worker"', () => {
   const vivo = process.pid; // um pid vivo; a linha de comando vem do teste
-  const como = (argv) => sr.ehServico(vivo, { lerCmdline: () => `${argv.join('\0')}\0` });
+  const como = (argv) => sr.ehServico(vivo, { plataforma: 'linux', lerCmdline: () => `${argv.join('\0')}\0` });
   assert.equal(como(['node', '/data/data/com.termux/files/usr/bin/gemini-code', 'routines', 'service']), true);
   assert.equal(como(['node', '/home/x/gemini-code/bin/gemini-code.js', 'routines', 'servico', '--port', '0']), true);
   assert.equal(como(['node', 'C:\\x\\gemini-code.js', 'routines', 'worker']), true);
