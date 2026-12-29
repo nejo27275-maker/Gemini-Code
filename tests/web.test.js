@@ -1202,12 +1202,12 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
     assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
     const scripts = scriptsDe(html);
-    // v0.112.0: a página que já traz a tela de quem chega tem um script de poucas linhas antes do primeiro desenho (ele diz
-    // se é a primeira visita); nenhum outro segura a página
+    // v0.112.0: o primeiro script de toda página é o web-inicio.js (se um arquivo não chega, ela abre de novo). Na que já traz
+    // a tela de quem chega ele roda antes do primeiro desenho (diz se é a primeira visita); nenhum outro segura a página
     const comInicio = ['index.html', 'chat.html', 'voz.html', 'estudo.html', 'musica.html', 'treino.html', 'bichinho.html', 'biblia.html', 'dia.html', 'automacoes.html', 'chaves.html'].includes(nome);
     assert.equal(/ data-visita[ >]/.test(html), comInicio, `${nome}: a tela de quem chega`);
-    assert.equal(html.split('<script id="inicio" src="/web-inicio.js"></script>').length - 1, comInicio ? 1 : 0, nome);
-    assert.equal(scripts.length, html.split('<script').length - 1 - (comInicio ? 1 : 0), `${nome}: nenhum script segura a página`);
+    assert.equal((html.match(/<script\b[^>]*>/) || [''])[0], `<script id="inicio" ${comInicio ? '' : 'defer '}src="/web-inicio.js">`, nome);
+    assert.equal(scripts.length, html.split('<script').length - 2, `${nome}: nenhum outro script segura a página`);
     const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];
     // v0.112.0: no chat e no modo voz, o que só se usa depois de tocar em alguma coisa vem depois da página
     const depois = wc.COM_O_RESTO_DEPOIS.includes(nome) ? wc.DEPOIS_DA_PAGINA : [];
@@ -1544,12 +1544,12 @@ function navegadorDeTeste() {
   const vm = require('vm');
   const caixas = new Map();
   const abertas = new Set(); // os ids das páginas abertas
-  const nav = { caixas, abertas, site: ARQUIVOS_WEB, online: true, demora: 0, falhas: new Set(), mexer: null, pedidos: [] };
+  const nav = { caixas, abertas, site: ARQUIVOS_WEB, online: true, demora: 0, falhas: new Set(), mexer: null, pedidos: [], gravados: [] };
   // como o Cache do navegador: a chave é o endereço, e cada match é uma resposta nova (o corpo de uma não gasta o da outra)
   const cacheDe = (n) => {
     const c = caixas.get(n) || caixas.set(n, new Map()).get(n);
     const k = (x) => String(x && x.url ? new URL(x.url).pathname : x);
-    return { put: async (x, r) => { c.set(k(x), r.clone()); }, match: async (x) => (c.has(k(x)) ? c.get(k(x)).clone() : undefined), keys: async () => [...c.keys()].map((p) => ({ url: `https://gemini.example${p}` })), delete: async (x) => c.delete(k(x)) };
+    return { put: async (x, r) => { nav.gravados.push(k(x)); c.set(k(x), r.clone()); }, match: async (x) => (c.has(k(x)) ? c.get(k(x)).clone() : undefined), keys: async () => [...c.keys()].map((p) => ({ url: `https://gemini.example${p}` })), delete: async (x) => c.delete(k(x)) };
   };
   const caches = {
     open: async (n) => cacheDe(n),
@@ -1649,6 +1649,27 @@ test('o service worker da versão web: depois de guardar a versão inteira, tudo
     ['/api/conversa', 'GET'], ['/nada', 'GET'], ['/sw.js', 'GET'], ['/chat.css.html', 'GET'], ['/constructor', 'GET'], ['/__proto__', 'GET'], ['/__versao-inteira', 'GET']]) {
     assert.equal(await sw.pedir(caminho, 'p1', metodo), null, `${metodo} ${caminho}`);
   }
+});
+
+test('o service worker da versão web: a página e a instalação baixam juntas, e cada arquivo é escrito uma vez só (nunca por cima do que outra página lê)', async () => {
+  const nav = navegadorDeTeste();
+  nav.demora = 5;
+  const sw = nav.sw(ARQUIVOS_WEB['sw.js']);
+  const pedidos = ['/web-api.js', '/comum.js', '/resposta-nucleo.js'];
+  const [, ...vieram] = await Promise.all([sw.evento('install'), ...pedidos.map((u) => sw.pedir(u, 'p1')), ...pedidos.map((u) => sw.pedir(u, 'p2'))]);
+  for (const [i, r] of vieram.entries()) assert.equal(await r.text(), String(ARQUIVOS_WEB[pedidos[i % 3].slice(1)]));
+  await new Promise((ok) => { setTimeout(ok, 30); });
+  const vezes = new Map();
+  for (const u of nav.gravados) vezes.set(u, (vezes.get(u) || 0) + 1);
+  assert.deepEqual([...vezes].filter(([, n]) => n !== 1), []);
+  // o servidor manda outra coisa depois: a cópia certa desta versão fica
+  nav.mexer = () => 'mexido';
+  nav.caixas.get(DAQUI(sw)).delete('/__versao-inteira');
+  const outra = nav.sw(ARQUIVOS_WEB['sw.js']);
+  nav.gravados.length = 0;
+  assert.equal(await (await outra.pedir('/comum.js', 'p3')).text(), 'mexido', 'a rede primeiro, enquanto a versão não está inteira');
+  await new Promise((ok) => { setTimeout(ok, 30); });
+  assert.deepEqual(nav.gravados.filter((u) => u !== '/__versao-inteira'), []);
 });
 
 test('o service worker da versão web: falta um arquivo ou o servidor mexe neles: a rede primeiro, e a cópia só sem internet', async () => {

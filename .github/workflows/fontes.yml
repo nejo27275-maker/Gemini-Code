@@ -1,11 +1,11 @@
 name: Fontes da pesquisa
 
-# v0.112.0: as fontes abertas da ferramenta "pesquisar" (Wikipédia, Stack Overflow, GDELT, Banco Central e Open-Meteo) na
-# internet de verdade: os testes de sempre usam respostas de mentira. Nenhuma chave. Roda quando a busca muda, ou à mão.
+# v0.112.0: as fontes abertas da ferramenta "pesquisar" (notícias, números, tempo, versões, Wikipédia...) na internet de
+# verdade: os testes de sempre usam respostas de mentira. Nenhuma chave. Roda quando a busca muda, ou à mão.
 on:
   push:
     branches: ['claude/**']
-    paths: [src/pesquisa.js, src/tools/pesquisaTools.js, scripts/conferir-fontes.js, .github/workflows/fontes.yml]
+    paths: [src/pesquisa.js, 'src/pesquisa/**', src/tools/pesquisaTools.js, scripts/conferir-fontes.js, .github/workflows/fontes.yml]
   workflow_dispatch:
 
 permissions:
@@ -27,5 +27,4 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node scripts/conferir-fontes.js --estudo
       - run: node scripts/conferir-fontes.js

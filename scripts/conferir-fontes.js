@@ -1,19 +1,39 @@
 'use strict';
 // scripts/conferir-fontes.js (v0.112.0) — confere, na internet de verdade, se as fontes abertas da ferramenta "pesquisar"
-// (src/pesquisa.js) respondem como o código espera: a Wikipédia, o Stack Overflow, o GDELT, o Banco Central e o Open-Meteo.
-// Os testes de sempre usam respostas de mentira; este mostra o que cada serviço mandou agora, e se ele aceita um pedido vindo
-// do navegador (a versão web usa as mesmas fontes). Não usa chave nenhuma.
+// (src/pesquisa.js e src/pesquisa/) respondem como o código espera. Os testes de sempre usam respostas de mentira; este mostra
+// o que cada serviço mandou agora, confere os números de uma fonte com os de outra e vê se cada uma aceita um pedido vindo do
+// navegador (a versão web usa as mesmas). Não usa chave nenhuma.
 //   node scripts/conferir-fontes.js
 const P = require('../src/pesquisa');
+const N = require('../src/pesquisa/noticias');
+const M = require('../src/pesquisa/numeros');
+const { json } = require('../src/pesquisa/texto');
 const { buscarNaRede } = require('../src/tools/pesquisaTools');
 
+const de = (site, minimo = 40) => (x) => x.site.startsWith(site) && x.trecho.length >= minimo;
 const CASOS = [
-  { nome: 'tempo', pedido: { consulta: 'Campinas, SP', tipo: 'tempo' }, serve: (x) => x.site === 'Open-Meteo' && /Hoje, .+°/.test(x.trecho) },
-  { nome: 'cotação do dólar', pedido: { consulta: 'cotação do dólar hoje' }, serve: (x) => /1 USD = R\$ \d/.test(x.trecho) },
-  { nome: 'cotação do euro', pedido: { consulta: 'euro', tipo: 'cotacao' }, serve: (x) => /1 EUR = R\$ \d/.test(x.trecho) },
-  { nome: 'código', pedido: { consulta: 'cancelar um fetch depois de um prazo', ingles: 'javascript fetch abort after timeout', tipo: 'codigo' }, serve: (x) => x.site === 'Stack Overflow' && x.trecho.length > 80 },
-  { nome: 'assunto geral', pedido: { consulta: 'Santos Dumont' }, serve: (x) => x.site === 'Wikipédia' && x.trecho.length > 80 },
-  { nome: 'notícias', pedido: { consulta: 'juros do Banco Central do Brasil', ingles: 'Brazil central bank interest rate', tipo: 'noticias' }, serve: (x) => !/^Wikip/.test(x.site), avisa: true },
+  ['tempo', { consulta: 'Campinas, SP', tipo: 'tempo' }, (x) => x.site === 'Open-Meteo' && /Hoje, .+°/.test(x.trecho)],
+  ['cotação do dólar', { consulta: 'cotação do dólar hoje' }, (x) => /1 USD = R\$ \d/.test(x.trecho)],
+  ['duas moedas', { consulta: 'dólar e euro' }, (x) => /1 EUR = R\$ \d/.test(x.trecho)],
+  ['juros', { consulta: 'quanto está a selic?' }, (x) => /básicos\), definida pelo Copom: \d+,\d\d% ao ano/.test(x.trecho)],
+  ['inflação', { consulta: 'inflação hoje' }, (x) => /IPCA de \S+ de \d{4}: -?\d+,\d\d%\. Acumulado em 12 meses/.test(x.trecho)],
+  ['outros índices', { consulta: 'cdi, inpc, poupança e salário mínimo', tipo: 'cotacao' }, (x) => /R\$ \d\.\d{3},\d\d/.test(x.trecho)],
+  ['desemprego', { consulta: 'taxa de desemprego' }, (x) => /PNAD/.test(x.trecho)],
+  ['bitcoin', { consulta: 'quanto está o bitcoin' }, (x) => /1 BTC = R\$ [\d.]+,\d\d/.test(x.trecho)],
+  ['CEP', { consulta: 'qual o endereço do CEP 01001-000?' }, (x) => /Praça da Sé/.test(x.trecho)],
+  ['versão de um programa', { consulta: 'qual a última versão do Node.js?' }, (x) => x.site === 'endoflife.date' && /A mais nova: \d+\.\d+/.test(x.trecho) && /LTS/.test(x.trecho)],
+  ['suporte de uma linha', { consulta: 'até quando o python 3.12 tem suporte?' }, (x) => /A que você perguntou: 3\.12.*suporte até/.test(x.trecho)],
+  ['um sistema', { consulta: 'versão mais nova do ubuntu' }, (x) => /Ubuntu/.test(x.titulo)],
+  ['pacote do npm', { consulta: 'npm react', tipo: 'versao' }, (x) => /npm install react@\d/.test(x.trecho)],
+  ['pacote do Python', { consulta: 'pip django', tipo: 'versao' }, (x) => /pip install django==\d/.test(x.trecho)],
+  ['pacote do Maven', { consulta: 'com.google.guava:guava', tipo: 'versao' }, (x) => /guava:\d/.test(x.trecho), 'avisa'],
+  ['código', { consulta: 'cancelar um fetch depois de um prazo', ingles: 'javascript fetch abort after timeout', tipo: 'codigo' }, de('Stack Overflow', 80)],
+  ['assunto geral', { consulta: 'Santos Dumont' }, de('Wikipédia', 80)],
+  ['notícias de hoje', { consulta: 'quais as notícias de hoje?' }, de('Agência Brasil')],
+  ['notícias de um assunto', { consulta: 'notícias sobre economia e juros' }, de('Agência Brasil'), 'avisa'],
+  ['notícias do mundo', { consulta: 'notícias do mundo', ingles: 'world news' }, (x) => /pela Wikipédia/.test(x.site)],
+  ['notícias de tecnologia', { consulta: 'novidades de inteligência artificial', ingles: 'AI model release', tipo: 'noticias' }, (x) => /Hacker News/.test(x.site)],
+  ['números do país', { consulta: 'notícias do desemprego no Brasil' }, de('IBGE')],
 ];
 
 async function aceitaNavegador(nome, url) {
@@ -24,75 +44,57 @@ async function aceitaNavegador(nome, url) {
   } catch (e) { console.log(`  ${nome}: ${e.message}`); }
 }
 
-// (v0.112.0, em estudo) endereços que podem virar fonte: o que cada um manda, em quanto tempo, e se aceita um navegador
-const EM_ESTUDO = [
-  'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml', 'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml',
-  'https://agenciabrasil.ebc.com.br/rss/economia/feed.xml', 'https://agenciabrasil.ebc.com.br/rss/esportes/feed.xml', 'https://agenciabrasil.ebc.com.br/rss/internacional/feed.xml',
-  'https://pt.wikipedia.org/api/rest_v1/feed/featured/2026/12/29',
-  'https://en.wikipedia.org/w/api.php?action=parse&page=Portal:Current_events/2026_December_28&prop=wikitext&format=json&formatversion=2&origin=*',
-  'https://hn.algolia.com/api/v1/search?query=node.js%20release&tags=story&hitsPerPage=3',
-  'https://api.gdeltproject.org/api/v2/doc/doc?query=brazil%20interest%20rate%20(sourcelang:por%20OR%20sourcelang:eng)&mode=artlist&format=json&maxrecords=10&timespan=1w',
-  'https://servicodados.ibge.gov.br/api/v3/noticias/?busca=desemprego&qtd=3',
-  ...[432, 4389, 433, 13522, 188, 195, 1619, 24369].map((n) => `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${n}/dados/ultimos/3?formato=json`),
-  'https://api.mercadobitcoin.net/api/v4/tickers?symbols=BTC-BRL,ETH-BRL', 'https://api.coinbase.com/v2/prices/BTC-BRL/spot',
-  'https://endoflife.date/api/v1/products/', 'https://endoflife.date/api/v1/products/nodejs/', 'https://endoflife.date/api/v1/products/python/releases/latest',
-  'https://registry.npmjs.org/react/latest', 'https://pypi.org/pypi/django/json',
-  'https://brasilapi.com.br/api/feriados/v1/2027', 'https://viacep.com.br/ws/01001000/json/',
-];
-async function estudar(url) {
-  const comecou = Date.now();
-  try {
-    const r = await fetch(url, { headers: { origin: 'https://exemplo.invalid', 'user-agent': 'gemini-code (conferir fontes)' }, signal: AbortSignal.timeout(25000) });
-    const t = await r.text();
-    const item = t.indexOf('<item');
-    console.log(`\n${url}\n  HTTP ${r.status} em ${Date.now() - comecou} ms, ${r.headers.get('content-type')}, CORS ${r.headers.get('access-control-allow-origin') || 'não'}, ${t.length} caracteres${r.redirected ? `, foi para ${r.url}` : ''}${item >= 0 ? `, ${t.split('<item').length - 1} itens` : ''}`);
-    console.log(`  ${t.slice(item >= 0 ? item : 0, (item >= 0 ? item : 0) + 1500).replace(/\s+/g, ' ')}`);
-  } catch (e) { console.log(`\n${url}\n  ${e.name}: ${e.message} em ${Date.now() - comecou} ms${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`); }
-}
-async function titulosDoBancoCentral() {
-  for (const n of [432, 4389, 433, 13522, 188, 195, 1619, 24369]) {
-    try {
-      const j = await (await fetch(`https://dadosabertos.bcb.gov.br/api/3/action/package_search?q=${n}&rows=4`, { signal: AbortSignal.timeout(20000) })).json();
-      console.log(`  ${n}: ${j.result.results.map((x) => `${x.name} (${x.title}; ${x.license_title})`).join(' | ')}`);
-    } catch (e) { console.log(`  ${n}: ${e.message}`); }
-  }
-  try {
-    const t = await (await fetch('https://agenciabrasil.ebc.com.br/sobre', { signal: AbortSignal.timeout(20000) })).text();
-    const limpo = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    console.log(`  Agência Brasil, sobre: ${(limpo.match(/.{0,300}reprodu.{0,500}/i) || ['(nada)'])[0]}`);
-    const rss = await (await fetch('https://agenciabrasil.ebc.com.br/rss', { signal: AbortSignal.timeout(20000) })).text();
-    console.log(`  endereços de RSS na página: ${[...new Set(rss.match(/[^"' ]*feed[^"' ]*/g) || [])].slice(0, 30).join(' ')}`);
-  } catch (e) { console.log(`  Agência Brasil: ${e.message}`); }
-}
-
 (async () => {
-  if (process.argv.includes('--estudo')) {
-    await Promise.all(EM_ESTUDO.slice(0, 1).map(estudar));
-    for (const u of EM_ESTUDO.slice(1)) await estudar(u);
-    await titulosDoBancoCentral();
-    return;
-  }
   let ruins = 0;
   const crus = new Map();
-  const buscar = async (url) => { const t = await buscarNaRede(url); crus.set(url, t); return t; };
-  for (const c of CASOS) {
+  const buscar = async (url, o) => { const t = await buscarNaRede(url, o); crus.set(url, t); return t; };
+  const conferir = (nome, bom, dito) => { if (!bom) ruins++; console.log(`${bom ? 'ok   ' : 'FALHA'} ${nome}: ${dito}`); };
+  for (const [nome, args, serve, avisa] of CASOS) {
     crus.clear();
-    const pedido = P.lerPedido(c.pedido);
+    const pedido = P.lerPedido(args);
     const comecou = Date.now();
     const r = await P.pesquisarAberto(pedido, { buscar });
-    const bom = r.itens.some(c.serve);
-    if (!bom && !c.avisa) ruins++;
-    console.log(`\n${bom ? 'ok   ' : c.avisa ? 'aviso' : 'FALHA'} ${c.nome} (${pedido.tipo}, ${Date.now() - comecou} ms)${r.falhas.length ? ` — ${r.falhas.join('; ')}` : ''}`);
-    for (const x of r.itens.slice(0, 4)) console.log(`  - ${x.titulo} [${x.site}${x.quando ? `, ${x.quando}` : ''}] ${x.uri}\n    ${x.trecho.slice(0, 420).replace(/\n/g, '\n    ')}`);
-    if (!bom) for (const [url, t] of crus) console.log(`  cru ${url.slice(0, 160)}\n    ${t.slice(0, 700).replace(/\s+/g, ' ')}`);
+    const bom = r.itens.some(serve);
+    if (!bom && !avisa) ruins++;
+    console.log(`\n${bom ? 'ok   ' : avisa ? 'aviso' : 'FALHA'} ${nome}: "${args.consulta}" (${pedido.tipo}, ${Date.now() - comecou} ms)${r.falhas.length ? ` — ${r.falhas.join('; ')}` : ''}`);
+    for (const x of r.itens.slice(0, bom ? 5 : 10)) console.log(`  - ${x.titulo} [${x.site}${x.quando ? `, ${x.quando}` : ''}] ${x.uri}\n    ${x.trecho.slice(0, 520).replace(/\n/g, '\n    ')}`);
+    if (!bom) for (const [url, t] of crus) console.log(`  cru ${url.slice(0, 160)}\n    ${t.slice(0, 900).replace(/\s+/g, ' ')}`);
   }
+
+  console.log('\nOs números de uma fonte com os de outra:');
+  const serie = async (n, quantos) => (await json(buscar, `${P.ENDERECOS.series}/dados/serie/bcdata.sgs.${n}/dados/ultimos/${quantos}?formato=json`)).map((x) => Number(x.valor));
+  const doIbge = async (busca) => json(buscar, `${P.ENDERECOS.ibge}/api/v3/noticias/?busca=${encodeURIComponent(busca)}&qtd=6`).then((j) => j.items.map((x) => `${x.titulo} ${x.introducao}`).join(' '));
+  const pct = (v, casas = 2) => v.toFixed(casas).replace('.', ',');
+  try {
+    const meses = await serie(433, 12);
+    const composto = (meses.reduce((t, v) => t * (1 + v / 100), 1) - 1) * 100;
+    const [ano] = (await serie(13522, 1)).slice(-1);
+    conferir('o IPCA de 12 meses é o dos 12 meses compostos', Math.abs(composto - ano) < 0.02, `${pct(composto)}% e ${pct(ano)}%`);
+    const [selic, cdi] = [(await serie(432, 1))[0], (await serie(4389, 1))[0]];
+    conferir('o CDI fica logo abaixo da Selic', selic - cdi >= 0 && selic - cdi < 0.3, `${pct(selic)}% e ${pct(cdi)}%`);
+    conferir('o IPCA do mês é o que o IBGE noticiou', (await doIbge('IPCA')).includes(`${pct(meses.at(-1))}%`), `${pct(meses.at(-1))}%`);
+    const [inpc] = (await serie(188, 1)).slice(-1);
+    conferir('o INPC do mês é o que o IBGE noticiou', (await doIbge('INPC')).includes(`${pct(inpc)}%`), `${pct(inpc)}%`);
+    const [desemprego] = (await serie(24369, 1)).slice(-1);
+    conferir('o desemprego é o que o IBGE noticiou', (await doIbge('desocupação')).includes(`${pct(desemprego, 1)}%`), `${pct(desemprego, 1)}%`);
+  } catch (e) { conferir('as séries', false, e.message); }
+
+  console.log('\nOs canais da Agência Brasil e as páginas que a pessoa abre:');
+  for (const c of ['ultimasnoticias', ...N.CANAIS_DE_NOTICIA]) {
+    try { const itens = N.lerRss(await buscar(`${N.AGENCIA}/rss/${c}/feed.xml`), 'x'); conferir(c, itens.length > 0 && itens.every((x) => x.em > 0), `${itens.length} notícias, a primeira de ${itens.length ? itens[0].quando || 'sem data' : '-'}`); } catch (e) { conferir(c, false, e.message); }
+  }
+  for (const u of new Set([...M.INDICES.map((i) => i.uri), 'https://www.mercadobitcoin.com.br/', 'https://endoflife.date/nodejs'])) {
+    try { const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) gemini-code' }, signal: AbortSignal.timeout(20000) }); await r.arrayBuffer(); console.log(`  HTTP ${r.status} ${u}`); } catch (e) { console.log(`  ${e.message} ${u}`); }
+  }
+
   console.log('\nVindo de um navegador (CORS):');
-  await aceitaNavegador('Wikipédia', `${P.ENDERECOS.wikipedia}/w/api.php?action=query&format=json&origin=*&list=search&srsearch=lua`);
-  await aceitaNavegador('Stack Exchange', `${P.ENDERECOS.codigo}/2.3/info?site=stackoverflow`);
-  await aceitaNavegador('GDELT', `${P.ENDERECOS.noticias}/api/v2/doc/doc?query=brazil&mode=artlist&format=json&maxrecords=3`);
-  await aceitaNavegador('Banco Central', `${P.ENDERECOS.moeda}/olinda/servico/PTAX/versao/v1/odata/Moedas?%24top=3&%24format=json`);
-  await aceitaNavegador('Open-Meteo (lugares)', `${P.ENDERECOS.lugar}/v1/search?name=Recife&count=1&language=pt&format=json`);
-  await aceitaNavegador('Open-Meteo (tempo)', `${P.ENDERECOS.tempo}/v1/forecast?latitude=-8.05&longitude=-34.88&current=temperature_2m`);
+  const E = P.ENDERECOS;
+  for (const [nome, url] of Object.entries({
+    'Wikipédia': `${E.wikipedia}/w/api.php?action=query&format=json&origin=*&list=search&srsearch=lua`, 'Stack Exchange': `${E.codigo}/2.3/info?site=stackoverflow`, 'Agência Brasil': `${E.noticias}/rss/ultimasnoticias/feed.xml`,
+    IBGE: `${E.ibge}/api/v3/noticias/?qtd=1`, 'Hacker News': `${E.tecnologia}/api/v1/search?tags=front_page&hitsPerPage=1`, PTAX: `${E.moeda}/olinda/servico/PTAX/versao/v1/odata/Moedas?%24top=3&%24format=json`,
+    'Séries do BC': `${E.series}/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json`, 'Mercado Bitcoin': `${E.cripto}/api/v4/tickers?symbols=BTC-BRL`, 'Open-Meteo (lugares)': `${E.lugar}/v1/search?name=Recife&count=1&language=pt&format=json`,
+    'Open-Meteo (tempo)': `${E.tempo}/v1/forecast?latitude=-8.05&longitude=-34.88&current=temperature_2m`, 'endoflife.date': `${E.versoes}/api/v1/products/nodejs/`, npm: `${E.npm}/react/latest`, PyPI: `${E.pypi}/rss/project/django/releases.xml`, ViaCEP: `${E.cep}/ws/01001000/json/`,
+  })) await aceitaNavegador(nome, url);
   console.log(ruins ? `\n${ruins} fonte(s) não responderam como o código espera.` : '\nAs fontes respondem como o código espera.');
   process.exit(ruins ? 1 : 0);
 })();

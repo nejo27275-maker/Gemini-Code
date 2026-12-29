@@ -320,8 +320,11 @@ function primeiraVisita(nome, html) {
   if (nome === 'voz.html') h = trocarUmaVez(h, painel, `${painel}    ${CARTAO_DA_CHAVE}\n`, nome);
   h = h.split(' hidden data-visita="mostra"').join(' data-visita').split(' data-visita="some"').join(' data-visita hidden');
   if (/ data-visita="/.test(h)) throw new Error(`versão web: ${nome} tem um data-visita que não é "mostra" (com o hidden antes) nem "some"`);
-  if (!/ data-visita[ >]/.test(h)) return h;
-  return trocarUmaVez(h, '<link rel="manifest"', '<script id="inicio" src="/web-inicio.js"></script>\n<link rel="manifest"', nome); // (sem o defer das outras: ver todosDeUmaVez)
+  // o primeiro script de toda página: ele também cuida do arquivo que não chegou. Onde não há tela de quem chega, ele não
+  // segura o desenho (defer, como os outros)
+  if (nome === 'widget.html') return h; // (só existe no app do Android, com os arquivos dentro dele)
+  const espera = / data-visita[ >]/.test(h) ? '' : 'defer ';
+  return trocarUmaVez(h, '<link rel="manifest"', `<script id="inicio" ${espera}src="/web-inicio.js"></script>\n<link rel="manifest"`, nome);
 }
 /** O chat sem a chave: o pedido dela no lugar das sugestões, só os atalhos que funcionam sem ela, e quem responde. */
 function primeiraVisitaDoChat(nome, html) {

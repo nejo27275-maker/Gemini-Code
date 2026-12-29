@@ -5,7 +5,8 @@
 //     sai do lugar, e nada pula (o mesmo "layout shift" que o Lighthouse mede);
 //   - quem pode ter algo guardado não vê a tela de quem chega: a parte que depende disso espera invisível, no lugar dela;
 //   - a chave que a pessoa já estava digitando no cartão que veio na página não se perde;
-//   - os desenhos que a montagem já escreve (a lista de funções, o bichinho) são os mesmos que a página faria.
+//   - os desenhos que a montagem já escreve (a lista de funções, o bichinho) são os mesmos que a página faria;
+//   - se um arquivo não chega, a página abre de novo sozinha, uma vez; se faltar outra vez, diz o que houve.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -33,17 +34,22 @@ const CHAVE = `AI${'za'}${'Vv3_-'.repeat(7)}`; // de mentira
 async function publicar(t, { app = false } = {}) {
   const arquivos = wc.arquivosDaWeb();
   let presos = null;
+  const ruins = new Map(); // o arquivo -> { vezes, como }: as próximas vezes que ele não chega direito
+  const pedidos = [];
   const s = http.createServer((req, res) => {
     const nome = decodeURIComponent(req.url.split(/[?#]/)[0]).slice(1) || 'index.html';
     const achado = [nome, `${nome}.html`].find((n) => Object.prototype.hasOwnProperty.call(arquivos, n));
     if (!achado || (achado === 'sw.js' && !app)) { res.writeHead(404); return res.end(); } // (sem o sw.js, toda visita é a primeira)
-    const mandar = () => { res.writeHead(200, { 'content-type': TIPOS[achado.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(arquivos[achado]); };
+    pedidos.push(achado);
+    const ruim = ruins.get(achado);
+    const mandar = ruim && ruim.vezes-- > 0 ? () => { res.writeHead(ruim.como === 'vazio' ? 200 : 503, { 'content-type': TIPOS[achado.split('.').pop()], 'cache-control': 'no-store' }); res.end(); } : () => { res.writeHead(200, { 'content-type': TIPOS[achado.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(arquivos[achado]); };
     if (presos && achado.endsWith('.js') && achado !== 'web-inicio.js') presos.push(mandar); else mandar();
   });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => { s.closeAllConnections(); s.close(); });
   return {
     base: `http://127.0.0.1:${s.address().port}`,
+    ruins, pedidos,
     fechar: () => { presos = []; },
     abrir: () => { const fila = presos || []; presos = null; for (const f of fila) f(); },
   };
@@ -223,4 +229,63 @@ test('papel: o "document" da montagem escreve HTML escapado, e recusa o que a CS
   assert.equal(String(d), '<details open>oi</details>');
   for (const nome of ['onclick', 'ONload', 'style', 'a b', '"']) assert.throws(() => a.setAttribute(nome, 'x'), /não entra/, nome);
   assert.throws(() => doc.createElement('a><script'), /não é um elemento/);
+});
+
+test('um arquivo que não chega: a página abre de novo sozinha, uma vez; se faltar outra vez, diz o que houve e deixa tentar', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = await publicar(t);
+  const { nav, ses } = await navegador(t);
+  const aberturas = (nome) => site.pedidos.filter((n) => n === nome).length;
+  const AVISO = "document.getElementById('aviso-pela-metade')";
+  const inteira = async (caminho, prova) => { await ses.esperar(`location.pathname === ${JSON.stringify(caminho)} && ${PRONTA} && ${prova}`, 20000); await A.dormir(200); assert.equal(await ses.js(`Boolean(${AVISO})`), false, caminho); };
+
+  // faltou uma vez (o servidor falhou, ou o arquivo veio vazio): ninguém precisa fazer nada
+  for (const [caminho, pagina, arquivo, como] of [['/chat', 'chat.html', 'resposta-nucleo.js', 'erro'], ['/xadrez', 'xadrez.html', 'resposta-nucleo.js', 'vazio'], ['/estudo', 'estudo.html', 'sistema.css', 'erro']]) {
+    site.pedidos.length = 0;
+    site.ruins.set(arquivo, { vezes: 1, como });
+    await nav.enviar('Page.navigate', { url: `${site.base}${caminho}` });
+    await inteira(caminho, 'window.GeminiMelhorar && window.GeminiSite');
+    assert.equal(aberturas(pagina), 2, `${caminho}: abriu de novo uma vez`);
+  }
+
+  // falta sempre: não fica abrindo sem parar, e o aviso aparece por cima do que a página tem
+  site.pedidos.length = 0;
+  site.ruins.set('comum.js', { vezes: 99, como: 'erro' });
+  await nav.enviar('Page.navigate', { url: `${site.base}/musica` });
+  await ses.esperar(`Boolean(${AVISO})`);
+  await A.dormir(300);
+  assert.equal(aberturas('musica.html'), 2);
+  assert.match(await ses.js(`${AVISO}.textContent`), /^Esta página não abriu inteira: um arquivo dela não chegou/);
+  assert.equal(await ses.js("getComputedStyle(document.querySelector('.espera')).visibility"), 'visible', 'o que esperava os scripts aparece');
+  for (const tema of ['light', 'dark']) { // o aviso passa na mesma auditoria das páginas
+    await ses.emular(A.TELAS.pequeno, tema);
+    assert.deepEqual((await naPagina(ses, A.auditar)).filter((p) => /aviso-pela-metade|Abrir de novo|Fechar este aviso|sai da tela|rola para o lado/.test(p)), [], tema);
+  }
+  await ses.emular(A.TELAS.celular, 'light');
+  site.ruins.clear();
+  await ses.js(`${AVISO}.querySelector('button').click()`);
+  await inteira('/musica', 'window.GeminiSite');
+  assert.equal(aberturas('musica.html'), 3);
+
+  // a pessoa já estava escrevendo quando o arquivo falhou: nada de abrir de novo por cima do texto dela
+  site.pedidos.length = 0;
+  site.fechar();
+  site.ruins.set('segredos-nucleo.js', { vezes: 1, como: 'erro' });
+  await nav.enviar('Page.navigate', { url: `${site.base}/voz` });
+  await ses.esperar(`location.pathname === '/voz' && document.readyState !== 'loading' && document.querySelector('.chave-campo')`);
+  await ses.js(`document.querySelector('.chave-campo').value = ${JSON.stringify(CHAVE)}`);
+  site.abrir();
+  await ses.esperar(`Boolean(${AVISO})`, 20000);
+  assert.equal(aberturas('voz.html'), 1);
+
+  // depois de aberta, um arquivo que a página carrega mais tarde não faz nada disso
+  site.ruins.clear();
+  await nav.enviar('Page.navigate', { url: `${site.base}/plugins` });
+  await inteira('/plugins', 'window.GeminiSite');
+  site.pedidos.length = 0;
+  site.ruins.set('model3d-web.js', { vezes: 1, como: 'erro' });
+  await ses.js("new Promise((ok) => { const s = document.createElement('script'); s.src = '/model3d-web.js'; s.onerror = () => ok(true); document.head.append(s); })");
+  await ses.js("setTimeout(() => { throw new Error('de teste'); }, 0)");
+  await A.dormir(300);
+  assert.equal(aberturas('plugins.html'), 0);
+  assert.equal(await ses.js(`Boolean(${AVISO})`), false);
 });

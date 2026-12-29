@@ -1,0 +1,353 @@
+'use strict';
+// tests/pesquisaFontes.test.js (v0.112.0) — cada fonte aberta da busca na internet (src/pesquisa/), com respostas de mentira no
+// formato de cada serviço. Os serviços de verdade são conferidos por scripts/conferir-fontes.js (.github/workflows/fontes.yml).
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const P = require('../src/pesquisa');
+const S = require('../src/pesquisa/saber');
+const N = require('../src/pesquisa/noticias');
+const M = require('../src/pesquisa/numeros');
+const C = require('../src/pesquisa/clima');
+const V = require('../src/pesquisa/versoes');
+
+const AGORA = Date.UTC(2026, 11, 29, 15, 0, 0);
+beforeEach(() => V._esquecer());
+
+/** Um `buscar` de mentira: [parte do endereço, resposta (texto, objeto ou erro)]. Guarda os endereços pedidos. */
+function rede(...regras) {
+  const pedidos = [];
+  const buscar = async (url) => {
+    pedidos.push(String(url));
+    const r = regras.find(([parte]) => String(url).includes(parte));
+    if (!r) throw new Error('sem conexão');
+    const v = typeof r[1] === 'function' ? r[1](String(url)) : r[1];
+    if (v instanceof Error) throw v;
+    return typeof v === 'string' ? v : JSON.stringify(v);
+  };
+  return { buscar, pedidos };
+}
+const WIKI = {
+  query: {
+    search: [{ title: 'Santos Dumont', snippet: 'com o <span class="searchmatch">14-bis</span> em Paris' }],
+    pages: [{ title: 'Pioneiros da aviação', index: 2, extract: 'Lista de pioneiros.' }, { title: 'Santos Dumont', index: 1, extract: 'Alberto Santos Dumont foi um aeronauta brasileiro.' }],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// saber: a Wikipédia, o Stack Overflow e o CEP
+// ---------------------------------------------------------------------------
+test('a Wikipédia: o começo de cada artigo, na ordem da busca, com o pedaço que fala do assunto', async () => {
+  const { buscar, pedidos } = rede(['pt.wikipedia.org', WIKI]);
+  const itens = await S.naWikipedia(buscar, { consulta: '14-bis & voo' });
+  assert.deepStrictEqual(itens.map((x) => x.titulo), ['Santos Dumont', 'Pioneiros da aviação']);
+  assert.strictEqual(itens[0].uri, 'https://pt.wikipedia.org/wiki/Santos_Dumont');
+  assert.strictEqual(itens[0].trecho, 'Alberto Santos Dumont foi um aeronauta brasileiro.\n(no artigo: "…com o 14-bis em Paris…")');
+  const u = new URL(pedidos[0]);
+  assert.strictEqual(u.origin + u.pathname, 'https://pt.wikipedia.org/w/api.php');
+  assert.strictEqual(u.searchParams.get('srsearch'), '14-bis & voo');
+});
+
+test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blocos', async () => {
+  const { buscar, pedidos } = rede(
+    ['/search/advanced', { items: [{ question_id: 11, title: 'Fetch &amp; timeout', link: 'https://mau.exemplo' }, { question_id: 12, title: 'Sem resposta boa' }] }],
+    ['/questions/11;12/answers', { items: [
+      { question_id: 11, is_accepted: false, score: 90, body: '<p>outra</p>', creation_date: 1500000000 },
+      { question_id: 11, is_accepted: true, score: 41, body: '<p>Use <code>AbortSignal.timeout</code>:</p><pre class="lang-js"><code>if (a &lt; b) fetch(url)\n</code></pre>', last_activity_date: 1700000000 },
+    ] }]);
+  const itens = await S.noStackOverflow(buscar, { consulta: 'fetch timeout' });
+  assert.strictEqual(itens.length, 1);
+  assert.deepStrictEqual([itens[0].titulo, itens[0].uri, itens[0].quando], ['Fetch & timeout', 'https://stackoverflow.com/q/11', '2023']);
+  assert.strictEqual(itens[0].trecho, 'Resposta aceita (41 votos):\nUse `AbortSignal.timeout`:\n\n```\nif (a < b) fetch(url)\n\n```');
+  assert.ok(pedidos.every((u) => u.startsWith('https://api.stackexchange.com/2.3/')));
+});
+
+test('o CEP: o endereço dele, só quando a busca é mesmo de um CEP', async () => {
+  const { buscar, pedidos } = rede(['viacep.com.br/ws/01001000/', { cep: '01001-000', logradouro: 'Praça da Sé', complemento: 'lado ímpar', bairro: 'Sé', localidade: 'São Paulo', uf: 'SP', ddd: '11' }], ['viacep.com.br/ws/99999999/', { erro: 'true' }]);
+  const r = await P.pesquisarAberto({ consulta: 'qual o endereço do CEP 01001-000?' }, { buscar, agora: AGORA });
+  assert.deepStrictEqual([r.certa, r.itens.length, r.itens[0].trecho], [true, 1, 'Praça da Sé, lado ímpar, Sé, São Paulo (SP). DDD 11.']);
+  assert.strictEqual(pedidos.length, 1);
+  assert.deepStrictEqual(await S.noCep(buscar, { consulta: '99999-999' }), []);
+  for (const t of ['ligue 11 98765-4321', 'pedido 1234567890', 'o número 01001000 é par?', '']) assert.strictEqual(S.cepDe(t), '', t);
+});
+
+// ---------------------------------------------------------------------------
+// as notícias
+// ---------------------------------------------------------------------------
+const RSS = (...itens) => `<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Agência Brasil</title>${itens.map(([titulo, link, resumo, data]) => `<item>
+  <title>${titulo}</title> <link>${link}</link> <imagem-destaque>https://imagens.exemplo/x.jpg</imagem-destaque>
+  <description> &lt;p&gt;&lt;a href=&quot;${link}&quot;&gt; &lt;img src=&quot;https://cdn.exemplo/logo.svg&quot; alt=&quot;Logo&quot;&gt; &lt;/a&gt;&lt;/p&gt;${resumo}&lt;img src=&quot;https://agencia.exemplo/ebc.gif?id=1&amp;amp;o=rss&quot; /&gt;</description>
+  ${data ? `<pubDate>${data}</pubDate>` : ''} </item>`).join('\n')}</channel></rss>`;
+const DA_AGENCIA = (caminho) => `https://agenciabrasil.ebc.com.br/${caminho}`;
+
+test('a Agência Brasil: as notícias do assunto, a mais certa primeiro, sem o HTML nem os contadores de visita', async () => {
+  const { buscar, pedidos } = rede(
+    ['/rss/ultimasnoticias/', RSS(['Copacabana terá esquema especial', DA_AGENCIA('geral/1'), 'Festa de Ano Novo.', 'Tue, 29 Dec 2026 12:00:00 -0300'], ['Copom mantém taxa em 13,75%', DA_AGENCIA('economia/2'), 'O Banco Central decidiu os &lt;b&gt;juros&lt;/b&gt; do mês.', 'Mon, 28 Dec 2026 12:00:00 -0300'])],
+    ['/rss/economia/', RSS(['Juro do cartão cai &amp; surpreende', DA_AGENCIA('economia/3'), 'Dados de novembro.', 'Sun, 27 Dec 2026 12:00:00 -0300'], ['Copom mantém taxa em 13,75%', DA_AGENCIA('economia/2'), 'Repetida: juros.'], ['Sem cadeado: juros', 'http://velho.exemplo/4', 'x'])]);
+  const itens = await N.naAgenciaBrasil(buscar, { consulta: 'quais as últimas notícias sobre os juros?' });
+  assert.deepStrictEqual(itens.map((x) => [x.titulo, x.uri, x.quando, x.trecho]), [
+    ['Juro do cartão cai & surpreende', DA_AGENCIA('economia/3'), '27/12/2026', 'Dados de novembro.'],
+    ['Copom mantém taxa em 13,75%', DA_AGENCIA('economia/2'), '28/12/2026', 'O Banco Central decidiu os juros do mês.'],
+  ]);
+  assert.deepStrictEqual(pedidos.map((u) => /rss\/([a-z-]+)\//.exec(u)[1]), ['ultimasnoticias', 'economia']);
+  // sem assunto, as mais novas; um canal fora do ar não derruba o outro
+  assert.deepStrictEqual((await N.naAgenciaBrasil(buscar, { consulta: 'notícias de hoje no Brasil' })).map((x) => x.quando), ['29/12/2026', '28/12/2026']);
+  assert.strictEqual((await N.naAgenciaBrasil(rede(['/rss/ultimasnoticias/', RSS(['Vacina nova', DA_AGENCIA('saude/1'), 'x'])]).buscar, { consulta: 'vacina' })).length, 1);
+  await assert.rejects(() => N.naAgenciaBrasil(rede().buscar, { consulta: 'vacina' }), /sem conexão/);
+});
+
+test('as palavras do assunto: plural e singular se acham, uma sigla tem que ser ela mesma', () => {
+  assert.deepStrictEqual(N.palavrasDe('Quais as últimas notícias sobre a eleição no Brasil hoje?'), ['eleicao']);
+  assert.ok(N.pontos(['eleicao'], 'Eleições de outubro', '') > 0);
+  assert.ok(N.pontos(['juros'], 'O juro caiu', '') > N.pontos(['juros'], 'Economia', 'o juro caiu'));
+  assert.strictEqual(N.pontos(['pib'], 'Pibic abre vagas', ''), 0);
+  assert.strictEqual(N.pontos(['greve', 'onibus', 'recife'], 'Greve dos professores', ''), 0, 'uma palavra de três não basta');
+  assert.deepStrictEqual(N.canaisDe('jogo do Flamengo'), ['esportes']);
+  assert.deepStrictEqual(N.canaisDe('receita de bolo'), []);
+  assert.strictEqual(N.assuntoDoIbge('qual a população de Recife?'), 'população');
+  assert.strictEqual(N.assuntoDoIbge('filme novo'), '');
+});
+
+test('o IBGE: a notícia do número do país, com o link seguro', async () => {
+  const { buscar, pedidos } = rede(['servicodados.ibge.gov.br', { items: [
+    { titulo: 'Desocupação cai para 5,0% &amp; é a menor', introducao: '<p>População ocupada chegou a 103,8 milhões</p>', data_publicacao: '29/12/2026 09:00:00', link: 'http://agenciadenoticias.ibge.gov.br/x/49192-a.html' },
+    { titulo: 'De outro lugar', introducao: 'x', data_publicacao: '28/12/2026', link: 'http://ibge.gov.br.exemplo.invalid/x' },
+  ] }]);
+  const itens = await N.noIbge(buscar, { consulta: 'notícias do desemprego' });
+  assert.deepStrictEqual(itens, [{ titulo: 'Desocupação cai para 5,0% & é a menor', uri: 'https://agenciadenoticias.ibge.gov.br/x/49192-a.html', site: 'IBGE', quando: '29/12/2026', trecho: 'População ocupada chegou a 103,8 milhões' }]);
+  assert.strictEqual(new URL(pedidos[0]).searchParams.get('busca'), 'desocupação');
+  assert.deepStrictEqual(await N.noIbge(buscar, { consulta: 'receita de bolo' }), []);
+  assert.strictEqual(pedidos.length, 1, 'fora do assunto dele, nem pergunta');
+});
+
+test('o mundo: cada acontecimento com o jornal que o contou, sem vir só de uma parte', async () => {
+  const texto = (n) => ['{{Current events|year=2026|month=12|day=29}}', `'''Armed conflicts and attacks'''`, '*[[War in X|X war]]',
+    ...Array.from({ length: 4 }, (_, i) => `**[[Country A|A]]n forces ''advance'' in [[Town ${i}]] and the fighting goes on for the day ${n}. [https://www.reuters.com/world/${n}-${i} (Reuters)]`),
+    `'''Sports'''`, `*[[Team B]] wins the '''cup''' number ${n} after a long final match{{flag|B}} in front of a full stadium. [https://www.bbc.co.uk/sport/${n} (BBC Sport)]`,
+    '*Sem link nenhum nesta linha comprida o bastante para passar.', '*Curta. [https://a.exemplo/x (X)]', '*Endereço que não serve nesta linha comprida o bastante. [http://velho.exemplo/x (Y)]'].join('\n');
+  const { buscar, pedidos } = rede(['December_29', { parse: { wikitext: texto(29) } }], ['December_28', { parse: { wikitext: texto(28) } }]);
+  const itens = await N.noMundo(buscar, { consulta: 'notícias do mundo', ingles: 'world news', quantos: 5 }, AGORA);
+  assert.deepStrictEqual(itens.map((x) => [x.site, x.quando]), [['Reuters, pela Wikipédia em inglês', '29/12/2026'], ['Reuters, pela Wikipédia em inglês', '29/12/2026'], ['BBC Sport, pela Wikipédia em inglês', '29/12/2026'],
+    ['Reuters, pela Wikipédia em inglês', '28/12/2026'], ['Reuters, pela Wikipédia em inglês', '28/12/2026']]);
+  assert.strictEqual(itens[0].titulo, 'An forces advance in Town 0 and the fighting goes on for the day 29.');
+  assert.strictEqual(itens[0].uri, 'https://www.reuters.com/world/29-0');
+  assert.strictEqual(pedidos.length, 2);
+  // com assunto, só o que fala dele
+  assert.deepStrictEqual((await N.noMundo(buscar, { consulta: 'quem ganhou a taça', ingles: 'cup final winner' }, AGORA)).map((x) => x.uri), ['https://www.bbc.co.uk/sport/29', 'https://www.bbc.co.uk/sport/28']);
+});
+
+test('a tecnologia: o Hacker News só quando o assunto é dele, e só com link seguro', async () => {
+  const { buscar, pedidos } = rede(['hn.algolia.com', { hits: [
+    { title: 'New model released', url: 'https://www.exemplo.com/a', points: 321, created_at_i: AGORA / 1000 - 3600, objectID: '1' },
+    { title: 'Ask HN: something', url: null, points: 50, created_at_i: AGORA / 1000, objectID: '42' }, { title: 'Ruim', url: 'javascript:alert(1)', objectID: '1/../x' },
+  ] }]);
+  const itens = await N.noHackerNews(buscar, { consulta: 'novidades de IA', ingles: 'AI model release' }, AGORA);
+  assert.deepStrictEqual(itens.map((x) => [x.titulo, x.uri, x.site, x.trecho]), [['New model released', 'https://www.exemplo.com/a', 'exemplo.com, pelo Hacker News', '(em inglês; 321 pontos)'],
+    ['Ask HN: something', 'https://news.ycombinator.com/item?id=42', 'news.ycombinator.com, pelo Hacker News', '(em inglês; 50 pontos)']]);
+  assert.match(new URL(pedidos[0]).searchParams.get('numericFilters'), /^points>10,created_at_i>\d+$/);
+  assert.deepStrictEqual(await N.noHackerNews(buscar, { consulta: 'receita de bolo', ingles: 'cake recipe' }, AGORA), []);
+  assert.strictEqual(pedidos.length, 1);
+});
+
+test('numa busca geral a notícia é um extra: ela tem um prazo curto e não segura a resposta', async () => {
+  const prazos = [];
+  const buscar = async (url, o = {}) => { if (/agenciabrasil/.test(url)) { prazos.push(o.prazoMs); throw new Error('demorou demais'); } return JSON.stringify(WIKI); };
+  const r = await P.pesquisarAberto({ consulta: 'Santos Dumont' }, { buscar, agora: AGORA });
+  assert.deepStrictEqual(prazos, [2500]);
+  assert.ok(r.itens.length >= 2);
+  assert.match(r.falhas.join(), /Agência Brasil: demorou demais/);
+});
+
+// ---------------------------------------------------------------------------
+// os números
+// ---------------------------------------------------------------------------
+test('a cotação: a mais nova do Banco Central, com o dia útil anterior', async () => {
+  const { buscar, pedidos } = rede(['olinda.bcb.gov.br', { value: [
+    { cotacaoCompra: 5.1, cotacaoVenda: 5.2, dataHoraCotacao: '2026-12-28 13:05:00.123', tipoBoletim: 'Fechamento PTAX' },
+    { cotacaoCompra: 5.4, cotacaoVenda: 5.46, dataHoraCotacao: '2026-12-29 11:04:30.5', tipoBoletim: 'Intermediário' },
+    { cotacaoCompra: 5.3, cotacaoVenda: 5.36, dataHoraCotacao: '2026-12-29 10:04:30.5', tipoBoletim: 'Abertura' },
+    { cotacaoCompra: 0, cotacaoVenda: 9999, dataHoraCotacao: '2026-12-29 12:00:00', tipoBoletim: 'estragada' },
+  ] }]);
+  const [x] = await M.nosNumeros(buscar, { consulta: 'cotação do dólar hoje' }, AGORA);
+  assert.strictEqual(x.titulo, 'Cotação oficial (PTAX): dólar');
+  assert.strictEqual(x.quando, '29/12/2026 às 11:04');
+  assert.match(x.trecho, /^1 USD = R\$ 5,4000 \(compra\) e R\$ 5,4600 \(venda\), boletim "Intermediário"\. No dia útil anterior \(28\/12\/2026\), a venda era R\$ 5,2000: alta de 5,00%\./);
+  assert.match(pedidos[0], /^https:\/\/olinda\.bcb\.gov\.br\/olinda\/servico\/PTAX\/versao\/v1\/odata\/CotacaoMoedaPeriodo\(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao\)\?%40moeda='USD'&%40dataInicial='12-17-2026'&%40dataFinalCotacao='12-29-2026'&%24top=100&%24format=json$/);
+  const siglas = (t) => M.moedasDe(t).map((m) => m[0]);
+  assert.deepStrictEqual([siglas('dólar canadense'), siglas('dólar e euro'), siglas('peixe')], [['CAD'], ['USD', 'EUR'], []]);
+  assert.strictEqual((await M.nosNumeros(buscar, { consulta: 'dólar, euro e libra' }, AGORA)).length, 3);
+  assert.deepStrictEqual(await M.nosNumeros(buscar, { consulta: 'peixe' }, AGORA), []);
+});
+
+test('os juros, a inflação e os outros índices: o valor mais novo de cada série, em qualquer ordem que ela venha', async () => {
+  const SERIES = {
+    432: [['25/01/2027', '13.75'], ['27/01/2027', '13.75']], 4389: [['24/12/2026', '13.65'], ['22/12/2026', '1.00']], 433: [['01/10/2026', '0.14'], ['01/11/2026', '0.36']], 13522: [['01/11/2026', '4.82']],
+    1619: [['01/12/2026', '1621.00']], 195: [['28/12/2026', '0.6714']], 24369: [['01/11/2026', '5.0']], 188: [['01/11/2026', '-0.41']],
+  };
+  const { buscar } = rede(['api.bcb.gov.br', (u) => SERIES[/sgs\.(\d+)\//.exec(u)[1]].map(([data, valor]) => ({ data, valor }))]);
+  const de = async (consulta) => (await M.nosNumeros(buscar, { consulta }, AGORA)).map((x) => x.trecho);
+  assert.deepStrictEqual(await de('quanto está a selic e o cdi?'), ['Meta da taxa Selic (os juros básicos), definida pelo Copom: 13,75% ao ano.', 'CDI: 13,65% ao ano (taxa do dia 24/12/2026).']);
+  assert.deepStrictEqual(await de('inflação'), ['IPCA de novembro de 2026: 0,36%. Acumulado em 12 meses até novembro de 2026: 4,82%.']);
+  assert.deepStrictEqual(await de('salário mínimo'), ['Salário mínimo nacional em dezembro de 2026: R$ 1.621,00.']);
+  assert.deepStrictEqual(await de('INPC e desemprego'), ['INPC de novembro de 2026: -0,41%.', 'Taxa de desocupação (PNAD Contínua, do IBGE), trimestre encerrado em novembro de 2026: 5,0%.']);
+  assert.match((await de('poupança'))[0], /feito em 28\/12\/2026 rende 0,6714% em um mês/);
+  // só uma das duas séries da inflação respondeu: vale a que veio
+  const meia = rede(['api.bcb.gov.br', (u) => (/sgs\.433\//.test(u) ? [{ data: '01/11/2026', valor: '0.36' }] : [])]);
+  assert.strictEqual((await M.nosNumeros(meia.buscar, { consulta: 'ipca' }, AGORA))[0].trecho, 'IPCA de novembro de 2026: 0,36%.');
+});
+
+test('as criptomoedas: o preço em reais, com a variação do dia', async () => {
+  const { buscar, pedidos } = rede(['api.mercadobitcoin.net', [{ pair: 'BTC-BRL', high: '279999.00000000', low: '270500.00000000', last: '272352.00000000', open: '276687.00000000', date: AGORA / 1000 }, { pair: 'DOGE-BRL', last: '0.81230000' }]]);
+  const itens = await M.nosNumeros(buscar, { consulta: 'bitcoin e dogecoin' }, AGORA);
+  assert.match(itens[0].trecho, /^1 BTC = R\$ 272\.352,00 \(última negociação nesta corretora\)\. Nas últimas 24 horas: queda de 1,57%, entre R\$ 270\.500,00 e R\$ 279\.999,00\./);
+  assert.match(itens[1].trecho, /^1 DOGE = R\$ 0,8123 \(/);
+  assert.strictEqual(pedidos.length, 1);
+  assert.match(pedidos[0], /symbols=BTC-BRL,DOGE-BRL$/);
+});
+
+// ---------------------------------------------------------------------------
+// o tempo
+// ---------------------------------------------------------------------------
+test('a cidade: sai de uma frase inteira, com o estado quando ele vem', () => {
+  const casos = {
+    'previsão do tempo em Campinas SP amanhã': ['Campinas', 'sao paulo'], 'Campinas, SP': ['Campinas', 'sao paulo'], 'Recife': ['Recife', ''],
+    'como está o tempo no Rio de Janeiro hoje?': ['Rio de Janeiro', ''], 'vai chover em Santos nos próximos dias': ['Santos', ''],
+    'temperatura em São José dos Campos - SP': ['São José dos Campos', 'sao paulo'], 'clima de Lisboa, Portugal': ['Lisboa', 'portugal'],
+  };
+  for (const [texto, [nome, regiao]] of Object.entries(casos)) assert.deepStrictEqual(C.lerLugar(texto), { nome, regiao }, texto);
+});
+
+test('o tempo: a cidade certa entre as de mesmo nome, agora e nos próximos dias, sem número impossível', async () => {
+  const lugares = [
+    { name: 'Campinas', admin1: 'Santa Catarina', country: 'Brasil', country_code: 'BR', latitude: -27.6, longitude: -48.6, population: 900 },
+    { name: 'Campinas', admin1: 'São Paulo', country: 'Brasil', country_code: 'BR', latitude: -22.90556, longitude: -47.06083, population: 1080113 },
+    { name: 'Campinas', admin1: 'X', country: 'Y', country_code: 'YY', latitude: 900, longitude: 0 },
+  ];
+  const previsao = {
+    current: { temperature_2m: 24.6, apparent_temperature: 999, relative_humidity_2m: 61, weather_code: 3, wind_speed_10m: 12.2 },
+    daily: { time: ['2026-12-29', '2026-12-30', 'ontem'], weather_code: [61, 0, 0], temperature_2m_max: [28.4, 30.1, 1], temperature_2m_min: [19.5, 20, 1], precipitation_sum: [4.25, 0, 0], precipitation_probability_max: [80, 5, 0] },
+  };
+  const { buscar, pedidos } = rede(['geocoding-api.open-meteo.com', { results: lugares }], ['api.open-meteo.com/v1/forecast', previsao]);
+  const [x] = await C.noTempo(buscar, { consulta: 'Campinas, SP' });
+  assert.strictEqual(x.titulo, 'O tempo em Campinas, São Paulo, Brasil');
+  const [agora, hoje, amanha, mais] = x.trecho.split('\n');
+  assert.match(agora, /^Agora: 25°, .+umidade 61%, vento 12 km\/h\.$/);
+  assert.doesNotMatch(agora, /999|sensação/);
+  assert.match(hoje, /^Hoje, terça 29\/12: 20° a 28°, .+chance de chuva 80% \(4,3 mm\)\.$/);
+  assert.match(amanha, /^Amanhã, quarta 30\/12: 20° a 30°/);
+  assert.strictEqual(mais, undefined);
+  const u = new URL(pedidos[1]);
+  assert.deepStrictEqual([u.searchParams.get('latitude'), u.searchParams.get('longitude')], ['-22.91', '-47.06']);
+  // "Santiago" é a do Chile (dez vezes maior), e "Campinas" sem o estado é a maior delas
+  const santiagos = [{ name: 'Santiago', admin1: 'Rio Grande do Sul', country: 'Brasil', country_code: 'BR', latitude: -29, longitude: -54, population: 49425 },
+    { name: 'Santiago', admin1: 'Região Metropolitana', country: 'Chile', country_code: 'CL', latitude: -33.4, longitude: -70.6, population: 4837295 }];
+  const outra = rede(['geocoding', { results: santiagos }], ['/v1/forecast', previsao]);
+  assert.match((await C.noTempo(outra.buscar, { consulta: 'Santiago' }))[0].titulo, /Chile/);
+  assert.match((await C.noTempo(buscar, { consulta: 'Campinas' }))[0].titulo, /São Paulo/);
+});
+
+// ---------------------------------------------------------------------------
+// as versões
+// ---------------------------------------------------------------------------
+test('o que a busca de versão pergunta: o programa, o pacote com a linguagem dele, a linha', () => {
+  const casos = {
+    'qual a última versão do Node.js?': ['', 'node.js', ''], 'npm react': ['npm', 'react', ''], 'npm @angular/core': ['npm', '@angular/core', ''], '@angular/core': ['npm', '@angular/core', ''],
+    'versão mais nova do pacote python requests': ['pypi', 'requests', ''], 'pip django': ['pypi', 'django', ''], 'laravel/framework': ['packagist', 'laravel/framework', ''], 'crate serde': ['crates', 'serde', ''],
+    'github.com/gin-gonic/gin': ['go', 'github.com/gin-gonic/gin', ''], 'com.google.guava:guava': ['maven', 'com.google.guava:guava', ''], 'até quando o python 3.10 tem suporte?': ['', 'python', '3.10'],
+    'suporte do ubuntu 22.04': ['', 'ubuntu', '22.04'], 'versão atual do npm': ['npm', 'npm', ''], 'latest version of golang': ['go', 'golang', ''], 'react native': ['', 'react native', ''],
+  };
+  for (const [texto, [registro, alvo, linhaDela]] of Object.entries(casos)) assert.deepStrictEqual(V.lerAlvo(texto), { registro, alvo, linhaDela }, texto);
+});
+
+test('comparar versões: números, e não letras; um teste (beta, rc) não é a mais nova', () => {
+  assert.strictEqual(V.maisNova(['9.9.0', '10.0.0', '10.0.0-rc.1', '2.10', 'v3.0']), '10.0.0');
+  assert.strictEqual(V.maisNova(['5.2.20', '6.0.11', '6.1b1', '6.1.4', '6.2a1', '6.2.dev3']), '6.1.4');
+  assert.strictEqual(V.maisNova(['33.7.0-jre', '33.8.0-jre', '34.0-SNAPSHOT', 'r09']), '33.8.0-jre');
+  assert.strictEqual(V.maisNova(['4.0.0-M1', '1.0.0.post2', '1.0.0']), '1.0.0.post2');
+  assert.strictEqual(V.maisNova(['nenhuma', '']), '');
+});
+
+const PRODUTOS = { result: [{ name: 'nodejs', aliases: ['node'], label: 'Node.js' }, { name: 'ubuntu', aliases: ['ubuntu-linux'], label: 'Ubuntu' }, { name: 'linux', aliases: [], label: 'Linux Kernel' }] };
+const NODE = { result: { name: 'nodejs', label: 'Node.js', releases: [
+  { name: '26', label: '26 (LTS)', releaseDate: '2026-05-05', isLts: true, isEol: false, eolFrom: '2029-04-30', isMaintained: true, latest: { name: '26.15.1', date: '2026-12-17' } },
+  { name: '24', label: '24 (LTS)', releaseDate: '2025-05-06', isLts: true, isEol: false, eolFrom: '2028-04-30', isMaintained: true, latest: { name: '24.20.0', date: '2026-12-10' } },
+  { name: '18', label: '18', releaseDate: '2022-04-19', isLts: true, isEol: true, eolFrom: '2025-04-30', isMaintained: false, latest: { name: '18.20.8', date: '2025-03-27' } },
+] } };
+
+test('a versão de um programa: a mais nova, as que têm suporte e até quando', async () => {
+  const { buscar, pedidos } = rede(['/api/v1/products/nodejs/', NODE], ['/api/v1/products/linux/', { result: { label: 'Linux Kernel', releases: [{ name: '6.18', label: '6.18 (LTS)', isLts: true, isMaintained: true, latest: { name: '6.18.44', date: '2026-12-20' } }] } }], ['/api/v1/products/ubuntu/', { result: { label: 'Ubuntu', releases: [{ name: '24.04', label: '24.04 LTS', isMaintained: true, eolFrom: '2029-05-31', latest: { name: '24.04.4', date: '2026-02-12' } }] } }], ['/api/v1/products/', PRODUTOS]);
+  const r = await P.pesquisarAberto({ consulta: 'qual a última versão do node?', tipo: 'versao' }, { buscar, agora: AGORA });
+  assert.strictEqual(r.certa, true);
+  assert.deepStrictEqual([r.itens[0].titulo, r.itens[0].uri, r.itens[0].quando], ['Versões: Node.js', 'https://endoflife.date/nodejs', '17/12/2026']);
+  assert.strictEqual(r.itens[0].trecho, 'A mais nova: 26.15.1 (17/12/2026).\nCom suporte hoje:\n- 26 (LTS): 26.15.1, de 17/12/2026; suporte até 30/04/2029\n- 24 (LTS): 24.20.0, de 10/12/2026; suporte até 30/04/2028');
+  const velha = await V.nasVersoes(buscar, { consulta: 'node 18.3 ainda tem suporte?' }, AGORA);
+  assert.match(velha.itens[0].trecho, /\nA que você perguntou: 18 \(LTS\): 18\.20\.8, de 27\/03\/2025; sem suporte desde 30\/04\/2025\.\n/);
+  assert.match((await V.nasVersoes(buscar, { consulta: 'ubuntu 24' }, AGORA)).itens[0].trecho, /A que você perguntou: 24\.04 LTS/);
+  assert.match((await V.nasVersoes(buscar, { consulta: 'versão atual do kernel linux' }, AGORA)).itens[0].trecho, /^A mais nova: 6\.18\.44 \(20\/12\/2026\)\./);
+  assert.match((await V.nasVersoes(buscar, { consulta: 'node 99' }, AGORA)).itens[0].trecho, /A linha 99 não está na lista deles\./);
+  assert.strictEqual(pedidos.filter((u) => u.endsWith('/products/')).length, 1, 'a lista dos produtos é lida uma vez só');
+});
+
+test('a versão de um pacote: a de hoje, como instalar e o aviso de um pacote abandonado', async () => {
+  const { buscar, pedidos } = rede(
+    ['registry.npmjs.org/@angular%2Fcore/latest', { version: '22.3.4', license: 'MIT', engines: { node: '>=24' } }], ['registry.npmjs.org/request/latest', { version: '2.88.2', deprecated: 'request has been deprecated' }],
+    ['pypi.org/rss/project/django/', '<rss><channel><title>x</title><item>\n<title>5.2.20</title></item><item><title>6.1.4</title></item><item><title>6.2b1</title></item></channel></rss>'],
+    ['pypi.org/pypi/django/6.1.4/json', { info: { requires_python: '>=3.12', license_expression: 'BSD-3-Clause' }, urls: [{ upload_time: '2026-12-02T12:00:00' }] }],
+    ['repo1.maven.org/maven2/com/google/guava/guava/maven-metadata.xml', '<metadata><versioning><release>33.8.0-jre</release><versions><version>9.0</version><version>33.8.0-jre</version></versions></versioning></metadata>'],
+    ['', new Error('respondeu com erro (HTTP 404)')]);
+  const de = async (consulta) => (await V.nasVersoes(buscar, { consulta }, AGORA)).itens;
+  assert.deepStrictEqual((await de('npm @angular/core'))[0], { titulo: '@angular/core no npm', uri: 'https://www.npmjs.com/package/@angular/core', site: 'npm', trecho: 'Versão mais nova: 22.3.4.\nPara usar: npm install @angular/core@22.3.4\nPrecisa de Node >=24.\nLicença: MIT.' });
+  assert.match((await de('npm request'))[0].trecho, /AVISO do autor: request has been deprecated$/);
+  const [django] = await de('pip django');
+  assert.deepStrictEqual([django.quando, django.trecho], ['02/12/2026', 'Versão mais nova: 6.1.4 (02/12/2026).\nPara usar: pip install django==6.1.4\nPrecisa de Python >=3.12.\nLicença: BSD-3-Clause.']);
+  assert.match((await de('com.google.guava:guava'))[0].trecho, /^Versão mais nova: 33\.8\.0-jre\.\nPara usar: com\.google\.guava:guava:33\.8\.0-jre$/);
+  assert.deepStrictEqual(await de('npm nao-existe'), [], 'um pacote que não existe não é uma falha do serviço');
+  const antes = pedidos.length;
+  for (const mau of ['npm ../../x', 'pip a/b', 'npm a b/../c']) await de(mau);
+  assert.ok(pedidos.slice(antes).every((u) => !u.includes('..')), 'nenhum nome sai do caminho dele');
+});
+
+test('com o endoflife.date fora do ar, um pacote de mesmo nome não passa pelo programa', async () => {
+  const { buscar } = rede(['registry.npmjs.org/ubuntu/latest', { version: '2.0.0' }]);
+  const r = await V.nasVersoes(buscar, { consulta: 'versão mais nova do ubuntu' }, AGORA);
+  assert.deepStrictEqual(r, { itens: [], falhas: ['endoflife.date: sem conexão'] });
+});
+
+// ---------------------------------------------------------------------------
+// o que qualquer serviço pode mandar
+// ---------------------------------------------------------------------------
+test('valores esquisitos de cada serviço não derrubam a leitura', async () => {
+  const esquisitos = ['[]', 'null', '3', '"a"', '[{"data":{},"valor":[]},{"data":"01/01/2026","valor":"abc"},{"pair":"BTC-BRL","last":{},"date":"x"},null]', '{"query":[],"items":{},"hits":7,"value":"x","results":[null,3,[]],"result":{"releases":3}}',
+    '{"parse":{"wikitext":{"toString":1}},"hits":[{"title":[],"url":"javascript:1","objectID":{}}],"result":[{"name":{"toString":1},"aliases":7},{"name":"dolar","aliases":[{}],"label":3}],"version":{"a":1}}',
+    '{"query":{"search":[{"title":{"toString":1},"snippet":[]}],"pages":[{"title":{},"extract":3,"index":{"valueOf":1}},{"title":"ok","extract":{}}]}}',
+    '{"items":[{"question_id":"1;2"},{"question_id":-4},{"question_id":5,"title":{"toString":1}}],"hits":[{"title":{"toString":1},"url":"https://a.b/c"},{"title":"x","url":"javascript:alert(1)"}]}',
+    '{"value":[{"dataHoraCotacao":"2026-12-29 10:00","cotacaoCompra":{"valueOf":1},"cotacaoVenda":"NaN"}],"results":[{"name":"X","latitude":"9","longitude":200}]}',
+    '<rss><item><title>x</title><link>javascript:alert(1)</link></item><item><title></title></item><item></rss>'];
+  for (const cru of esquisitos) {
+    for (const tipo of P.TIPOS) {
+      for (const consulta of ['dólar em Recife', 'bitcoin e selic', 'cep 01001000', 'tecnologia', 'npm dolar', 'desemprego']) {
+        V._esquecer();
+        const r = await P.pesquisarAberto({ consulta, ingles: 'dollar', tipo }, { buscar: async () => cru, agora: AGORA });
+        assert.ok(Array.isArray(r.itens) && r.itens.every((x) => typeof x.titulo === 'string' && x.titulo && /^https:/.test(x.uri)), `${tipo} ${consulta}: ${cru.slice(0, 60)}`);
+      }
+    }
+  }
+  for (const tipo of P.TIPOS) { // uma página de erro no lugar do JSON
+    V._esquecer();
+    const r = await P.pesquisarAberto({ consulta: 'dólar', tipo }, { buscar: async () => 'Service unavailable, try again later', agora: AGORA });
+    assert.deepStrictEqual(r.itens, []);
+    assert.ok(r.falhas.length && r.falhas.every((f) => /não entendi/.test(f)), tipo);
+  }
+});
+
+test('os leitores continuam rápidos com um texto feito para travar', async () => {
+  const n = 300000;
+  const maus = ['<item>'.repeat(n / 6), `<item><title>${'&'.repeat(n)}`, `*${'[['.repeat(n / 2)}`, `*[https://${'a'.repeat(n)}`, `<item><title>1.${'0.'.repeat(n / 2)}</title>`, `${'<version>'.repeat(n / 9)}`, `<description>${'<'.repeat(n)}`];
+  const comecou = Date.now();
+  for (const mau of maus) {
+    N.lerRss(mau, 'x');
+    N.lerAcontecimentos({ parse: { wikitext: mau } }, 'x');
+    for (const consulta of ['pip x', 'com.a.b:c', 'notícias de hoje']) { V._esquecer(); await P.pesquisarAberto(P.lerPedido({ consulta }), { buscar: async () => mau, agora: AGORA }); }
+    V.lerAlvo(mau); P.lerPedido({ consulta: mau });
+  }
+  assert.ok(Date.now() - comecou < 4000, `${Date.now() - comecou} ms`);
+});

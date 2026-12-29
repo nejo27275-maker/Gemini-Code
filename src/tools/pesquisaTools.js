@@ -1,9 +1,10 @@
 // src/tools/pesquisaTools.js (v0.112.0) — a ferramenta "pesquisar": a busca na internet, com as fontes (src/pesquisa.js).
 // Antes, o agente do terminal e do celular só abria um endereço que já conhecia (web_fetch) ou dirigia um navegador.
 //
-// - Quem responde: a cotação e o tempo saem direto das fontes abertas (exatas e sem custo). O resto vai ao Google, com a chave
-//   do Gemini da pessoa; sem chave, ou quando a chave não tem a pesquisa (a grátis dos modelos novos não tem), às fontes
-//   abertas. A recusa fica lembrada por um dia: a busca seguinte não gasta um pedido à toa.
+// - Quem responde: os números (moeda, juros, inflação), o tempo, a versão de um programa e um CEP saem direto da fonte certa
+//   (exatos e sem custo). O resto vai ao Google, com a chave do Gemini da pessoa; sem chave, ou quando a chave não tem a
+//   pesquisa (a grátis dos modelos novos não tem), às fontes abertas. A recusa fica lembrada por um dia: a busca seguinte não
+//   gasta um pedido à toa.
 // - O que sai do aparelho: só o texto da busca, para endereços fixos. Uma chave ou senha dentro dele impede a busca. Com um
 //   modelo do aparelho respondendo, a primeira busca pergunta (quem escolheu um modelo local não espera nada saindo).
 // - Limites: MAX_POR_PEDIDO buscas por pedido da pessoa (somando as dos subagentes); a mesma busca não vai duas vezes.
@@ -31,8 +32,8 @@ const declarations = [
     parameters: {
       type: 'object',
       properties: {
-        consulta: { type: 'string', description: 'O que procurar, em poucas palavras. No tempo, só a cidade ("Campinas, SP"); na cotação, a moeda' },
-        ingles: { type: 'string', description: 'A mesma busca em inglês (as fontes de código e de notícias procuram em inglês)' },
+        consulta: { type: 'string', description: 'O que procurar, em poucas palavras. Em tempo, a cidade ("Campinas, SP"); em cotacao, "dólar", "bitcoin", "selic" ou "ipca"; em versao, o programa ou o pacote ("node", "npm react", "pip django")' },
+        ingles: { type: 'string', description: 'A mesma busca em inglês (código, notícias do mundo e tecnologia procuram em inglês)' },
         tipo: { type: 'string', enum: [...P.TIPOS], description: 'O assunto (padrão: geral)' },
       },
       required: ['consulta'],
@@ -65,12 +66,12 @@ function anotar(coleta, { fontes = [], consultas = [] }) {
 // a rede
 // ---------------------------------------------------------------------------
 /** O texto de um dos endereços fixos (o DNS conferido na hora de conectar, sem seguir redirecionamento, com prazo e tamanho). */
-async function buscarNaRede(url, { signal = null, fetchFn = (u, o) => require('../redeSegura').fetchComDnsFixado(u, o) } = {}) {
+async function buscarNaRede(url, { signal = null, prazoMs = P.LIMITES.prazoMs, maximo = P.LIMITES.resposta_bytes, fetchFn = (u, o) => require('../redeSegura').fetchComDnsFixado(u, o) } = {}) {
   if (!ORIGENS.has(new URL(url).origin)) throw new Error('fora da lista de fontes');
-  const prazo = AbortSignal.timeout(P.LIMITES.prazoMs);
+  const prazo = AbortSignal.timeout(prazoMs);
   let r;
   try {
-    r = await fetchFn(url, { headers: { accept: 'application/json', 'user-agent': 'gemini-code (pesquisar)' }, signal: signal ? AbortSignal.any([prazo, signal]) : prazo });
+    r = await fetchFn(url, { headers: { accept: 'application/json, text/xml;q=0.9, */*;q=0.5', 'user-agent': 'gemini-code (pesquisar)' }, signal: signal ? AbortSignal.any([prazo, signal]) : prazo });
   } catch { throw new Error(signal && signal.aborted ? 'parado' : prazo.aborted ? 'demorou demais' : 'sem conexão'); }
   if (!r.ok) {
     if (r.body && typeof r.body.cancel === 'function') await r.body.cancel().catch(() => {});
@@ -81,7 +82,7 @@ async function buscarNaRede(url, { signal = null, fetchFn = (u, o) => require('.
   try {
     for await (const p of r.body) {
       total += p.length;
-      if (total > P.LIMITES.resposta_bytes) throw new Error('respondeu grande demais');
+      if (total > maximo) throw new Error('respondeu grande demais');
       partes.push(p);
     }
   } catch (e) { throw /grande demais/.test(String(e && e.message)) ? e : new Error(prazo.aborted ? 'demorou demais' : 'a conexão caiu no meio'); }
@@ -201,24 +202,20 @@ function criarExecute(deps = {}) {
     const agora = d.agora();
     try {
       const comGoogle = modo === 'on' && d.papel() !== 'guest'; // um convidado nunca gasta a chave do dono
-      const dormir = (ms) => new Promise((ok) => {
-        const t = setTimeout(ok, ms);
-        ctrl.signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true });
-      });
-      const abertas = (t) => P.pesquisarAberto({ consulta, ingles, tipo: t }, { buscar: (u) => d.buscar(u, { signal: ctrl.signal }), agora, dormir });
-      let nota = '';
-      let r = tipo === 'cotacao' || tipo === 'tempo' ? await abertas(tipo) : null;
-      const direto = Boolean(r && r.itens.length && !/^Wikip/.test(r.itens[0].site));
-      if (!direto && comGoogle && !ctrl.signal.aborted) {
+      const nasAbertas = () => P.pesquisarAberto(pedido, { buscar: (u, o) => d.buscar(u, { ...o, signal: ctrl.signal }), agora });
+      // uma notícia antiga não está nas fontes abertas: a IA precisa saber para não dizer que nada aconteceu
+      let nota = tipo === 'noticias' ? '(As fontes abertas só trazem as notícias dos últimos dias.)' : '';
+      let r = P.vaiDireto(pedido) ? await nasAbertas() : null;
+      if (!(r && r.certa) && comGoogle && !ctrl.signal.aborted) {
         const g = await noGoogle(consulta, { cfg, signal: ctrl.signal, d, coleta });
         if (g.texto) {
           if (raiz) raiz.feitas.set(igual, g.texto);
           return g.texto;
         }
-        if (g.motivo) nota = `(Procurei nas fontes abertas: ${g.motivo}.)`;
+        if (g.motivo) nota = `(Procurei nas fontes abertas: ${g.motivo}.)${nota ? ` ${nota}` : ''}`;
       }
       if (ctrl.signal.aborted) return 'A busca parou a pedido da pessoa.';
-      if (!r) r = await abertas(tipo);
+      if (!r) r = await nasAbertas();
       if (ctrl.signal.aborted) return 'A busca parou a pedido da pessoa.';
       const numeros = anotar(coleta, { fontes: P.fontesDe(r.itens) });
       const texto = P.paraTexto({ consulta, itens: r.itens, falhas: r.falhas, agora, nota, numeros });

@@ -27,7 +27,7 @@ const novaPasta = () => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-ap
 // As páginas
 // ---------------------------------------------------------------------------
 const paginas = App.arquivosDoApp();
-const scriptsDe = (html) => [...html.matchAll(/<script (?:defer |id="inicio" )?src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+const scriptsDe = (html) => [...html.matchAll(/<script (?:id="inicio" )?(?:defer )?src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do app são as da versão web inteira, com a ponte antes de tudo e a página do widget', () => {
   const daWeb = Web.arquivosDaWeb();
@@ -42,7 +42,7 @@ test('as páginas do app são as da versão web inteira, com a ponte antes de tu
     const scripts = scriptsDe(t);
     // a prévia do criador de sites roda código que a IA escreveu: ela nunca recebe a ponte com o aparelho
     if (nome === 'previa.html') { assert.ok(!t.includes('app-ponte')); continue; }
-    // o web-inicio.js (v0.112.0) só põe uma classe na página, antes do primeiro desenho: não fala com o aparelho
+    // o web-inicio.js (v0.112.0) só põe uma classe na página e cuida do arquivo que não chegou: não fala com o aparelho
     assert.equal(scripts.filter((s) => s !== 'web-inicio.js')[0], 'app-ponte.js', `${nome}: a ponte antes dos outros`);
     assert.equal(scripts.length, t.split('<script').length - 1, `${nome}: nenhum script fora do padrão`);
     assert.equal(new Set(scripts).size, scripts.length, `${nome}: nenhum script duas vezes`);

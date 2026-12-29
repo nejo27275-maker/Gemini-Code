@@ -43,9 +43,18 @@ async function paraGuardar(res) {
   if (!res.redirected) return res;
   return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
 }
-async function guardar(cache, endereco, res) {
-  if (!res.ok || res.type !== 'basic') return;
-  await cache.put(endereco, await paraGuardar(res));
+// v0.112.0: na primeira visita, a página e a instalação baixam os mesmos arquivos ao mesmo tempo. Escrever por cima da cópia
+// que outra página está lendo naquela hora pode entregar a ela um arquivo vazio (uma página do Windows ficou sem um script):
+// um de cada vez por endereço, e a cópia que já é a certa não é escrita de novo.
+const escrevendo = new Map();
+function guardar(cache, endereco, res) {
+  const vez = (escrevendo.get(endereco) || Promise.resolve()).then(async () => {
+    if (res.ok && res.type === 'basic' && !await conferida(await cache.match(endereco), endereco)) await cache.put(endereco, await paraGuardar(res));
+    else if (res.body && !res.bodyUsed) res.body.cancel().catch(() => {});
+  });
+  const quieta = vez.catch(() => {}).then(() => { if (escrevendo.get(endereco) === quieta) escrevendo.delete(endereco); });
+  escrevendo.set(endereco, quieta);
+  return vez;
 }
 /** A resposta é o arquivo desta versão? (o site pode ter sido trocado no meio, ou o servidor pode mexer nos arquivos) */
 async function conferida(res, endereco) {
@@ -150,18 +159,21 @@ self.addEventListener('activate', (e) => {
 const semRede = () => new Response(SEM_REDE, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 /** Enquanto a versão não está inteira: a da rede, se ela vier a tempo; senão (ou sem rede) a cópia que já houver. */
 async function daRede(e, endereco) {
+  let guardou = null;
   const pedido = fetch(e.request).then((res) => {
     const copia = res.clone();
-    caches.open(CACHE).then((cache) => guardar(cache, endereco, copia)).catch(() => {});
+    guardou = caches.open(CACHE).then((cache) => guardar(cache, endereco, copia)).catch(() => {});
     return res;
   });
   // a resposta lenta continua e fica guardada mesmo depois de a página abrir a cópia
-  e.waitUntil(pedido.then(() => {}, () => {}));
+  e.waitUntil(pedido.then(() => guardou, () => {}));
   const copia = await guardada(CACHE, endereco).catch(() => undefined);
   if (!copia) return pedido.catch(semRede);
   let relogio = null;
   const prazo = new Promise((ok) => { relogio = setTimeout(() => ok(null), PRAZO_REDE_MS); });
-  try { return (await Promise.race([pedido, prazo])) || copia; } catch { return copia; } finally { clearTimeout(relogio); }
+  // (a cópia de agora, e não a de antes da espera: ela pode ter sido trocada nesse meio-tempo)
+  const deAgora = async () => await guardada(CACHE, endereco).catch(() => undefined) || copia;
+  try { return (await Promise.race([pedido, prazo])) || await deAgora(); } catch { return deAgora(); } finally { clearTimeout(relogio); }
 }
 let arrumou = false;
 async function responder(e, endereco) {
