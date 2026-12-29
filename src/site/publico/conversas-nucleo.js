@@ -157,8 +157,8 @@
     return { lista: lista.filter((e) => !sair.has(e.id)), sair: [...sair] };
   }
 
-  // as falas que não são de ninguém (o hook Stop, a continuação do modo até terminar)
-  const NAO_E_FALA = ['[hook Stop do usuário]', '[modo até terminar]'];
+  // as falas que não são de ninguém (o hook Stop, a continuação do modo até terminar, os testes que o gemini-code rodou)
+  const NAO_E_FALA = ['[hook Stop do usuário]', '[modo até terminar]', '[conferência automática]'];
 
   /**
    * O histórico (formato do Gemini) -> o que a página mostra: as falas da pessoa e as respostas do agente, com as

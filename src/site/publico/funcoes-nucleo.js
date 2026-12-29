@@ -180,6 +180,27 @@
     },
   ];
 
+  // v0.112.0: o desenho de cada categoria e de cada função (desenhos-nucleo.js); tests/funcoes.test.js confere que nenhuma ficou sem
+  const DESENHO_DA_CATEGORIA = Object.freeze({ __proto__: null, conversar: 'conversa', criar: 'pincel', estudar: 'capelo', 'corpo-fe': 'halter', organizar: 'agenda' });
+  const DESENHO = Object.freeze({
+    __proto__: null,
+    Conversar: 'conversa', 'Modo voz': 'esfera', 'Voz ao vivo': 'aovivo', 'Modo medicina': 'medicina', 'Modo cyber': 'escudo', 'Modo ciência': 'ciencia', 'Conversas guardadas': 'guardadas',
+    Bichinho: 'bichinho', Aliados: 'aliados',
+    'Criar imagem': 'imagem', 'Editar foto': 'editarfoto', 'Ajustar foto sem IA': 'ajustes', Holograma: 'holograma',
+    Quadro: 'quadro', Formas: 'formas', Texto: 'texto', Caneta: 'caneta', Lápis: 'lapis', Pincel: 'pincel', 'Marca-texto': 'marcador', Borracha: 'borracha', 'Imagem no quadro': 'porimagem',
+    Compor: 'musica', 'Copiar instrumento': 'onda', 'Ver uma música': 'teclas', 'Efeitos sonoros': 'efeitos', 'Música pela conversa': 'pedirmusica', 'Instrumental com IA': 'instrumental',
+    'Criar modelo 3D': 'cubo', 'Vídeo com IA': 'video', 'Vídeo com as suas fotos': 'filme', 'Editor de vídeo e áudio': 'tesoura', 'Editar vídeo': 'tesoura', 'Minha voz': 'microfone', 'Boneco que imita você': 'mascara',
+    'Criar site': 'site', 'Projeto para baixar': 'pastabaixar', 'Apresentação de slides': 'slides', 'Documento para imprimir': 'documento',
+    Cartões: 'cartoes', Quiz: 'pergunta', Foco: 'relogio', Progresso: 'grafico', 'Tutor do 6º ao 9º ano': 'capelo', 'Missão Saber': 'foguete', 'Estudo Gamer': 'jogo',
+    'Dúvidas de código sem IA': 'codigo', Partida: 'xadrez', Problemas: 'quebracabeca', Lições: 'livro',
+    Academia: 'halter', Futebol: 'bola', 'Por tempo': 'relogio', 'Treino pela conversa': 'conversa', 'Prancheta tática': 'prancheta', 'Ler e ouvir': 'biblia',
+    'Meu dia': 'agenda', Agenda: 'contatos', 'WhatsApp, SMS, e-mail e ligação': 'mensagem', Automações: 'fluxo', Câmeras: 'camera',
+    'É golpe?': 'alerta', 'Senha forte': 'cadeado', 'Cofre de arquivos': 'cofre',
+    Chaves: 'chave', 'Chave e senha': 'chave', Ajustes: 'engrenagem', Plugins: 'tomada', 'O que eu aprendi': 'lampada', Aparelho: 'aparelho',
+    'Comandos e arquivos': 'terminal', 'Celular e TV (adb)': 'tv', 'Telefone e SMS': 'telefone', 'Proteção e antivírus': 'escudo', 'Saúde no aparelho': 'medicina',
+    'Lista de compras': 'carrinho', Desafios: 'trofeu', 'Voz da IA (WAV)': 'som', 'Procurar segredos': 'lupachave', 'Olhar por dentro de um arquivo': 'raiox',
+  });
+
   const ABA_OK = /^[a-z0-9-]{1,30}$/;
   const MAX_PEDIDO = 300;
   // os mesmos controles invisíveis que os outros núcleos tiram de um texto de fora
@@ -199,11 +220,11 @@
   function catalogo(versao = 'app') {
     const v = versao === 'web' ? 'web' : 'app';
     return CATEGORIAS.map((c) => ({
-      id: c.id, nome: c.nome, icone: c.icone,
+      id: c.id, nome: c.nome, icone: c.icone, desenho: DESENHO_DA_CATEGORIA[c.id],
       sub: c.sub.map((s) => ({
         nome: s.nome,
         funcoes: s.funcoes.filter((f) => existeEm(f, v)).map((f) => {
-          const out = { nome: f.nome, descricao: f.descricao };
+          const out = { nome: f.nome, descricao: f.descricao, desenho: DESENHO[f.nome] };
           if (v === 'web' && f.web === false) out.motivo = f.motivo;
           else out.endereco = endereco(f, v);
           if (v === 'web' && f.ponte) out.ponte = PELA_PONTE;

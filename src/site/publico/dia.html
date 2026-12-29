@@ -31,6 +31,7 @@
 
     <section id="conectar" class="cartao" hidden aria-labelledby="t-conectar">
       <h2 id="t-conectar">Conecte o seu Google</h2>
+      <p class="explica">A agenda, as tarefas e os e-mails do dia aparecem aqui. Só leitura: nada é enviado, apagado ou mandado para a IA.</p>
       <!-- v0.107.0: nas páginas que vêm dentro do app do Android (o Google bloqueia o login dentro de apps que mostram páginas) -->
       <div id="no-app" hidden>
         <p>O Google não deixa entrar na conta por dentro de um app como este. Para ver a agenda, as tarefas e os e-mails, use um destes:</p>
@@ -40,12 +41,14 @@
         </ul>
         <p class="explica">A previsão do tempo, o versículo e o compromisso novo funcionam aqui.</p>
       </div>
-      <div id="sem-cliente" hidden>
-        <p data-so-celular>Uma vez só: crie o seu app do Google (uns 10 minutos, de graça) e rode no Termux:</p>
+      <!-- v0.112.0: o passo a passo é comprido e só serve uma vez: abre para quem vai fazer -->
+      <details id="sem-cliente" class="mais-sobre" hidden>
+        <summary>Como conectar (uma vez só, uns 10 minutos, de graça)</summary>
+        <p data-so-celular>Crie o seu app do Google e rode no Termux:</p>
         <pre data-so-celular><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>
         <!-- v0.105.0: na versão web, o app do Google é do tipo Aplicativo da Web, e só o ID do cliente é usado -->
         <div data-so-web hidden>
-          <p>Uma vez só (uns 10 minutos, de graça): no Google Cloud, crie um <strong>ID do cliente OAuth</strong> do tipo <strong>Aplicativo da Web</strong>.</p>
+          <p>No Google Cloud, crie um <strong>ID do cliente OAuth</strong> do tipo <strong>Aplicativo da Web</strong>.</p>
           <ul class="explica passos-google">
             <li>Em "Origens JavaScript autorizadas", ponha: <code id="origem-google">este endereço</code></li>
             <li>Em "URIs de redirecionamento autorizados", ponha: <code id="volta-google">este endereço/dia</code></li>
@@ -54,9 +57,8 @@
           </ul>
         </div>
         <p class="explica" data-so-celular>O passo a passo está em <code>docs/GOOGLE.md</code>. Sem o Termux à mão? Cole o arquivo na página <a id="link-chaves" href="/chaves">Chaves</a>. Depois, volte aqui e toque em "Conectar ao Google".</p>
-      </div>
+      </details>
       <div id="com-cliente" hidden>
-        <p class="explica">Só leitura: a agenda, as tarefas e os e-mails aparecem aqui, para você. Nada é enviado, apagado ou mandado para a IA.</p>
         <!-- v0.71.0: o Drive só se a pessoa quiser (nunca no padrão) -->
         <label class="marcar"><input id="com-drive" type="checkbox"> <span>Também o Google Drive (ver e ler os seus arquivos)</span></label>
         <button id="btn-conectar" class="botao primario" type="button">Conectar ao Google</button>

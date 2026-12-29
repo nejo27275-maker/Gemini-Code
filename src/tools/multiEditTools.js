@@ -252,7 +252,7 @@ async function editar(edicoes, { unica = false } = {}) {
       }
       return msg;
     }
-    leituras.registrar(arq.abs, arq.novo);
+    leituras.registrarEdicao(arq.abs, arq.original, arq.novo);
   }
 
   // 5) O resultado: por arquivo, o que mudou (diff com números de linha) e o que conferir.

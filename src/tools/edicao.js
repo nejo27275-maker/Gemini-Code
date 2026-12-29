@@ -200,11 +200,11 @@ function operacoes(a, b, baseA, baseB) {
 
 /**
  * Resumo do que mudou entre `antes` e `depois`: contagem e trechos com números de linha (os do arquivo novo; nas
- * linhas que saíram, os do arquivo antigo). '' se nada mudou.
- * @returns {{texto: string, mais: number, menos: number}}
+ * linhas que saíram, os do arquivo antigo). '' se nada mudou. `lugares`: em quantos pontos do arquivo algo mudou.
+ * @returns {{texto: string, mais: number, menos: number, lugares: number}}
  */
 function resumoDiff(antes, depois, { contexto = 3, maxLinhas = 50 } = {}) {
-  if (antes === depois) return { texto: '', mais: 0, menos: 0 };
+  if (antes === depois) return { texto: '', mais: 0, menos: 0, lugares: 0 };
   const a = paraLF(antes).split('\n');
   const b = paraLF(depois).split('\n');
   let ini = 0;
@@ -212,7 +212,7 @@ function resumoDiff(antes, depois, { contexto = 3, maxLinhas = 50 } = {}) {
   let fa = a.length - 1;
   let fb = b.length - 1;
   while (fa >= ini && fb >= ini && a[fa] === b[fb]) { fa--; fb--; }
-  if (ini > fa && ini > fb) return { texto: '(mudou só o fim de linha: CRLF/LF)', mais: 0, menos: 0 };
+  if (ini > fa && ini > fb) return { texto: '(mudou só o fim de linha: CRLF/LF)', mais: 0, menos: 0, lugares: 1 };
   const meio = operacoes(a.slice(ini, fa + 1), b.slice(ini, fb + 1), ini, ini);
   const ops = [];
   for (let k = 0; k < ini; k++) ops.push({ t: ' ', a: k, b: k });
@@ -220,6 +220,7 @@ function resumoDiff(antes, depois, { contexto = 3, maxLinhas = 50 } = {}) {
   for (let k = 1; fa + k < a.length; k++) ops.push({ t: ' ', a: fa + k, b: fb + k });
   const mais = ops.filter((o) => o.t === '+').length;
   const menos = ops.filter((o) => o.t === '-').length;
+  const lugares = ops.filter((o, x) => o.t !== ' ' && (x === 0 || ops[x - 1].t === ' ')).length;
   // trechos: as mudanças com `contexto` linhas em volta; mudanças próximas viram um trecho só
   const marcados = new Uint8Array(ops.length);
   ops.forEach((o, k) => {
@@ -250,7 +251,7 @@ function resumoDiff(antes, depois, { contexto = 3, maxLinhas = 50 } = {}) {
   if (saida.length > maxLinhas) {
     texto = `${saida.slice(0, maxLinhas).join('\n')}\n… (+${saida.length - maxLinhas} linhas de diff; leia o arquivo para ver o resto)`;
   }
-  return { texto, mais, menos };
+  return { texto, mais, menos, lugares };
 }
 
 module.exports = {

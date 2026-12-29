@@ -173,42 +173,56 @@ function auditar() {
     if (!normal(el.getAttribute('aria-label')).includes(visto)) problemas.push(`o nome não contém o texto visível: "${visto.slice(0, 30)}" × aria-label "${el.getAttribute('aria-label').slice(0, 40)}" (${desc(el)})`);
   }
 
-  // contraste: a cor do texto contra o fundo de verdade (sem imagem nem transparência no caminho, que não dá para medir)
-  const rgb = (c) => {
-    const m = /rgba?\(([^)]+)\)/.exec(c);
-    if (!m) return null;
-    const p = m[1].split(',').map((x) => parseFloat(x));
-    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  // contraste: a cor do texto contra o fundo de verdade. v0.112.0: um degradê conta (cada cor dele é um fundo possível, e vale
+  // a pior) e o que é meio transparente se mistura com o que está atrás; só uma foto (url) não dá para medir. Antes, tudo o
+  // que tinha um degradê em algum pai ficava sem medir, e a página inteira ganhou um
+  const daFuncao = (t) => {
+    const n = t.slice(t.indexOf('(') + 1, -1).replace(/^srgb\s+/, '').split(/[\s,/]+/).filter(Boolean).map((x) => parseFloat(x) / (/%$/.test(x) ? 100 : 1));
+    if (n.length < 3 || n.some(Number.isNaN)) return null;
+    const k = t.startsWith('color(') ? 255 : 1; // color(srgb 0.1 0.2 0.3 / 0.5), como o navegador escreve um color-mix
+    return { r: n[0] * k, g: n[1] * k, b: n[2] * k, a: n.length > 3 ? n[3] : 1 };
   };
+  const coresDe = (txt) => (String(txt).match(/rgba?\([^)]*\)|color\(srgb [^)]*\)/g) || []).map(daFuncao).filter(Boolean);
+  const rgb = (c) => coresDe(c)[0] || null;
   const lum = ({ r, g, b }) => {
     const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
   };
-  // v0.80.0: uma camada (::before/::after) cobrindo o elemento do fundo entra na conta, como o amarelo da casa do último
-  // lance no xadrez (sem isso, a coordenada parecia estar sobre a casa sem a camada)
-  const comCamada = (p, base) => {
-    let cor = base;
-    const caixa = p.getBoundingClientRect();
-    for (const pseudo of ['::before', '::after']) {
-      const ps = getComputedStyle(p, pseudo);
-      if (!ps || ps.content === 'none' || ps.position !== 'absolute') continue;
-      if (ps.backgroundImage && ps.backgroundImage !== 'none') return null;
-      const c = rgb(ps.backgroundColor);
-      if (!c || c.a === 0) continue;
-      if (!(parseFloat(ps.width) >= caixa.width * 0.9 && parseFloat(ps.height) >= caixa.height * 0.9)) continue;
-      cor = { r: c.r * c.a + cor.r * (1 - c.a), g: c.g * c.a + cor.g * (1 - c.a), b: c.b * c.a + cor.b * (1 - c.a), a: 1 };
-    }
-    return cor;
+  const misturar = (c, b) => ({ r: c.r * c.a + b.r * (1 - c.a), g: c.g * c.a + b.g * (1 - c.a), b: c.b * c.a + b.b * (1 - c.a), a: 1 });
+  /** A pintura de um elemento (ou de uma camada ::before/::after dele): a cor e as cores do degradê; null se é uma foto. */
+  const pintura = (cs) => {
+    const img = cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '';
+    if (/url\(|image-set\(|element\(/.test(img)) return null;
+    const pontilhado = /^[\d.]+px/.test(cs.backgroundSize) && parseFloat(cs.backgroundSize) < 64; // os pontinhos de um quadro, não um fundo
+    const c = rgb(cs.backgroundColor);
+    return { cor: c && c.a > 0 ? c : null, paradas: pontilhado ? [] : coresDe(img) };
   };
-  const fundo = (el) => {
+  /** Todas as cores que podem estar atrás do texto de `el`, ou null quando há uma foto no caminho. */
+  const fundos = (el) => {
+    const camadas = [];
     for (let p = el; p; p = p.parentElement) {
-      const cs = getComputedStyle(p);
-      if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
-      const c = rgb(cs.backgroundColor);
-      if (c && c.a > 0.9) return comCamada(p, c);
-      if (c && c.a > 0) return null;
+      const caixa = p.getBoundingClientRect();
+      // v0.80.0: uma camada (::before/::after) cobrindo o elemento entra na conta, como o amarelo da casa do último lance no xadrez
+      for (const pseudo of ['::after', '::before']) {
+        const ps = getComputedStyle(p, pseudo);
+        if (!ps || ps.content === 'none' || ps.position !== 'absolute' || Number(ps.opacity) === 0) continue;
+        if (!(parseFloat(ps.width) >= caixa.width * 0.9 && parseFloat(ps.height) >= caixa.height * 0.9)) continue;
+        const x = pintura(ps);
+        if (!x) return null;
+        camadas.push(x);
+      }
+      const x = pintura(getComputedStyle(p));
+      if (!x) return null;
+      camadas.push(x);
+      if ((x.cor && x.cor.a > 0.99) || (x.paradas.length && x.paradas.every((k) => k.a > 0.99))) break;
     }
-    return { r: 255, g: 255, b: 255, a: 1 };
+    let atras = [{ r: 255, g: 255, b: 255, a: 1 }];
+    for (const { cor, paradas } of camadas.reverse()) {
+      if (cor) atras = atras.map((b) => misturar(cor, b));
+      if (paradas.length) atras = paradas.flatMap((k) => atras.map((b) => misturar(k, b)));
+      atras = [...new Map(atras.map((b) => [`${Math.round(b.r)},${Math.round(b.g)},${Math.round(b.b)}`, b])).values()].slice(0, 200);
+    }
+    return atras;
   };
   const vistos = new Set();
   for (const el of document.querySelectorAll('body *')) {
@@ -217,11 +231,12 @@ function auditar() {
     const cs = getComputedStyle(el);
     // um texto com contorno (as peças brancas do xadrez) se lê pelo contorno
     const cor = rgb(parseFloat(cs.webkitTextStrokeWidth) >= 1 ? cs.webkitTextStrokeColor : cs.color);
-    const bg = fundo(el);
-    if (!cor || !bg || cor.a < 0.9) continue;
-    const l1 = lum(cor);
-    const l2 = lum(bg);
-    const razao = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    if (!cor || cor.a < 0.05) continue; // o texto pintado pelo degradê (background-clip: text)
+    const possiveis = fundos(el);
+    if (!possiveis) continue;
+    const contra = (b) => { const [x, y] = [lum(misturar(cor, b)), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const bg = possiveis.reduce((pior, b) => (contra(b) < contra(pior) ? b : pior));
+    const razao = contra(bg);
     const tam = parseFloat(cs.fontSize);
     const grande = tam >= 24 || (tam >= 18.66 && Number(cs.fontWeight) >= 700);
     if (razao < (grande ? 3 : 4.5)) {
@@ -263,7 +278,12 @@ function passoTab() {
   d += ` "${(el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 24)}"`;
   // um campo de data ou hora tem partes (dia, mês, ano): o Tab passa por elas sem sair do campo
   if (t.ultimo === el && /^(date|time|datetime-local|month|week)$/.test(el.type || '') && (t.partes = (t.partes || 0) + 1) < 5) return { fim: false, problemas: [] };
-  if (t.ultimo === el) return { fim: true, problemas: [`o Tab não sai de ${d}`], desc: d };
+  if (t.ultimo === el) {
+    // v0.112.0: numa página com um controle só (o Voltar), o Tab dá a volta e cai nele de novo: não é uma armadilha
+    const outros = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]')]
+      .filter((x) => x !== el && x.tabIndex >= 0 && !x.disabled && x.checkVisibility({ visibilityProperty: true }) && !x.closest('[inert]'));
+    return { fim: true, problemas: outros.length ? [`o Tab não sai de ${d}`] : [], desc: d };
+  }
   t.partes = 0;
   if (t.vistos.includes(el)) return { fim: true, problemas: [], desc: d }; // deu a volta
   t.ultimo = el;

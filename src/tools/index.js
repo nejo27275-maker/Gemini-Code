@@ -67,6 +67,9 @@ const godotTools = require('./godotTools'); // Godot sem janela: validar, import
 const securityTools = require('./securityTools'); // varredura de segredos do projeto (sem mostrar os valores)
 const model3dTools = require('./model3dTools'); // objetos 3D (GLB, OBJ, STL) a partir de formas
 const usbTools = require('./usbTools'); // pendrives: listar, copiar e ejetar (cópia e ejeção perguntam antes)
+// v0.112.0: o pedido leve (src/agent.js): as ferramentas grandes que quase nenhum pedido usa entram pelo assunto da conversa,
+// ou quando a IA pede com a mais_ferramentas
+const ocasionais = require('./ocasionais');
 
 // v0.41.0: lista VAZIA significa "nenhuma ferramenta"; só a AUSÊNCIA de lista
 // (undefined/null) libera todas. Antes `[]` liberava tudo: um passo de workflow
@@ -185,7 +188,7 @@ function declaracaoNativa(nome) {
   if (!declaracoesNativas) {
     declaracoesNativas = new Map();
     for (const m of [fileTools, multiEditTools, globTools, webTools, shellTools, searchTools, checkTools, todoTools, workflowTools,
-      skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ...SOB_DEMANDA]) {
+      skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ocasionais, ...SOB_DEMANDA]) {
       for (const d of m.declarations) declaracoesNativas.set(d.name, d);
     }
   }
@@ -387,6 +390,7 @@ async function execute(name, args, allowedNames) {
   if (personalTools.NOMES.includes(name)) return personalTools.execute(name, args);
   if (segredosTools.declarations.some((d) => d.name === name)) return segredosTools.execute(name, args);
   if (printTools.declarations.some((d) => d.name === name)) return printTools.execute(name, args);
+  if (name === ocasionais.NOME) return ocasionais.execute(name, args);
   if (nomeSobDemanda(name)) {
     if (!liberadaSobDemanda(name, allowedNames)) {
       throw new Error(`Ferramenta "${name}" não está ligada nesta conversa (ela só entra num aliado que a use ou com: gemini-code config ferramentas-extras ${name}).`);
@@ -411,6 +415,6 @@ function nomesSobDemanda() {
 }
 
 module.exports = {
-  getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, ligarPeloPedido, LIGAVEIS_NA_SESSAO, stopMcp: mcpClient.stopAll,
+  getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, ligarPeloPedido, LIGAVEIS_NA_SESSAO, ocasionais, stopMcp: mcpClient.stopAll,
   notaDeChaves, notaDeFalta, esquecerChavesAvisadas: () => { chavesAvisadas.clear(); faltasAvisadas.clear(); },
 };

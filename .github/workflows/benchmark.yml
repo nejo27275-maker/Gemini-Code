@@ -1,0 +1,125 @@
+name: Benchmark do agente
+
+# v0.112.0: quanto a versão nova do gemini-code é melhor que a publicada, com o MESMO modelo aberto rodando na própria máquina
+# do GitHub (nenhuma chave, nenhuma cota). Cada máquina mede as duas versões na mesma tarefa. Só roda quando o pedido
+# (evals/rodada.json) muda, ou à mão. Como ler o resultado: docs/EVALS.md.
+on:
+  push:
+    branches: ['claude/**']
+    paths: [evals/rodada.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plano:
+    name: Plano
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tarefas: ${{ steps.ler.outputs.tarefas }}
+      antes: ${{ steps.ler.outputs.antes }}
+      modelo: ${{ steps.ler.outputs.modelo }}
+      rodadas: ${{ steps.ler.outputs.rodadas }}
+      tempo: ${{ steps.ler.outputs.tempo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ler o pedido
+        id: ler
+        run: |
+          node -e '
+            const p = require("./evals/rodada.json");
+            const ids = require("./evals/run.js").listarTarefas(p.tarefas).map((t) => t.id);
+            if (!/^[0-9a-f]{40}$/.test(p.antes) || !/^(q4b|q9b|oss20b)$/.test(p.modelo) || !(p.rodadas >= 1 && p.rodadas <= 10) || !(p.tempo >= 60 && p.tempo <= 3600)) throw new Error("evals/rodada.json está fora do formato");
+            for (const [k, v] of Object.entries({ tarefas: JSON.stringify(ids), antes: p.antes, modelo: p.modelo, rodadas: p.rodadas, tempo: p.tempo })) console.log(`${k}=${v}`);
+          ' | tee -a "$GITHUB_OUTPUT"
+
+  medir:
+    name: Medir (${{ matrix.tarefa }})
+    needs: plano
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        tarefa: ${{ fromJSON(needs.plano.outputs.tarefas) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: agora
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plano.outputs.antes }}
+          path: antes
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Sandbox (bubblewrap) e o que compila o motor
+        timeout-minutes: 6
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo grep -rlZ "packages.microsoft.com" /etc/apt/sources.list.d 2>/dev/null | xargs -0 -r sudo rm -f
+          apt() { sudo DEBIAN_FRONTEND=noninteractive timeout 240 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          apt update -qq || apt update -qq
+          apt install -y -qq --no-install-recommends bubblewrap ninja-build cmake g++
+          bwrap --ro-bind / / --unshare-all --unshare-user -- true || sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: O motor e o modelo
+        timeout-minutes: 25
+        env:
+          MODELO: ${{ needs.plano.outputs.modelo }}
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)|Thread"
+          time agora/evals/motor.sh "$RUNNER_TEMP/motor" "$MODELO"
+      - name: Medir
+        env:
+          MODELO: ${{ needs.plano.outputs.modelo }}
+          TAREFA: ${{ matrix.tarefa }}
+          RODADAS: ${{ needs.plano.outputs.rodadas }}
+          TEMPO: ${{ needs.plano.outputs.tempo }}
+        run: |
+          opcoes="-t 4 --reasoning off --temp 0.6 --top-p 0.95 --top-k 20 --spec-default"
+          if [ "$MODELO" = oss20b ]; then opcoes="-t 4 --spec-default --chat-template-kwargs {\"reasoning_effort\":\"low\"}"; fi
+          node agora/evals/comparar.js --motor "$RUNNER_TEMP/motor/llama-server" --modelo "$RUNNER_TEMP/motor/$MODELO.gguf" --opcoes-do-motor "$opcoes" \
+            --versao antes=antes --versao agora=agora --tarefas "$TAREFA" --rodadas "$RODADAS" --tempo "$TEMPO" \
+            --saida "$RUNNER_TEMP/r-$TAREFA.json" --conversas "$RUNNER_TEMP/conversas"
+      - name: O que cada uma fez
+        if: always()
+        run: |
+          echo "=== RESULTADO ==="; cat "$RUNNER_TEMP"/r-*.json | tr -d '\n' | cut -c1-60000; echo; echo "=== FIM ==="
+          node agora/evals/comparar.js --contar "$RUNNER_TEMP/conversas" | cut -c1-700 | head -c 150000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: r-${{ matrix.tarefa }}
+          path: ${{ runner.temp }}/r-*.json
+          retention-days: 14
+
+  soma:
+    name: Soma
+    needs: [plano, medir]
+    if: always() && needs.plano.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Juntar as máquinas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'r-*' --dir relatorios
+          node evals/comparar.js --juntar relatorios | tee -a "$GITHUB_STEP_SUMMARY"

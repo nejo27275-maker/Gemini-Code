@@ -103,3 +103,21 @@ test('o chat lê o #pedido= e as páginas abrem a ?aba= (a mesma regra do núcle
   assert.match(comum, /\[\?&\]aba=\(\[a-z0-9-\]\{1,30\}\)/);
   assert.match(fs.readFileSync(path.join(PUB, 'chat.html'), 'utf8'), /id="btn-funcoes"[^>]*href="\/funcoes"/);
 });
+
+// v0.112.0: os ícones de linha (desenhos-nucleo.js): nenhuma categoria, função ou plugin sem o seu, e nenhum traço quebrado
+test('os desenhos: toda categoria, função e plugin tem o seu, e cada um é um traço dentro do quadro de 24 x 24', () => {
+  const D = require('../src/site/publico/desenhos-nucleo');
+  const { CATALOGO } = require('../src/plugins');
+  for (const versao of ['app', 'web']) {
+    for (const c of F.catalogo(versao)) assert.ok(D.tem(c.desenho), `a categoria ${c.nome} não tem desenho (${c.desenho})`);
+    for (const { f } of alvos(versao)) assert.ok(D.tem(f.desenho), `${f.nome} não tem desenho (${f.desenho})`);
+  }
+  assert.deepEqual(Object.keys(D.PLUGINS).sort(), CATALOGO.map((p) => p.id).sort(), 'um desenho para cada plugin do catálogo');
+  for (const id of Object.keys(D.PLUGINS)) assert.ok(D.tem(D.doPlugin(id)), `o plugin ${id} aponta para um desenho que não existe`);
+  for (const [nome, d] of Object.entries(D.DESENHOS)) {
+    assert.match(d, /^M[-\d.\s,MmLlHhVvAaCcSsQqTtZz]+$/, `${nome}: só comandos de traço`);
+    assert.ok(d.length < 700, `${nome}: traço comprido demais`);
+    for (const m of d.matchAll(/M\s?(-?[\d.]+)[\s,](-?[\d.]+)/g)) assert.ok(Number(m[1]) >= 0 && Number(m[1]) <= 24 && Number(m[2]) >= 0 && Number(m[2]) <= 24, `${nome}: começa fora do quadro (${m[0]})`);
+  }
+  for (const ruim of ['__proto__', 'constructor', '', null, {}, 'nao-existe']) { assert.equal(D.traco(ruim), D.DESENHOS.grade); assert.equal(D.doPlugin(ruim), 'grade'); }
+});

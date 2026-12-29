@@ -41,6 +41,8 @@
     const nome = criar('span', 'nome-plugin', p.nome);
     if (p.sensivel) nome.append(criar('span', 'selo-sensivel', 'sensível'));
     if (p.parcial) nome.append(criar('span', 'selo-parcial', '(em parte)'));
+    const D = window.DesenhosNucleo; // v0.112.0: o desenho de cada plugin
+    if (D) li.append(D.ladrilho(D.doPlugin(p.id), document));
     // v0.105.0: na versão web, o lugar do plugin (a página dele, ou só no aparelho) no lugar da chave de ligar
     if (p.web) {
       const lugar = p.web.pagina && /^\/[a-z]+(?:\?(?:aba|modo)=[a-z0-9-]+|#pedido=[\w.%!'()*~-]+)?$/.test(p.web.pagina) ? Object.assign(criar('a', 'botao', 'Abrir'), { href: p.web.pagina }) : criar('span', 'selo-parcial', 'só no aparelho');

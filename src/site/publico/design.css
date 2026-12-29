@@ -354,7 +354,9 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   .botao.com-icone { width: 36px; padding: 0; }
   .botao.com-icone svg { display: block; }
   .botao.com-icone span { display: none; }
-  .botao.zoom { min-width: 44px; padding: 4px; }
+  /* v0.112.0: o zoom fica no canto do quadro (na barra, ele deixava o nome do design em "Me…") */
+  .topo { position: relative; }
+  .botao.zoom { position: absolute; z-index: 3; top: calc(100% + 8px); right: 8px; min-width: 56px; padding: 4px 8px; border-radius: 999px; box-shadow: var(--sombra); }
   /* v0.79.0: no celular, a IA só com o ícone (o nome continua "IA"): sobra lugar para o nome do design, agora que o
      Voltar não encolhe mais */
   .botao.ia { width: 36px; padding: 0; flex: none; }
@@ -383,8 +385,6 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   body { --alvo: 38px; }
   /* v0.110.0: o nome do design não cabia ("M."): ele continua no leitor de tela e na aba do navegador */
   .topo .titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  /* telas bem estreitas: o zoom sai (pinça com dois dedos continua) */
-  .botao.zoom { display: none; }
 }
 
 /* v0.80.0: os títulos da resposta da IA (h2, h3... pela ordem no texto) com tamanho discreto */

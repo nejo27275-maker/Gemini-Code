@@ -645,12 +645,16 @@ test('navegador real: a versão chat — Markdown, ferramenta, permissão no mei
 });
 
 test('versão chat: contraste das cores (WCAG AA, 4,5:1) nos temas claro e escuro', () => {
-  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'chat.css'), 'utf8');
-  const bloco = (ini) => { const i = css.indexOf(ini); return css.slice(i, css.indexOf('}', css.indexOf('{', i) + 1)); };
+  // v0.112.0: as cores comuns ficam só no sistema.css (a última folha da página, a que vale); o chat.css traz as dele
   const vars = (txt) => Object.fromEntries([...txt.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]));
-  const claro = vars(bloco(':root {'));
-  const iEscuro = css.indexOf('@media (prefers-color-scheme: dark)');
-  const escuro = { ...claro, ...vars(css.slice(iEscuro, css.indexOf('}\n}', iEscuro))) };
+  const temas = ['chat.css', 'sistema.css'].map((nome) => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', nome), 'utf8');
+    const iClaro = css.indexOf(':root {');
+    const iEscuro = css.indexOf('@media (prefers-color-scheme: dark)');
+    return { claro: vars(css.slice(iClaro, css.indexOf('}', iClaro))), escuro: vars(css.slice(iEscuro, css.indexOf('}\n}', iEscuro))) };
+  });
+  const claro = Object.assign({}, ...temas.map((t) => t.claro));
+  const escuro = Object.assign({}, claro, ...temas.map((t) => t.escuro));
   const lum = (h) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;

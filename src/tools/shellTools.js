@@ -35,7 +35,7 @@ const { mascararSegredos } = require('../securityScan');
 // LD_PRELOAD...). Um comando que precisa de uma chave a recebe do cofre, pelo parâmetro "segredos" (v0.75.0), com
 // a pessoa aprovando na hora. A sandbox (src/sandbox.js) já montava o ambiente dela sem o que parece segredo.
 const VARIAVEIS_SHELL_SENSIVEIS = /(?:API[_-]?KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH(?:ORIZATION)?|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|COOKIE|BEARER)/i;
-const VARIAVEIS_SHELL_DE_INICIALIZACAO = /^(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|ZDOTDIR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*|GIT_CONFIG_.*|PYTHONPATH|PYTHONHOME|PERL5OPT|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|NPM_CONFIG_USERCONFIG)$/i;
+const VARIAVEIS_SHELL_DE_INICIALIZACAO = /^(?:NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT|BASH_ENV|ENV|ZDOTDIR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*|GIT_CONFIG_.*|PYTHONPATH|PYTHONHOME|PERL5OPT|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|NPM_CONFIG_USERCONFIG)$/i;
 // No Termux o LD_PRELOAD é o termux-exec, que faz os scripts "#!/usr/bin/env node" (npm, npx, node_modules/.bin)
 // rodarem no Android: sem ele, o "npm test" do run_shell falhava no celular. Só esse passa; qualquer outra biblioteca
 // injetada fica de fora. A mesma regra vale para o run_checks (src/tools/checkTools.js usa esta).

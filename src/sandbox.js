@@ -38,7 +38,8 @@ const CREDENCIAIS_HOME = Object.freeze([
 ]);
 
 // Variáveis que dão acesso a algo fora da sandbox (sockets de sessão) ou que têm cara de segredo.
-const VARS_FORA = new Set(['SSH_AUTH_SOCK', 'DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'GPG_AGENT_INFO']);
+// NODE_TEST_CONTEXT (v0.112.0): com ele, um "node --test" acha que está dentro de outro, pula os testes e diz que passou
+const VARS_FORA = new Set(['SSH_AUTH_SOCK', 'DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'GPG_AGENT_INFO', 'NODE_TEST_CONTEXT']);
 const VAR_SEGREDO = /(^|_)(API_?KEY|ACCESS_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH|COOKIE|SESSION)(_|$)/i;
 // GIT_CONFIG_COUNT/KEY_n/VALUE_n é configuração do git passada por ambiente (pode levar um cabeçalho com token).
 // Sai inteira: tirar só o KEY_n faz o git recusar todo comando ("missing config key").
@@ -383,6 +384,7 @@ function ambiente(env = process.env) {
     out[k] = v;
   }
   out.TMPDIR = '/tmp';
+  out.GOCACHE = '/tmp/go-build'; // v0.112.0: a pasta pessoal é só leitura lá dentro, e o go não compila sem gravar a dele
   out.GEMINI_CODE_SANDBOX = '1';
   return out;
 }

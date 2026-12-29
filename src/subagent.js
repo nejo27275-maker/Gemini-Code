@@ -42,22 +42,26 @@ const TIPOS = {
   },
   // Alias em inglês alinhados aos papéis públicos de agentes de programação.
   // Cada alias recebe allowlist explícita e continua proibido de delegar novamente.
+  // `apelidoDe` (v0.112.0): continua valendo, mas não vai no pedido à IA: ela já vê o tipo em português que faz o mesmo.
   explore: {
+    apelidoDe: 'explorador',
     descricao: 'explores a codebase in read-only mode',
     tools: SO_LEITURA, maxSteps: 25, somenteLeitura: true,
     instrucao: 'You are an EXPLORE subagent (read-only). Inspect files and search the repository; do not edit or run commands. Return evidence with paths and line numbers when possible.',
   },
   plan: {
-    descricao: 'creates an implementation plan without touching files',
+    descricao: 'planeja uma mudança grande (só leitura): passos, riscos e como testar',
     tools: SO_LEITURA, maxSteps: 25, somenteLeitura: true,
     instrucao: 'You are a PLAN subagent (read-only). Return ordered steps, dependencies, risks, acceptance tests and completion criteria. Do not modify files or claim implementation.',
   },
   reviewer: {
+    apelidoDe: 'revisor',
     descricao: 'reviews code in read-only mode',
     tools: SO_LEITURA, maxSteps: 25, somenteLeitura: true,
     instrucao: 'You are a REVIEWER subagent (read-only). Prioritize reproducible defects and security risks, cite file/line, impact, scenario and proposed fix. Separate facts from assumptions.',
   },
   coder: {
+    apelidoDe: 'executor',
     descricao: 'implements an isolated coding task, runs checks, and reports changed files',
     tools: [...SO_LEITURA, 'write_file', 'edit_file', 'run_shell', 'run_checks'],
     maxSteps: 40, somenteLeitura: false,
@@ -134,7 +138,7 @@ const BASE_INSTRUCAO =
 
 // Montadas a cada uso: incluem os subagentes do usuário que existirem agora.
 function montarDeclaracoes() {
-  const tipos = todosOsTipos();
+  const tipos = Object.fromEntries(Object.entries(todosOsTipos()).filter(([, t]) => !t.apelidoDe));
   return [
     {
       name: 'delegate_task',

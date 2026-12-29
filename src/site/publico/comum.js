@@ -855,18 +855,33 @@
     campo.type = 'password';
     campo.autocomplete = 'off';
     campo.spellcheck = false;
-    campo.placeholder = 'Cole a chave aqui (começa com AQ. ou AIza)';
+    campo.placeholder = 'AQ… ou AIza…';
     campo.setAttribute('aria-label', 'Chave da API do Gemini');
     const botao = el('button', 'botao botao-primario', 'Salvar e começar');
     botao.type = 'submit';
     const estado = el('p', 'chave-estado');
     estado.setAttribute('role', 'status');
+    // v0.112.0: colar com um toque (num campo de senha do celular, segurar para colar é difícil de acertar)
+    const linha = el('div', 'chave-linha');
+    linha.append(campo);
+    const area = typeof navigator === 'undefined' ? null : navigator.clipboard;
+    if (area && typeof area.readText === 'function') {
+      const colar = el('button', 'botao chave-colar', 'Colar');
+      colar.type = 'button';
+      colar.addEventListener('click', async () => {
+        const t = await area.readText().catch(() => '');
+        campo.value = String(t).trim().slice(0, 300);
+        estado.textContent = campo.value ? 'Colada. Agora toque em "Salvar e começar".' : 'Não veio nada: toque no campo, segure e escolha "Colar".';
+        campo.focus();
+      });
+      linha.append(colar);
+    }
     caixa.append(
       el('p', 'chave-titulo', motivo || 'Falta só a chave da API do Gemini'),
-      el('p', 'chave-texto', WEB
-        ? 'Com ela a IA responde aqui: a conversa, o tutor do estudo, o professor de xadrez e as outras páginas. A chave fica cifrada neste navegador e só vai para o Google, dentro de cada pedido: ela não aparece mais, nem para você.'
-        : 'Com ela o site funciona sozinho: conversa, vê as suas fotos, edita e cria imagens. A chave fica guardada neste aparelho (no config do gemini-code) e nunca volta para a página.'),
-      link, campo, botao, estado,
+      el('p', 'chave-texto', `É grátis: toque no link, crie a chave no site do Google, copie e cole aqui. Ela fica ${WEB
+        ? 'cifrada neste navegador, só vai para o Google e não aparece mais, nem para você.'
+        : 'guardada neste aparelho (no config do gemini-code) e nunca volta para a página.'}`),
+      link, linha, botao, estado,
     );
     caixa.addEventListener('submit', async (ev) => {
       ev.preventDefault();

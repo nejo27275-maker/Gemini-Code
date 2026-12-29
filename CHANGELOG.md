@@ -1,3 +1,34 @@
+## 0.112.0 — um visual novo, e um agente que confere o próprio trabalho
+
+**O visual novo** (o site do celular e do computador, a versão web e o app)
+
+- **A tela de começo do chat** cumprimenta pela hora e traz as funções mais usadas à mão. Sem a chave, o pedido dela fica no alto com
+  um botão **Colar**, e os atalhos são só os que já funcionam sem ela.
+- **Um ícone para cada função,** nas páginas Funções e Plugins.
+- **A voz ao vivo** ganhou uma esfera grande, que cresce com a sua voz, e um botão só de cada vez.
+- **Cores e botões iguais em todas as páginas,** no claro e no escuro. Textos longos de instrução viraram um "como fazer" que abre quando
+  você quer (Meu dia, Automações).
+- **Mais fácil de ler:** conferi TODAS as páginas (antes, 24 ficavam de fora) em celular, computador, claro e escuro. Consertei textos com
+  pouco contraste no treino, um link pequeno demais para o dedo e um cartão sem sinal de foco no modo VTuber.
+
+**O agente trabalha melhor**
+
+- **Roda os testes do projeto antes de dizer "pronto".** Passou: a resposta diz o que foi conferido, sem gastar outro pedido. Falhou: ele
+  vê a saída e corrige.
+- **Confere o que mudou quando você limita.** Com "não mexa em mais nada", ele revê todas as linhas que mudou e desfaz o que você não pediu.
+- **Conhece mais tipos de projeto:** Rust, Go, Java e Kotlin, PHP, Ruby, .NET, Deno, Dart, Swift, Elixir e `make test`, além de Node e
+  Python. O Rust e o Go instalados na sua pasta agora funcionam também dentro da sandbox.
+- **Lê arquivo grande sem se perder:** recebe o começo, o mapa das funções com as linhas e o aviso do que falta.
+  Antes, um arquivo grande chegava cortado sem dizer, e podia ser regravado sem o fim.
+- **Acha a falha no meio de uma saída longa:** as linhas de erro ficam; o que sai é o resto, e ele é avisado.
+- **Sabe a data de hoje e o mapa do projeto** desde o começo da conversa.
+
+**Mais leve:** um pedido de código saía com umas 36 mil letras de texto fixo; agora são umas 20 mil. As ferramentas grandes e raras só vão
+quando o assunto pede, ou quando a IA precisa delas. `gemini-code config set-pedido completo` volta ao jeito de antes.
+
+**Medir de verdade:** `evals/comparar.js` compara duas versões do gemini-code com o mesmo modelo aberto e na mesma máquina, sem chave nem
+cota. Como fazer e os resultados: `docs/EVALS.md`.
+
 ## 0.111.0 — a Central que funciona, tudo ligando junto com o computador, e os testes verdes de novo
 
 **A Central (`/central`) agora faz o que diz**

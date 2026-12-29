@@ -33,7 +33,13 @@ const { isProtected, isSecret, foraDoProjetoParaConvidado, arquivoQueRodaNoGit, 
 // seguir. Agora: checa existência e tipo antes de ler, detecta binário
 // olhando os primeiros bytes, e trunca com aviso explícito em vez de
 // silencioso.
-const MAX_READ_CHARS = 200 * 1024; // 200 KB de texto
+// v0.112.0: o limite de verdade era o do agente (cortarResultado, 20 mil letras): o corte vinha no meio de uma linha, sem
+// dizer qual nem como ler o resto, e o arquivo contava como lido inteiro (o write_file podia gravar por cima do que o
+// agente nem viu). Agora a leitura cabe no limite, para no fim de uma linha, diz o que faltou e manda o mapa do resto
+// (src/tools/mapaDoCodigo.js), e só as linhas mostradas contam como vistas.
+const { LIMITE_RESULTADO } = require('../outputCompact');
+const MAX_TRECHO = LIMITE_RESULTADO - 600; // com folga para o rodapé
+const MAX_MAPA = 2600;
 // v0.3.8: readFileSync carregava arquivos gigantes (logs de GB) inteiros na memória só para truncar depois.
 const MAX_READ_BYTES = 50 * 1024 * 1024;
 const MAX_LIST_ENTRIES = 500;
@@ -42,36 +48,71 @@ const MAX_LIST_ENTRIES = 500;
 // existia nenhum jeito de ler em partes — o modelo ficava sem saída em
 // arquivos grandes. Intervalo 1-based e inclusivo, linhas numeradas para o
 // modelo conseguir apontar exatamente onde editar.
+/** As linhas que cabem em `limite` letras, a partir de `ini` (1 = a primeira). Uma linha gigante vai só com o começo. */
+function caber(linhas, ini, ate, limite, escrever) {
+  const saida = []; let tamanho = 0; let n = ini;
+  for (; n <= ate; n++) {
+    const l = escrever(linhas[n - 1], n);
+    if (tamanho + l.length + 1 > limite) break;
+    saida.push(l); tamanho += l.length + 1;
+  }
+  if (n === ini) { // nem a primeira cabe (um arquivo minificado, um JSON numa linha só)
+    const l = escrever(linhas[n - 1], n);
+    return { texto: `${l.slice(0, limite)}\n[... a linha ${n} tem ${linhas[n - 1].length} caracteres; mostrei só o começo dela]`, ultima: n, cortada: true };
+  }
+  return { texto: saida.join('\n'), ultima: n - 1, cortada: false };
+}
+
+/** @returns {{ texto: string, de?: number, ate?: number, total?: number }} (sem `de`, é um erro para mostrar) */
 function lerIntervalo(text, args) {
   const linhas = text.split('\n');
   const total = linhas.length;
   const ini = args.start_line == null ? 1 : Math.floor(Number(args.start_line));
   const fim = args.end_line == null ? total : Math.floor(Number(args.end_line));
-  if (Number.isFinite(ini) && ini > total) return `Erro: start_line (${ini}) passa do fim do arquivo, que tem ${total} linhas.`;
+  if (Number.isFinite(ini) && ini > total) return { texto: `Erro: start_line (${ini}) passa do fim do arquivo, que tem ${total} linhas.` };
   if (!Number.isFinite(ini) || !Number.isFinite(fim) || ini < 1 || fim < ini) {
     // v0.92.0: só o que veio (um end_line ausente aparecia como "end_line=undefined"), curto
     const mostrar = (v) => String(v).slice(0, 40);
     const veio = [args.start_line != null ? `start_line=${mostrar(args.start_line)}` : '', args.end_line != null ? `end_line=${mostrar(args.end_line)}` : ''].filter(Boolean).join(', ');
-    return `Erro: intervalo inválido (${veio}). Use inteiros com 1 <= start_line <= end_line.`;
+    return { texto: `Erro: intervalo inválido (${veio}). Use inteiros com 1 <= start_line <= end_line.` };
   }
   const ate = Math.min(fim, total);
   const largura = String(ate).length;
-  let saida = linhas
-    .slice(ini - 1, ate)
-    .map((l, i) => `${String(ini + i).padStart(largura)}\t${l}`)
-    .join('\n');
-  if (saida.length > MAX_READ_CHARS) {
-    saida = saida.slice(0, MAX_READ_CHARS) + '\n[... trecho truncado: peça um intervalo menor]';
+  const { texto, ultima, cortada } = caber(linhas, ini, ate, MAX_TRECHO, (l, n) => `${String(n).padStart(largura)}\t${l}`);
+  const resto = ultima < ate ? `; não coube até a ${ate}: continue com start_line=${ultima + 1}` : '';
+  return { texto: `${texto}\n[linhas ${ini}-${ultima} de ${total}${resto}]`, de: ini, ate: cortada ? ini - 1 : ultima, total };
+}
+
+/** Um arquivo que não cabe numa leitura: o começo, onde parou, como ler o resto e o que há nele. */
+function lerOComeco(text, caminho) {
+  const linhas = text.split('\n');
+  const total = linhas.length;
+  const mapaDe = (deLinha) => require('./mapaDoCodigo').mapa(text, caminho, { deLinha, maxChars: MAX_MAPA });
+  const ate = (limite) => caber(linhas, 1, total, limite, (l) => l);
+  let { texto, ultima, cortada } = ate(MAX_TRECHO);
+  let oMapa = ultima < total ? mapaDe(ultima + 1) : '';
+  if (oMapa) { // o mapa entra no lugar do fim do trecho; sem mapa (um log, um texto), o trecho usa o espaço todo
+    ({ texto, ultima, cortada } = ate(MAX_TRECHO - MAX_MAPA));
+    oMapa = mapaDe(ultima + 1);
   }
-  return `${saida}\n[linhas ${ini}-${ate} de ${total}]`;
+  if (cortada && total === 1) {
+    return { texto: `${texto}\n\n[arquivo grande, de uma linha só. Para achar algo nela, use search_files; para ver outra parte, run_shell (por exemplo: cut -c${MAX_TRECHO + 1}-${2 * MAX_TRECHO} ARQUIVO).]`, de: 1, ate: 0, total };
+  }
+  return {
+    texto: `${texto}\n\n[arquivo grande: mostrei ${ultima === 1 ? 'a linha 1' : `as linhas 1-${ultima}`} de ${total}. Para ver o resto, leia só o trecho que ` +
+      `interessa com start_line e end_line${ultima < total ? ` (a próxima é a ${ultima + 1})` : ''}, ou ache a linha com search_files.` +
+      `${oMapa ? ` O que há no resto, com o número da linha:\n${oMapa}` : ''}]`,
+    de: 1, ate: cortada ? 0 : ultima, total,
+  };
 }
 
 const declarations = [
   {
     name: 'read_file',
     description:
-      'Lê o conteúdo de um arquivo de texto do disco. Para arquivos grandes, use start_line/end_line ' +
-      '(1-based, inclusivo) para ler só um trecho; com um intervalo, as linhas voltam numeradas.',
+      'Lê o conteúdo de um arquivo de texto do disco. Se o arquivo for grande, vem o começo e o mapa do resto ' +
+      '(funções, classes ou títulos com o número da linha): leia só o trecho que interessa com start_line/end_line ' +
+      '(1-based, inclusivo; as linhas voltam numeradas).',
     parameters: {
       type: 'object',
       properties: {
@@ -162,18 +203,14 @@ async function execute(name, args) {
         return `Erro: "${args.path}" parece ser um arquivo binário (${stat.size} bytes) — não lido como texto.`;
       }
       const text = buf.toString('utf8');
-      leituras.registrar(p, buf); // v0.50.0: o write_file só sobrescreve o que o agente já leu (src/tools/leituras.js)
-      if (args.start_line != null || args.end_line != null) {
-        return lerIntervalo(text, args);
+      // v0.50.0: o write_file só sobrescreve o que o agente já leu (src/tools/leituras.js)
+      if (args.start_line == null && args.end_line == null && text.length <= LIMITE_RESULTADO) {
+        leituras.registrar(p, buf);
+        return text;
       }
-      if (text.length > MAX_READ_CHARS) {
-        return (
-          text.slice(0, MAX_READ_CHARS) +
-          `\n\n[... arquivo truncado: mostrando os primeiros ${MAX_READ_CHARS} de ${text.length} caracteres. ` +
-          'Use search_files ou read_file com start_line/end_line para ler o resto.]'
-        );
-      }
-      return text;
+      const r = args.start_line != null || args.end_line != null ? lerIntervalo(text, args) : lerOComeco(text, args.path);
+      if (r.de && r.ate >= r.de) leituras.registrar(p, buf, { de: r.de, ate: r.ate, total: r.total });
+      return r.texto;
     }
     case 'write_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: write_file precisa de "path".';
@@ -232,6 +269,11 @@ async function execute(name, args) {
         if (visto === 'mudou') {
           return `Erro: ${args.path} mudou no disco depois da última vez que você o leu (outra pessoa, um comando ou um programa mexeu). ` +
             'Leia de novo com read_file antes de sobrescrever, para não apagar essas mudanças. Nada foi gravado.';
+        }
+        if (visto === 'parcial') { // v0.112.0
+          const vistas = leituras.partesVistas(p);
+          return `Erro: ${args.path} tem ${contarLinhas(textoAtual)} linhas e você só viu ${vistas ? `as linhas ${vistas}` : 'o que editou'}: sobrescrever ` +
+            'apagaria o resto. Para mudar um trecho, use edit_file/edit_files; para reescrever o arquivo inteiro, leia antes o que falta (start_line). Nada foi gravado.';
         }
       }
       // v0.45.0: fora da pasta do projeto (ex.: ~/.bashrc), pergunta antes — src/tools/protectedPaths.js

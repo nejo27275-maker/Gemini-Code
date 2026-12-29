@@ -131,19 +131,21 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 /* ---- ao vivo */
 .aovivo { display: flex; flex-direction: column; gap: 12px; }
 .av-palco {
-  --cor: var(--f-livre);
+  /* v0.112.0: as cores do palco são as mesmas no claro e no escuro, e escuras o bastante para o texto branco (4,5:1): no
+     tema escuro, o "Série 1 de 1" ficava branco sobre um laranja claro (2,8:1) */
+  --cor: #475569;
   border-radius: 22px; padding: 16px 14px 14px; text-align: center; color: #fff;
   background: var(--cor); /* sem color-mix (navegador antigo): a cor lisa */
-  background: linear-gradient(160deg, color-mix(in srgb, var(--cor) 88%, #000) 0%, color-mix(in srgb, var(--cor) 70%, #000) 100%);
+  background: linear-gradient(160deg, var(--cor) 0%, color-mix(in srgb, var(--cor) 74%, #000) 100%);
   box-shadow: var(--sombra);
 }
-.av-palco[data-fase="aquecimento"] { --cor: var(--f-aquecimento); }
-.av-palco[data-fase="principal"] { --cor: var(--f-principal); }
-.av-palco[data-fase="jogo"] { --cor: var(--f-jogo); }
-.av-palco[data-fase="final"] { --cor: var(--f-final); }
-.av-palco[data-fase="pausa"], .av-palco[data-tipo="descanso"] { --cor: var(--f-pausa); }
+.av-palco[data-fase="aquecimento"] { --cor: #a85b04; }
+.av-palco[data-fase="principal"] { --cor: #15803d; }
+.av-palco[data-fase="jogo"] { --cor: #1d4ed8; }
+.av-palco[data-fase="final"] { --cor: #0f766e; }
+.av-palco[data-fase="pausa"], .av-palco[data-tipo="descanso"] { --cor: #0277b3; }
 .av-palco.pausado { filter: saturate(0.35); }
-.av-rotulo { margin: 0; font-size: 15px; font-weight: 700; opacity: 0.92; }
+.av-rotulo { margin: 0; font-size: 15px; font-weight: 700; }
 .av-nome { margin: 4px 0 0; font-size: clamp(20px, 5.2vw, 30px); line-height: 1.2; overflow-wrap: anywhere; }
 .av-tempo {
   margin: 4px 0; font-size: clamp(76px, 27vw, 210px); line-height: 1; font-weight: 800;
@@ -154,8 +156,8 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { .av-palco.fim3 .av-tempo { animation: none; } }
 .av-barra { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); overflow: hidden; margin: 6px 0 8px; }
 .av-barra-trecho { height: 100%; width: 0; background: #fff; border-radius: 999px; }
-.av-total { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; opacity: 0.95; }
-.av-depois { margin: 6px 0 0; font-size: 15px; opacity: 0.9; }
+.av-total { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.av-depois { margin: 6px 0 0; font-size: 15px; }
 .av-agua {
   display: flex; align-items: center; gap: 10px; justify-content: space-between; margin: 0;
   padding: 12px 14px; border-radius: 14px; background: var(--aviso-fundo); border: 2px solid var(--aviso-borda); font-weight: 700;

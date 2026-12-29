@@ -337,6 +337,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code config set-sandbox-rede on|off   Internet dentro da sandbox (padrão: off)
   gemini-code config add-pasta-gravavel DIR    O agente grava ali sem perguntar (fora do projeto ele pergunta)
   gemini-code config set-conferir-sintaxe on|off   Depois de editar .js/.json/.py/.sh, avisa se a sintaxe quebrou (padrão: on)
+  gemini-code config set-conferir on|off       Antes de encerrar: roda os testes do projeto e revê o que mudou (padrão: on)
+  gemini-code config set-pedido leve|completo  leve: as ferramentas grandes e raras só vão quando o assunto pede (padrão: leve)
 
   gemini-code ciencia "pergunta"               Modo ciência: explica em formato fixo (números, comparação, dá para escapar?)
 
@@ -2284,7 +2286,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME (ou hidrogenio|hydrogen|gemini-4-hydrogen, se a chave listar) | set-fast-model NOME | ' +
-        'set-pensamento auto|economico|baixo|alto | set-resposta curta|normal|completa | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-resposta curta|normal|completa | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-conferir on|off | set-pedido leve|completo | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'

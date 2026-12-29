@@ -98,10 +98,11 @@ test('ambiente: sem segredos nem sockets de sessão; GIT_CONFIG_* sai inteiro; T
     AWS_ACCESS_KEY_ID: 'x', AWS_SECRET_ACCESS_KEY: 'x', NPM_CONFIG__AUTH: 'x', DB_PASSWORD: 'x', SSH_AUTH_SOCK: '/tmp/s',
     DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1/bus', DISPLAY: ':0', XDG_RUNTIME_DIR: '/run/user/1',
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'Authorization: x', TMPDIR: '/data/tmp',
-    MONKEY: 'fica',
+    MONKEY: 'fica', NODE_TEST_CONTEXT: 'child-v8', // com ele, um "node --test" lá dentro pula os testes e diz que passou
   });
-  assert.deepEqual(Object.keys(env).sort(), ['GEMINI_CODE_SANDBOX', 'LANG', 'MONKEY', 'PATH', 'TMPDIR']);
+  assert.deepEqual(Object.keys(env).sort(), ['GEMINI_CODE_SANDBOX', 'GOCACHE', 'LANG', 'MONKEY', 'PATH', 'TMPDIR']);
   assert.equal(env.TMPDIR, '/tmp');
+  assert.equal(env.GOCACHE, '/tmp/go-build');
 });
 
 test('pastas graváveis: projeto sim; raiz, HOME, quem contém a HOME e caminho relativo não', () => {

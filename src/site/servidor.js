@@ -195,6 +195,7 @@ const ARQUIVOS = Object.freeze({
   '/funcoes.js': ['funcoes.js', JS],
   '/funcoes.css': ['funcoes.css', CSS],
   '/funcoes-nucleo.js': ['funcoes-nucleo.js', JS],
+  '/desenhos-nucleo.js': ['desenhos-nucleo.js', JS], // v0.112.0: os ícones de linha das funções
   // v0.104.0: o modo VTuber (o rastreador do rosto vem de /vtuber/mp/, baixado com "gemini-code vtuber instalar")
   '/vtuber': ['vtuber.html', HTML],
   '/vtuber.js': ['vtuber.js', JS],

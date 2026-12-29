@@ -58,8 +58,15 @@ a.botao { color: inherit; }
 .status { color: var(--texto-2); font-size: 12px; min-width: 0; }
 .status.erro { color: var(--erro); }
 .barra-acoes { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
-.faixa { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: #fef3c7; color: #78350f; font-size: 13px; }
-.faixa.alerta { background: #fee2e2; color: #7f1d1d; }
+.faixa { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: var(--alerta-fundo); color: var(--alerta); border-bottom: 1px solid var(--borda); font-size: 13px; }
+.faixa.alerta { background: var(--perigo-fundo); color: var(--perigo); }
+/* v0.112.0: a explicação comprida fica atrás de uma linha só */
+.faixa-abre { display: block; }
+.faixa-abre > summary { min-height: 28px; display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.faixa-abre > summary::-webkit-details-marker { display: none; }
+.faixa-abre > summary::after { content: ""; flex: none; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.faixa-abre[open] > summary::after { transform: rotate(-135deg); }
+.faixa-abre > p { margin: 4px 0 6px; }
 .faixa-botoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 /* v0.64.0: o menu "Mais" e o histórico */
 .lista-acoes { display: grid; gap: 8px; margin: 4px 0 12px; }

@@ -24,6 +24,7 @@
   const elForm = $('form');
   const elTexto = $('texto');
   const elMandar = $('btn-mandar');
+  const elEsfera = $('esfera');
   const QUADRO_MS = 1000;
   const LADO_QUADRO = 768;
 
@@ -43,10 +44,14 @@
     const ligado = Boolean(ws);
     elComecar.disabled = ligado;
     elParar.disabled = !ligado;
+    // v0.112.0: um botão grande de cada vez (Começar ou Parar)
+    elComecar.hidden = ligado;
+    elParar.hidden = !ligado;
     elCamera.disabled = !pronto;
     elTela.disabled = !pronto || !(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
     elTexto.disabled = !pronto;
     elGravar.disabled = !pronto || !video || typeof window.MediaRecorder !== 'function';
+    elGravar.hidden = elGravar.disabled; // só existe com a câmera ou a tela ligada
     elGravar.textContent = gravador && gravador.state === 'recording' ? 'Parar gravação' : 'Gravar vídeo';
     elGravar.setAttribute('aria-pressed', String(Boolean(gravador && gravador.state === 'recording')));
     elMandar.disabled = !pronto;
@@ -76,6 +81,15 @@
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
   }
 
+  /** A esfera cresce com o volume do microfone (0 a 1, subindo depressa e descendo devagar). */
+  let nivel = 0;
+  function mostrarNivel(rms) {
+    const agora = Math.min(1, Math.max(0, Number(rms) || 0) * 7);
+    nivel = agora > nivel ? agora : nivel * 0.8 + agora * 0.2;
+    elEsfera.style.setProperty('--nivel', nivel.toFixed(3));
+  }
+  const falando = () => elEsfera.classList.toggle('falando', Boolean(saida && saida.tocando.size));
+
   // a resposta falada: cada pedaço vai para a fila de reprodução, sem buracos entre um e outro
   function tocar(bytes) {
     if (!saida) {
@@ -94,13 +108,15 @@
     fonte.start(saida.proximo);
     saida.proximo += buf.duration;
     saida.tocando.add(fonte);
-    fonte.onended = () => { if (saida) saida.tocando.delete(fonte); };
+    falando();
+    fonte.onended = () => { if (saida) saida.tocando.delete(fonte); falando(); };
   }
   function calar() {
     if (!saida) return;
     for (const f of saida.tocando) { try { f.stop(); } catch { /* já parou */ } }
     saida.tocando.clear();
     saida.proximo = 0;
+    falando();
   }
 
   async function ligarMicrofone() {
@@ -115,7 +131,9 @@
       if (!pronto) return;
       const amostras = ev.inputBuffer.getChannelData(0);
       // Marca o primeiro bloco com energia de voz; é uma estimativa local, não uma medição acústica de laboratório.
-      if (!latenciaInicioDesdeAudio && AV.nivelRms(amostras) >= 0.018) latenciaInicioDesdeAudio = performance.now();
+      const rms = AV.nivelRms(amostras);
+      mostrarNivel(rms);
+      if (!latenciaInicioDesdeAudio && rms >= 0.018) latenciaInicioDesdeAudio = performance.now();
       mandar(AV.mensagemDeAudio(AV.audioParaMandar(amostras, ctx.sampleRate)));
     };
     fonte.connect(processador);
@@ -132,6 +150,7 @@
     if (r.pronto && !pronto) {
       pronto = true;
       status('Pode falar. A IA está ouvindo.');
+      elEsfera.classList.add('ligada');
       controles();
     }
     if (r.interrompido) { calar(); falaIA = null; }
@@ -148,6 +167,7 @@
     if (r.saindo) status('O Google vai fechar esta conversa em instantes (o limite de tempo de uma ligação). Comece de novo depois.');
   }
 
+  let comFoco = false;
   async function comecar() {
     if (ws) return;
     if (!elConfirmarFreeTier.checked) {
@@ -157,11 +177,13 @@
     }
     if (G.modo !== 'web') { status('A voz ao vivo é da versão web (no navegador).', true); return; }
     if (!AV || !window.WebSocket) { status('Este navegador não tem o que a voz ao vivo precisa.', true); return; }
+    comFoco = document.activeElement === elComecar;
     elComecar.disabled = true;
     status('Pedindo o microfone…');
     try { await ligarMicrofone(); } catch (e) {
       status(G.mensagemDeErroDeVoz ? G.mensagemDeErroDeVoz(G.codigoDoErroDeMicrofone(e)) : 'Não deu para usar o microfone.', true);
       elComecar.disabled = false;
+      if (comFoco) elComecar.focus();
       return;
     }
     status('Abrindo a conversa com o Gemini…');
@@ -184,6 +206,7 @@
       return;
     }
     controles();
+    if (comFoco) elParar.focus(); // quem usa o teclado continua no botão que tomou o lugar do outro
     ws.onopen = () => {
       try { mandar(AV.mensagemDeSetup({ modelo: d.modelo })); } catch (e) { status(e.message, true); parar(false); }
     };
@@ -293,6 +316,8 @@
   }
 
   function parar(avisar = true) {
+    const voltarOFoco = document.activeElement === elParar || (comFoco && document.activeElement === document.body);
+    comFoco = false;
     pronto = false;
     const s = ws;
     ws = null;
@@ -311,9 +336,13 @@
     if (avisar) status('Conversa encerrada.');
     latenciaInicioDesdeAudio = 0;
     latenciaMedida = null;
-    elLatencia.textContent = 'Primeira resposta: aguardando medição';
+    elLatencia.textContent = '';
+    elModelo.textContent = '';
+    elEsfera.classList.remove('ligada', 'falando');
+    mostrarNivel(nivel = 0);
     elConfirmarFreeTier.checked = false; // cada nova sessão exige confirmar novamente o nível do projeto
     controles();
+    if (voltarOFoco && document.activeElement !== elComecar) elComecar.focus();
   }
 
   elComecar.addEventListener('click', comecar);

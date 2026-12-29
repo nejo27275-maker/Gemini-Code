@@ -251,7 +251,7 @@
       <button id="btn-conversas" class="botao-icone" type="button" aria-label="Conversas" aria-controls="lateral" aria-expanded="false" title="Conversas: as antigas e as novas">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
-      <span class="logo" aria-hidden="true">G</span>
+      <span class="logo" aria-hidden="true"></span>
       <div class="identidade-textos">
         <h1 class="nome">Gemini Code</h1>
         <p id="subtitulo" class="subtitulo">Chat</p>
@@ -310,6 +310,7 @@
 
   <main id="conversa" class="conversa">
     <section id="vazio" class="vazio" aria-labelledby="vazio-titulo">
+      <div class="esfera vazio-orbe" aria-hidden="true"></div>
       <h2 id="vazio-titulo">Como posso ajudar?</h2>
       <p data-so-celular>Escreva o que você precisa ou mande uma foto ou um vídeo pelo clipe. Quando uma ação precisar da sua permissão, eu pergunto aqui.</p>
       <p data-so-web hidden>Escreva o que você precisa ou mande uma foto, um áudio ou um vídeo pelo clipe. As conversas e todas as funções ficam no menu (☰).</p>
@@ -321,6 +322,27 @@
         <button class="sugestao" type="button" data-so-web hidden>Explique como funciona a energia solar</button>
         <button class="sugestao" type="button" data-so-web hidden>Monte um roteiro de 3 dias no Rio de Janeiro</button>
       </div>
+      <!-- v0.112.0: as funções mais usadas à mão; sem a chave, o cartão dela vem aqui em cima e ficam as que funcionam sem -->
+      <div id="vazio-chave" class="vazio-chave" hidden></div>
+      <h3 id="atalhos-titulo" class="atalhos-titulo">Ou vá direto para</h3>
+      <ul id="atalhos" class="atalhos" aria-labelledby="atalhos-titulo">
+        <li data-quando="chave" data-so-web hidden><a class="atalho" href="/aovivo"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/><path d="M19.5 4.5a6 6 0 0 1 0 6"/></svg></span>Voz ao vivo</a></li>
+        <li data-quando="chave" data-so-celular><a class="atalho" href="/"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg></span>Modo voz</a></li>
+        <li data-quando="chave"><button class="atalho" type="button" data-pedido="Cria uma imagem de "><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.6-4.2 3.4 3 3-2.8 4 3.6"/></svg></span>Criar imagem</button></li>
+        <li><a class="atalho" href="/estudo"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg></span>Estudar</a></li>
+        <li data-quando="chave" data-so-web hidden><a class="atalho" href="/web#site"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 13l-2.5 2.5L10 18M14 13l2.5 2.5L14 18"/></svg></span>Criar site</a></li>
+        <li data-quando="chave" data-so-celular><a class="atalho" href="/dia"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></span>Meu dia</a></li>
+        <li><a class="atalho" href="/design"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg></span>Design</a></li>
+        <li><a class="atalho" href="/musica"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>Música</a></li>
+        <li data-so-web hidden><a class="atalho" href="/editor"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2.5v9L17 14"/><path d="M6 15h6M6 12h4"/></svg></span>Editar vídeo</a></li>
+        <li data-so-celular><a class="atalho" href="/xadrez"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 2v4M8.5 9.5a3.5 3.5 0 1 1 7 0c0 1.5-1 2.5-1.8 3.5L15 18H9l1.3-5c-.8-1-1.8-2-1.8-3.5z"/><path d="M6.5 21h11M7.5 18h9"/></svg></span>Xadrez</a></li>
+        <li data-quando="sem-chave" hidden data-so-web><a class="atalho" href="/xadrez"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 2v4M8.5 9.5a3.5 3.5 0 1 1 7 0c0 1.5-1 2.5-1.8 3.5L15 18H9l1.3-5c-.8-1-1.8-2-1.8-3.5z"/><path d="M6.5 21h11M7.5 18h9"/></svg></span>Xadrez</a></li>
+        <li data-quando="sem-chave" hidden><a class="atalho" href="/treino"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5l3-3M10 2.5h4M12 2.5v3.5M18.5 6.5l1.5-1.5"/></svg></span>Treino</a></li>
+        <li data-quando="sem-chave" hidden data-so-web><a class="atalho" href="/oficina"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-3.9l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 0 1-5.3 5L7.5 18.1a2.1 2.1 0 0 1-3-3L13 6.6"/><path d="M4 4l5 5M3 6l3-3"/></svg></span>Oficina</a></li>
+        <li data-quando="sem-chave" hidden data-so-celular><a class="atalho" href="/bichinho"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4.5c-4.1 0-7 3.1-7 7.2 0 3.9 2.9 7.3 7 7.3s7-3.4 7-7.3c0-4.1-2.9-7.2-7-7.2z"/><path d="M11 4.6 10 2.5M13 4.6l1.4-1.8"/><circle cx="9.3" cy="10.5" r=".9"/><circle cx="14.7" cy="10.5" r=".9"/><path d="M10.6 13h2.8L12 15z"/><path d="M9 21h6"/></svg></span>Bichinho</a></li>
+        <li data-quando="sem-chave" hidden data-so-celular><a class="atalho" href="/biblia"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7a2 2 0 0 1-2-2V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M5 18a2 2 0 0 1 2-2h11.5M12 7v6M9.5 9.5h5"/></svg></span>Bíblia</a></li>
+        <li><a class="atalho" href="/funcoes"><span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></span>Todas</a></li>
+      </ul>
     </section>
     <!-- v0.110.0: o "log" fica em volta: a lista continua lista para o leitor de tela -->
     <div role="log" aria-label="Conversa"><ol id="mensagens" class="mensagens"></ol></div>

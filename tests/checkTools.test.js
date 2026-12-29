@@ -18,6 +18,7 @@ config.saveConfig({ confirmShell: false });
 
 const checkTools = require('../src/tools/checkTools');
 const { detectarComandos, execute } = checkTools;
+const prompt = require('../src/ui/prompt');
 
 function pastaTemp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checktools-test-'));
@@ -46,6 +47,75 @@ test('detecta projeto Python por requirements.txt', () => {
   fs.writeFileSync(path.join(dir, 'requirements.txt'), 'pytest\n');
   const comandos = detectarComandos(dir);
   assert.deepEqual(comandos.map((c) => c.label), ['pytest']);
+});
+
+// v0.112.0: mais tipos de projeto. Os comandos são listas fixas; nada do projeto entra neles.
+test('reconhece os testes de cada linguagem pelos arquivos do projeto', () => {
+  const projeto = (arquivos) => {
+    const dir = pastaTemp();
+    for (const [nome, texto] of Object.entries(arquivos)) { fs.mkdirSync(path.dirname(path.join(dir, nome)), { recursive: true }); fs.writeFileSync(path.join(dir, nome), texto); }
+    return detectarComandos(dir).map((c) => { assert.ok(c.args.every((a) => typeof a === 'string') && !/[;&|`$]/.test(c.cmd), c.cmd); return c.label; });
+  };
+  const unittest = 'import unittest\nclass T(unittest.TestCase):\n    pass\n';
+  const casos = [
+    [{ 'package.json': '{"scripts":{"test":"vitest run","typecheck":"tsc --noEmit"}}' }, ['npm test', 'npm run typecheck']],
+    [{ 'package.json': '{}', 'test/a.test.js': "const test = require('node:test');" }, ['node --test']],
+    [{ 'a.test.mjs': "import test from 'node:test';" }, ['node --test']],
+    [{ 'package.json': '{}', 'test/a.test.js': "test('do jest', () => {});" }, []],
+    [{ 'test_conta.py': unittest }, ['unittest']],
+    [{ 'pyproject.toml': '', 'tests/test_conta.py': unittest }, ['unittest']],
+    [{ 'pyproject.toml': '', 'tests/test_conta.py': 'def test_a():\n    assert 1\n' }, ['pytest']],
+    [{ 'tests/test_a.py': unittest, 'tests/test_b.py': 'import pytest\n' }, ['pytest']],
+    [{ 'conta.py': 'x = 1\n' }, []],
+    [{ 'Cargo.toml': '' }, ['cargo test']], [{ 'go.mod': 'module x\n' }, ['go test']],
+    [{ 'pom.xml': '<project/>' }, ['mvn test']], [{ 'build.gradle.kts': '' }, ['gradle test']],
+    [{ 'Loja.sln': '' }, ['dotnet test']], [{ 'Loja.csproj': '' }, ['dotnet test']], [{ 'deno.json': '{}' }, ['deno test']],
+    [{ 'composer.json': '{"scripts":{"test":"phpunit"}}' }, ['composer test']], [{ 'composer.json': '{"scripts":[]}' }, []],
+    [{ Gemfile: '', 'spec/a_spec.rb': '' }, ['rspec']], [{ Gemfile: '' }, []],
+    [{ 'pubspec.yaml': 'name: x\ndependencies:\n  flutter:\n    sdk: flutter\n', 'test/a_test.dart': '' }, ['flutter test']],
+    [{ 'pubspec.yaml': 'name: x\n', 'test/a_test.dart': '' }, ['dart test']],
+    [{ 'Package.swift': '' }, ['swift test']], [{ 'mix.exs': '' }, ['mix test']],
+    [{ Makefile: 'build:\n\ttrue\ntest: build\n\ttrue\n' }, ['make test']], [{ 'package.json': '{"scripts":"x"}' }, []],
+  ];
+  for (const [arquivos, esperado] of casos) assert.deepEqual(projeto(arquivos), esperado, JSON.stringify(arquivos));
+});
+
+test('unittest na pasta tests roda de verdade; um programa que falta não vira erro do código', async () => {
+  const dir = pastaTemp();
+  fs.mkdirSync(path.join(dir, 'tests'));
+  fs.writeFileSync(path.join(dir, 'conta.py'), 'def soma(a, b):\n    return a - b\n');
+  fs.writeFileSync(path.join(dir, 'tests', 'test_conta.py'), 'import unittest\nfrom conta import soma\n\nclass T(unittest.TestCase):\n    def test_soma(self):\n        self.assertEqual(soma(2, 3), 5)\n');
+  const { rodar } = checkTools;
+  const [comando] = detectarComandos(dir);
+  const falhou = await rodar(comando, dir);
+  assert.equal(falhou.ok, false);
+  assert.match(falhou.saida, /-1 != 5/);
+  fs.writeFileSync(path.join(dir, 'conta.py'), 'def soma(a, b):\n    return a + b\n');
+  fs.rmSync(path.join(dir, '__pycache__'), { recursive: true, force: true });
+  assert.equal((await rodar(comando, dir)).ok, true);
+
+  // sem o programa: "ignorado", e nunca "tudo passou"
+  const semGo = pastaTemp(); fs.writeFileSync(path.join(semGo, 'mix.exs'), '');
+  const caminho = process.env.PATH; const ask = prompt.ask;
+  process.env.PATH = pastaTemp(); prompt.ask = async () => 's'; checkTools.sessao.confirmado = false;
+  let saida;
+  try { saida = await execute('run_checks', { cwd: semGo }); } finally { process.env.PATH = caminho; prompt.ask = ask; checkTools.sessao.confirmado = false; }
+  assert.match(saida, /^Nenhuma verificação rodou .*: não diga que os testes passaram\./);
+  assert.match(saida, /mix test \(ignorado: o programa "mix" não está instalado neste aparelho\)/);
+});
+
+test('o ambiente dos testes acha a linguagem instalada na pasta da pessoa, nunca as pastas com senha', () => {
+  const { criarAmbienteDeTeste } = checkTools;
+  const casa = require('../src/config').pastaDoUsuario();
+  for (const p of ['.rustup', 'go/pkg/mod', '.cargo', '.gradle', '.m2']) fs.mkdirSync(path.join(casa, p), { recursive: true });
+  const { env, cleanup } = criarAmbienteDeTeste({ PATH: '/usr/bin', RBENV_ROOT: '/opt/rbenv', PYENV_ROOT: 'relativo', JAVA_HOME: '/opt/java', CARGO_HOME: path.join(casa, '.cargo'), GRADLE_USER_HOME: '/x' });
+  cleanup();
+  assert.equal(env.RUSTUP_HOME, path.join(casa, '.rustup'));
+  assert.equal(env.GOMODCACHE, path.join(casa, 'go/pkg/mod'));
+  assert.equal(env.RBENV_ROOT, '/opt/rbenv');
+  assert.equal(env.JAVA_HOME, '/opt/java');
+  for (const nome of ['PYENV_ROOT', 'CARGO_HOME', 'GRADLE_USER_HOME', 'GOCACHE']) assert.equal(env[nome], undefined, nome);
+  assert.ok(!Object.values(env).some((v) => /\.cargo|\.gradle|\.m2/.test(v)));
 });
 
 test('não quebra com package.json inválido (JSON malformado)', () => {

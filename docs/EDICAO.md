@@ -18,6 +18,9 @@ Nada disso usa IA nem gasta a cota da sua chave.
 | **Mantém o estilo do arquivo:** o fim de linha (CRLF do Windows) e o BOM. | Uma edição pequena não vira um arquivo inteiro "mudado" no git. |
 | **Acha o trecho mesmo com espaço sobrando no fim da linha.** Quando não acha, mostra o trecho mais parecido, com os números de linha. | Menos tentativas erradas. |
 | **Edita vários arquivos de uma vez** (`edit_files`). Ou tudo dá certo, ou nada é gravado. | Uma refatoração nunca fica pela metade. |
+| **Roda os testes antes de dizer "pronto"** (v0.112.0). Se mudou código e não testou depois, o gemini-code roda as verificações do projeto. | Passou: a resposta diz o que foi conferido, sem gastar outro pedido. Falhou: o agente vê a saída e corrige, no máximo duas vezes. |
+| **Revê o que mudou, quando você limita** (v0.112.0). Com "não mexa em mais nada", "só ali" ou "deixe o resto como está", ele vê no fim todas as linhas que mudou e desfaz o que você não pediu. | Trocar um número não troca também o mesmo número num comentário. |
+| **Sabe quando não viu o arquivo inteiro** (v0.112.0). Um arquivo grande volta com o começo, o mapa das funções com as linhas e o aviso do que falta. | Antes, um arquivo grande chegava cortado sem dizer, e podia ser regravado sem o fim. |
 
 Detalhes:
 
@@ -26,7 +29,14 @@ Detalhes:
   - Python: `ast.parse`;
   - shell: `bash -n`.
 - **Conferidores confiáveis:** o `python3` e o `bash` vêm das pastas do sistema, nunca de uma pasta onde o agente grava.
-- **Desligar a conferência:** `gemini-code config set-conferir-sintaxe off`.
+- **Desligar a conferência da sintaxe:** `gemini-code config set-conferir-sintaxe off`.
+- **Os testes antes de encerrar:**
+  - rodam com as mesmas permissões, a mesma sandbox e a mesma pergunta de sempre (uma vez por pasta);
+  - os tipos de projeto reconhecidos: Node (npm, pnpm, yarn, bun e `node --test`), Python (pytest e unittest), Go, Rust, Java e Kotlin
+    (Maven e Gradle), PHP, Ruby, .NET, Deno, Dart e Flutter, Swift, Elixir e um `make test`. Os testes de verdade daqui rodaram com
+    Node, Python, Go, Rust, Maven e make; os outros são só reconhecidos pelos arquivos;
+  - com "não rode os testes" no pedido, não rodam;
+  - `gemini-code config set-conferir off` desliga os testes e a revisão do que mudou.
 - **Desfazer:** `/rewind` no chat volta o último turno; `gemini-code backups ARQUIVO` lista as cópias de antes.
 - **Aprovar cada edição:** com `/passo` ligado no chat, antes de gravar o agente mostra o diff de verdade, com números de
   linha, e pergunta. Num arquivo de segredo do gemini-code, a prévia nunca mostra o conteúdo.

@@ -59,7 +59,7 @@ a.botao { color: inherit; }
 }
 .coluna-lateral { display: flex; flex-direction: column; gap: 12px; }
 .cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px; box-shadow: var(--sombra); }
-.cartao h2 { font-size: 15px; margin: 0 0 8px; color: var(--acento); }
+.cartao h2 { font-size: 16px; margin: 0 0 8px; }
 .cartao.destaque { border-color: var(--acento); }
 .cartao.destaque h2 { font-size: 18px; }
 .botoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }

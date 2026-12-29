@@ -93,6 +93,28 @@ node evals/run.js --agent "claude -p {prompt}" --out claude-MODELO.json
 - Não escolha tarefas depois de ver resultados; tarefa nova entra com verificador e autoteste antes.
 - Um resultado só vale para as condições em que foi medido.
 
+## Uma versão contra a outra (v0.112.0)
+
+`evals/comparar.js` responde "a versão nova do gemini-code trabalha melhor que a antiga?": as mesmas tarefas, com o **mesmo modelo** e na
+**mesma máquina**, uma versão depois da outra. O modelo é aberto e roda ali mesmo: não precisa de chave nem gasta cota, e qualquer
+pessoa repete a medida.
+
+```bash
+evals/motor.sh /tmp/motor q9b        # compila o llama.cpp e baixa o modelo (versões fixas, SHA-256 conferido)
+git worktree add /tmp/antes COMMIT   # a versão com que comparar
+node evals/comparar.js --motor /tmp/motor/llama-server --modelo /tmp/motor/q9b.gguf \
+  --versao antes=/tmp/antes --versao agora=. --rodadas 3 --saida r.json --conversas /tmp/conversas
+node evals/comparar.js --contar /tmp/conversas   # passo a passo, o que cada uma fez
+```
+
+- **Os modelos:** `q4b` (Qwen3.5-4B, 2,7 GB), `q9b` (Qwen3.5-9B, 5,7 GB) e `oss20b` (gpt-oss-20b, 11,9 GB). Os três têm licença Apache 2.0.
+- **O que é contado:** passou ou não no verificador escondido, pedidos ao modelo, tokens e tempo. Uma tarefa que estourou o tempo
+  aparece à parte.
+- **Sem vantagem para ninguém:** cada tarefa roda numa casa (`HOME`) nova, e a ordem das versões troca a cada rodada.
+- **No GitHub:** mudar `evals/rodada.json` num galho `claude/**` (ou rodar o workflow "Benchmark do agente" à mão) mede cada tarefa numa
+  máquina e soma tudo numa tabela.
+- **O que isso não diz:** a nota do Gemini. Um modelo pequeno mostra qual *agente* ajuda mais; com um modelo grande a diferença pode ser outra.
+
 ## Resultados medidos
 
 Só entra aqui o que foi realmente executado.

@@ -178,7 +178,7 @@ function prepararComando(template, prompt) {
   };
 }
 
-function rodarAgente(comando, ws, timeoutMs) {
+function rodarAgente(comando, ws, timeoutMs, extra) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     // O enunciado já chega como um único argumento. shell:false impede que
@@ -188,7 +188,7 @@ function rodarAgente(comando, ws, timeoutMs) {
       shell: false,
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: envLimpo()
+      env: envLimpo(extra)
     });
     let saida = '';
     let erroInicializacao = null;

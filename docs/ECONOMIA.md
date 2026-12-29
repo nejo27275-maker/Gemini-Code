@@ -27,6 +27,14 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
   letras no total). Um estudo gasta 3 pedidos. Para desligar: `gemini-code aprender desligar`. Veja `docs/APRENDER.md`.
 - **Ferramentas sob demanda:** saúde, câmera, redes, celular, video game, proteção, design e as outras só entram
   quando um aliado ou a página precisa delas.
+- **O pedido leve (v0.112.0):** as ferramentas grandes e raras (fotos com IA, adb, navegador, print de site, pedir uma chave, workflows)
+  só vão no pedido quando o assunto da conversa pede.
+  - Um pedido de código saía com cerca de 36 mil letras de texto fixo; agora sai com cerca de 20 mil.
+  - Se o agente precisar de uma que não foi, ele a liga sozinho com a `mais_ferramentas`: a lista cresce no fim, uma vez, e o começo
+    do pedido continua igual (é o que o cache precisa).
+  - `gemini-code config set-pedido completo` manda todas sempre, como antes.
+- **Os testes antes de encerrar (v0.112.0) não gastam pedido:** quem roda é o gemini-code, e a IA só é chamada de novo se algo falhar.
+  A revisão do que mudou gasta um pedido, e só quando você limitou a mudança e ela passou de um lugar.
 - **Medir:** embaixo de cada resposta do chat, o tempo e os tokens (v0.107.0); o `/custo` do terminal mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.
 
 ## O pensamento (você escolhe)

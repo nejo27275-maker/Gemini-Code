@@ -54,17 +54,18 @@ test('sistema visual: o texto passa de 4,5:1 e a borda de um campo de 3:1, no cl
     }
     for (const f of ['--fundo', '--superficie']) assert.ok(contraste(c['--borda-campo'], c[f]) >= 3, `${tema}: a borda do campo sobre ${f}`);
     for (const a of ['--acento', '--acento-forte']) assert.ok(matiz(c[a]) > 205 && matiz(c[a]) < 230, `${tema}: ${a} (${c[a]}) não é azul`);
+    // v0.112.0: o degradê da marca vai do azul ao ciano (as cores do ícone do app), e o texto do botão passa nas duas pontas
+    for (const m of ['--marca-1', '--marca-2', '--marca-1-forte', '--marca-2-forte']) {
+      assert.ok(matiz(c[m]) > 185 && matiz(c[m]) < 230, `${tema}: ${m} (${c[m]}) saiu do azul e do ciano`);
+      assert.ok(contraste(c['--acento-texto'], c[m]) >= 4.5, `${tema}: --acento-texto sobre ${m} = ${contraste(c['--acento-texto'], c[m]).toFixed(2)}`);
+    }
+    assert.ok(contraste(c['--perigo'], c['--perigo-fundo']) >= 4.5, `${tema}: --perigo sobre --perigo-fundo`);
   }
 });
 
-test('sistema visual: o chat tem as mesmas cores, e nenhuma outra folha define de novo uma cor comum nem traz degradê roxo', () => {
-  const sis = temas(ler(PUB, 'sistema.css'));
-  const chat = temas(ler(PUB, 'chat.css'));
-  for (const tema of ['claro', 'escuro']) {
-    for (const [nome, valor] of Object.entries(chat[tema])) if (sis[tema][nome]) assert.equal(valor, sis[tema][nome], `chat.css, ${tema}: ${nome}`);
-  }
+test('sistema visual: nenhuma outra folha define de novo uma cor comum (nem a do chat) nem traz degradê roxo', () => {
   const comuns = ['--fundo', '--superficie', '--superficie-2', '--borda', '--texto', '--texto-2', '--acento', '--acento-texto', '--sombra', '--perigo'];
-  const livres = new Set(['sistema.css', 'chat.css', 'app.css']); // app.css: a tela escura do modo voz
+  const livres = new Set(['sistema.css', 'app.css']); // app.css: a tela escura do modo voz
   for (const nome of fs.readdirSync(PUB).filter((n) => n.endsWith('.css'))) {
     const css = ler(PUB, nome);
     if (!livres.has(nome)) for (const c of comuns) assert.ok(!new RegExp(`(^|[\\s;{])${c}:`).test(css), `${nome} define ${c}: a cor comum fica no sistema.css`);

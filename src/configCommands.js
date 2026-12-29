@@ -245,6 +245,21 @@ function aplicar(sub, args, saveConfig) {
       ? 'Modo contínuo: ligado. Quando um modelo do Gemini recusa por cota (do dia ou do minuto), fica sem capacidade ou sai do ar, o mesmo pedido continua em outro modelo da sua chave, com um aviso. O modelo reserva (set-fallback-model) é o primeiro a ser tentado.'
       : 'Modo contínuo: desligado. Uma recusa do Gemini para o pedido (só o modelo reserva, se houver, é tentado uma vez).';
   }
+  // v0.112.0: rodar os testes do projeto antes de encerrar (src/conferencia.js) e o pedido leve (src/tools/ocasionais.js)
+  if (sub === 'set-conferir') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-conferir on|off   (on: quando a IA muda código e vai encerrar sem testar, o gemini-code roda os testes do projeto — o padrão)';
+    saveConfig({ conferirAoTerminar: a[0] === 'on' });
+    return a[0] === 'on'
+      ? 'Conferir ao terminar: ligado. Se o código mudou e nada foi testado depois, o gemini-code roda os testes do projeto antes de encerrar; se algo falhar, a IA vê a saída e corrige.'
+      : 'Conferir ao terminar: desligado. Os testes só rodam quando a IA ou você mandar.';
+  }
+  if (sub === 'set-pedido') {
+    if (!['leve', 'completo'].includes(a[0])) return 'Uso: gemini-code config set-pedido leve|completo   (leve: as ferramentas grandes, como fotos, celular e navegador, só vão para a IA quando a conversa fala delas — o padrão)';
+    saveConfig({ pedidoLeve: a[0] === 'leve' });
+    return a[0] === 'leve'
+      ? 'Pedido leve: ligado. As ferramentas de fotos, celular, navegador, print, chaves e workflows entram quando a conversa fala delas ou quando a IA pede. A resposta começa antes e gasta menos.'
+      : 'Pedido completo: todas as ferramentas vão em todo pedido (mais lento e mais caro).';
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';

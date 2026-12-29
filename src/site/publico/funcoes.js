@@ -6,8 +6,9 @@
 
   const G = window.GeminiSite;
   const F = window.FuncoesNucleo;
+  const D = window.DesenhosNucleo;
   const $ = (id) => document.getElementById(id);
-  if (!G || !F) return;
+  if (!G || !F || !D) return;
 
   const versao = G.modo === 'web' ? 'web' : 'app';
   const cats = F.catalogo(versao);
@@ -30,11 +31,11 @@
   }
   const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+  const ladrilho = (desenho) => D.ladrilho(desenho, document);
   function cartao(f) {
-    const titulo = el('strong', { texto: f.nome });
-    const desc = el('small', { texto: f.descricao });
-    if (f.endereco) return el('a', { class: 'funcao', href: f.endereco }, titulo, desc, f.ponte ? el('small', { class: 'so-app', texto: `Na versão web: ${f.ponte}.` }) : null);
-    return el('div', { class: 'funcao sem-acao' }, titulo, desc, el('small', { class: 'so-app', texto: `Só no app: ${f.motivo}.` }));
+    const nota = f.endereco ? (f.ponte ? `Na versão web: ${f.ponte}.` : '') : `Só no app: ${f.motivo}.`;
+    const textos = el('span', { class: 'funcao-textos' }, el('strong', { texto: f.nome }), el('small', { texto: f.descricao }), nota ? el('small', { class: 'so-app', texto: nota }) : null);
+    return f.endereco ? el('a', { class: 'funcao', href: f.endereco }, ladrilho(f.desenho), textos) : el('div', { class: 'funcao sem-acao' }, ladrilho(f.desenho), textos);
   }
 
   function montar() {
@@ -43,7 +44,7 @@
       const total = c.sub.reduce((n, s) => n + s.funcoes.length, 0);
       const det = el('details', { class: 'categoria', 'data-categoria': c.id });
       if (i === 0) det.open = true;
-      det.append(el('summary', {}, el('span', { class: 'cat-icone', 'aria-hidden': 'true', texto: c.icone }), el('span', { texto: c.nome }),
+      det.append(el('summary', {}, ladrilho(c.desenho), el('span', { texto: c.nome }),
         el('span', { class: 'cat-conta', texto: `${total} ${total === 1 ? 'função' : 'funções'}` })));
       for (const s of c.sub) {
         const lista = el('ul', { class: 'funcoes' });

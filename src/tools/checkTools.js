@@ -21,7 +21,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadConfig } = require('../config');
+const { loadConfig, pastaDoUsuario } = require('../config');
 const prompt = require('../ui/prompt'); // pelo objeto: os testes trocam prompt.ask
 const { paraExibir } = require('../ui/textoSeguro');
 const sandbox = require('../sandbox');
@@ -39,7 +39,27 @@ const VARIAVEIS_TESTE_PERMITIDAS = [
   'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
   // Termux: o "pkg" e os scripts dele precisam do PREFIX; o Android, destas duas
   'PREFIX', 'ANDROID_DATA', 'ANDROID_ROOT',
+  // v0.112.0: só dizem onde uma linguagem está instalada
+  'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'GOROOT', 'DOTNET_ROOT', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'GEM_HOME', 'GEM_PATH',
 ];
+// v0.112.0: o HOME temporário esconde os arquivos da pessoa, e escondia também as linguagens instaladas na pasta dela e o que
+// elas já baixaram: o cargo não achava o Rust, o go compilava tudo de novo, um pytest do "pip install --user" sumia. Só entram
+// pastas que não guardam senha (a ~/.cargo, a ~/.gradle e a ~/.m2 inteiras guardam, e ficam de fora).
+const PASTAS_DAS_LINGUAGENS = [
+  ['RUSTUP_HOME', ['.rustup']], ['GOMODCACHE', ['go/pkg/mod']], ['GOCACHE', ['.cache/go-build', 'Library/Caches/go-build', 'AppData/Local/go-build']],
+  ['PYENV_ROOT', ['.pyenv']], ['RBENV_ROOT', ['.rbenv']], ['ASDF_DATA_DIR', ['.asdf']], ['VOLTA_HOME', ['.volta']],
+  ['NUGET_PACKAGES', ['.nuget/packages']], ['MIX_HOME', ['.mix']], ['PYTHONUSERBASE', ['.local', 'AppData/Roaming/Python']],
+];
+/** Onde estão as linguagens da pessoa: o que ela definiu no ambiente ou a pasta de costume, se existir. */
+function pastasDasLinguagens(origem, casa) {
+  const achadas = {};
+  for (const [variavel, pastas] of PASTAS_DAS_LINGUAGENS) {
+    if (typeof origem[variavel] === 'string' && path.isAbsolute(origem[variavel])) { achadas[variavel] = origem[variavel]; continue; }
+    const pasta = casa && pastas.map((p) => path.join(casa, p)).find((p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
+    if (pasta) achadas[variavel] = pasta;
+  }
+  return achadas;
+}
 // No Termux o LD_PRELOAD é o termux-exec, que faz os scripts "#!/usr/bin/env node" (node_modules/.bin) rodarem no
 // Android. Só esse passa; qualquer outra biblioteca injetada fica de fora. Uma regra só, a do run_shell.
 const { TERMUX_EXEC } = require('./shellTools');
@@ -51,6 +71,7 @@ function criarAmbienteDeTeste(origem = process.env) {
     if (origem[key] !== undefined) env[key] = origem[key];
   }
   if (typeof origem.LD_PRELOAD === 'string' && TERMUX_EXEC.test(origem.LD_PRELOAD)) env.LD_PRELOAD = origem.LD_PRELOAD;
+  Object.assign(env, pastasDasLinguagens(origem, pastaDoUsuario()));
   env.HOME = home;
   env.USERPROFILE = home;
   env.TMPDIR = os.tmpdir();
@@ -85,7 +106,7 @@ function localizarExecutavel(nome, searchPath = process.env.PATH || '') {
     try {
       if (fs.statSync(candidato).isFile()) {
         if (process.platform !== 'win32') fs.accessSync(candidato, fs.constants.X_OK);
-        return fs.realpathSync(candidato);
+        return path.resolve(candidato); // sem seguir o atalho: o cargo é um atalho do rustup, que decide o que fazer pelo nome
       }
     } catch { /* tenta o próximo diretório */ }
   }
@@ -93,37 +114,88 @@ function localizarExecutavel(nome, searchPath = process.env.PATH || '') {
 }
 
 const npm = () => (process.platform === 'win32' ? 'npm.cmd' : 'npm');
+const python = () => (process.platform === 'win32' ? 'python' : 'python3');
+const comando = (label, bin, args) => ({ label, cmd: [bin === npm() ? 'npm' : bin, ...args].join(' '), bin, args });
 
-// Ordem importa: primeiro achado vence. Cada entrada roda só se o arquivo
-// marcador existir no cwd. `cmd` é o texto mostrado na pergunta e o que a sandbox roda; `bin` + `args`, o que roda
-// fora dela (sem shell).
+const TESTE_DO_NODE = /^(?:test|.+[.\-_]test)\.[cm]?js$/;
+const TESTE_DO_PYTHON = /^(?:test_.+|.+_test)\.py$/;
+const PASTAS_DE_TESTE = ['test', 'tests', '__tests__', 'spec'];
+const MAX_MARCADOR = 256 * 1024;
+
+/** Os arquivos de teste da raiz e das pastas de teste dela (sem descer mais, sem seguir link), até `max`. */
+function arquivosDeTeste(cwd, re, max = 20) {
+  const achados = [];
+  for (const pasta of ['.', ...PASTAS_DE_TESTE]) {
+    let entradas;
+    try { entradas = fs.readdirSync(path.join(cwd, pasta), { withFileTypes: true }); } catch { continue; }
+    for (const e of entradas) {
+      if (e.isFile() && re.test(e.name)) achados.push(path.join(pasta, e.name));
+      if (achados.length >= max) return achados;
+    }
+  }
+  return achados;
+}
+
+// Ordem importa. Cada entrada roda só se o arquivo marcador existir no cwd. `cmd` é o texto mostrado na pergunta e o que a
+// sandbox roda; `bin` + `args`, o que roda fora dela (sem shell): listas fixas daqui, nunca um texto do projeto.
+// v0.112.0: além de npm, pytest e make: o typecheck do npm, um projeto de Node com testes e sem script, unittest (sem
+// precisar do pytest), Rust, Go, Java/Kotlin (Maven e Gradle), .NET, Deno, PHP, Ruby, Dart/Flutter, Swift e Elixir.
 function detectarComandos(cwd) {
   const tem = (nome) => fs.existsSync(path.join(cwd, nome));
+  const ler = (nome) => {
+    try {
+      const p = path.join(cwd, nome);
+      const st = fs.statSync(p);
+      return st.isFile() && st.size <= MAX_MARCADOR ? fs.readFileSync(p, 'utf8') : '';
+    } catch { return ''; }
+  };
+  const json = (nome) => { try { const v = JSON.parse(ler(nome)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const scriptsDe = (nome) => { const s = json(nome).scripts; return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; };
   const comandos = [];
 
-  if (tem('package.json')) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
-      const scripts = pkg.scripts || {};
-      // v0.3.7: o `npm init` gera "test": "echo \"Error: no test specified\" && exit 1".
-      // Rodar isso sempre "falhava" e mandava o agente atrás de um erro
-      // que não existe — script de teste de mentira não conta.
-      if (scripts.test && !/no test specified/i.test(scripts.test)) comandos.push({ label: 'npm test', cmd: 'npm test', bin: npm(), args: ['test'] });
-      if (scripts.lint) comandos.push({ label: 'npm run lint', cmd: 'npm run lint', bin: npm(), args: ['run', 'lint'] });
-    } catch { /* package.json inválido: ignora este marcador */ }
+  const scripts = scriptsDe('package.json');
+  // v0.3.7: o `npm init` gera "test": "echo \"Error: no test specified\" && exit 1".
+  // Rodar isso sempre "falhava" e mandava o agente atrás de um erro
+  // que não existe — script de teste de mentira não conta.
+  const testeDoNpm = scripts.test && !/no test specified/i.test(scripts.test);
+  if (testeDoNpm) comandos.push(comando('npm test', npm(), ['test']));
+  if (scripts.lint) comandos.push(comando('npm run lint', npm(), ['run', 'lint']));
+  const tipos = ['typecheck', 'type-check', 'check-types'].find((s) => scripts[s]);
+  if (tipos) comandos.push(comando(`npm run ${tipos}`, npm(), ['run', tipos]));
+  // sem script de teste, mas com arquivos do node:test: o próprio Node acha e roda
+  if (!testeDoNpm && arquivosDeTeste(cwd, TESTE_DO_NODE).some((f) => /['"]node:test['"]/.test(ler(f)))) comandos.push(comando('node --test', 'node', ['--test']));
+
+  if (tem('deno.json') || tem('deno.jsonc')) comandos.push(comando('deno test', 'deno', ['test', '--no-prompt']));
+
+  const testesPy = arquivosDeTeste(cwd, TESTE_DO_PYTHON);
+  const marcadorPy = tem('pytest.ini') || tem('pyproject.toml') || tem('setup.py') || tem('requirements.txt');
+  if (marcadorPy || testesPy.length) {
+    const textos = testesPy.map(ler);
+    // só unittest: roda sem instalar nada; com pytest em algum lugar (ou sem saber), o pytest, que também roda os dois
+    if (textos.length && textos.every((t) => /\bunittest\b/.test(t) && !/\bpytest\b/.test(t))) {
+      const pasta = path.dirname(testesPy[0]);
+      comandos.push(comando('unittest', python(), ['-m', 'unittest', 'discover', '-s', pasta, '-p', path.basename(testesPy[0]).startsWith('test_') ? 'test_*.py' : '*_test.py',
+        ...(pasta !== '.' && tem(path.join(pasta, '__init__.py')) ? ['-t', '.'] : [])]));
+    } else comandos.push(comando('pytest', python(), ['-m', 'pytest', '-q']));
   }
-  if (tem('pytest.ini') || tem('pyproject.toml') || tem('setup.py') || tem('requirements.txt')) {
-    comandos.push({ label: 'pytest', cmd: 'python3 -m pytest -q', bin: process.platform === 'win32' ? 'python' : 'python3', args: ['-m', 'pytest', '-q'] });
-  }
+
+  if (tem('Cargo.toml')) comandos.push(comando('cargo test', 'cargo', ['test', '--quiet']));
+  if (tem('go.mod')) comandos.push(comando('go test', 'go', ['test', './...']));
+  if (tem('pom.xml')) comandos.push(comando('mvn test', 'mvn', ['-q', '-B', 'test']));
+  if (tem('build.gradle') || tem('build.gradle.kts')) comandos.push(comando('gradle test', 'gradle', ['test', '--console=plain', '-q']));
+  let nomes = [];
+  try { nomes = fs.readdirSync(cwd); } catch { /* pasta ilegível: sem marcadores */ }
+  if (nomes.some((n) => /\.(?:slnx?|csproj|fsproj)$/i.test(n))) comandos.push(comando('dotnet test', 'dotnet', ['test', '--nologo', '-v', 'q']));
+  if (scriptsDe('composer.json').test) comandos.push(comando('composer test', 'composer', ['test', '--no-interaction']));
+  if (tem('Gemfile') && tem('spec')) comandos.push(comando('rspec', 'bundle', ['exec', 'rspec', '--no-color']));
+  const pubspec = ler('pubspec.yaml');
+  if (pubspec && tem('test')) comandos.push(/^\s*sdk:\s*flutter\b/m.test(pubspec) ? comando('flutter test', 'flutter', ['test']) : comando('dart test', 'dart', ['test']));
+  if (tem('Package.swift')) comandos.push(comando('swift test', 'swift', ['test']));
+  if (tem('mix.exs')) comandos.push(comando('mix test', 'mix', ['test']));
+
   // v0.3.8: sem alvo "test" o make falha com "No rule to make target" — o mesmo
   // tipo de falso alarme que a v0.3.7 corrigiu no npm/pytest.
-  if (tem('Makefile')) {
-    try {
-      if (/^test\s*:/m.test(fs.readFileSync(path.join(cwd, 'Makefile'), 'utf8'))) {
-        comandos.push({ label: 'make test', cmd: 'make test', bin: 'make', args: ['test'] });
-      }
-    } catch { /* Makefile ilegível: ignora */ }
-  }
+  if (/^test\s*:/m.test(ler('Makefile'))) comandos.push(comando('make test', 'make', ['test']));
 
   return comandos;
 }
@@ -218,10 +290,8 @@ const declarations = [
   {
     name: 'run_checks',
     description:
-      'Roda os testes e/ou lint do projeto atual (detectados automaticamente por arquivos como ' +
-      'package.json, pytest.ini, Makefile no diretório). Use depois de editar código, para verificar ' +
-      'se a mudança quebrou algo, antes de considerar a tarefa concluída. Se falhar, tente corrigir e ' +
-      'rode de novo.',
+      'Roda os testes e o lint do projeto (acha sozinho: npm, node:test, pytest, unittest, cargo, go, maven, gradle, .NET, ' +
+      'make...). Use depois de editar código, antes de dizer que terminou; se falhar, corrija e rode de novo.',
     parameters: {
       type: 'object',
       properties: {
@@ -312,9 +382,10 @@ async function execute(name, args) {
   const comandos = detectarComandos(cwd);
   if (!comandos.length) {
     return (
-      'Nenhum comando de teste/lint reconhecido neste diretório (procurei package.json com script ' +
-      '"test"/"lint", pytest.ini/pyproject.toml/setup.py/requirements.txt, ou Makefile com alvo "test"). ' +
-      'Se o projeto tiver uma forma própria de rodar testes, use run_shell diretamente.'
+      'Nenhum comando de teste/lint reconhecido neste diretório (procurei os scripts "test" e "lint" do package.json, ' +
+      'testes de node:test, pytest, unittest, Rust, Go, Java, .NET, Deno, PHP, Ruby, Dart, Swift e Elixir, e um Makefile ' +
+      'com alvo "test"). Se o projeto tiver uma forma própria de rodar testes, use run_shell; se não tiver nenhuma, confira a mudança ' +
+      'rodando o código uma vez com run_shell.'
     );
   }
 
@@ -328,10 +399,17 @@ async function execute(name, args) {
   const partes = [];
   let algumFalhou = false;
   let interrompido = false;
+  let rodaram = 0;
   for (const comando of comandos) {
+    // v0.112.0: o programa não está instalado aqui (o cargo, o go, o gradle...): não é um erro do código
+    if (!localizarExecutavel(comando.bin)) {
+      partes.push(`--- ${comando.label} (ignorado: o programa "${comando.bin}" não está instalado neste aparelho) ---`);
+      continue;
+    }
     const prep = decisao.naSandbox ? sandbox.montar(comando.cmd, { info: decisao.info, cfg, cwd, env: { ...process.env, CI: 'true' } }) : null;
     const resultado = await rodar(comando, cwd, { prep, timeoutMs });
     if (!resultado.ok) algumFalhou = true;
+    if (!resultado.ignorado) rodaram++;
     partes.push(
       `--- ${comando.label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}) ---\n${resultado.saida}`
     );
@@ -341,7 +419,8 @@ async function execute(name, args) {
   if (interrompido) return `Verificações interrompidas pelo usuário (Ctrl+C ou "Parar"). Não rode de novo sem ele pedir.\n\n${partes.join('\n\n')}`;
   const cabecalho = algumFalhou
     ? 'Alguma verificação falhou — corrija o problema e rode run_checks de novo antes de concluir.'
-    : 'Todas as verificações passaram.';
+    : rodaram ? 'Todas as verificações passaram.'
+      : 'Nenhuma verificação rodou (os testes deste projeto não funcionam neste aparelho): não diga que os testes passaram.';
   const nota = !decisao.naSandbox ? ''
     : algumFalhou
       ? '\n[sandbox: sem rede e gravando só na pasta do projeto; .env e chaves do projeto ficam invisíveis. Se a falha veio disso (ex.: o teste baixa algo ou lê o .env), rode o comando com run_shell e fora_da_sandbox: true — o usuário confirma.]'

@@ -33,6 +33,8 @@
   const elConversa = $('conversa');
   const elLista = $('mensagens');
   const elVazio = $('vazio');
+  const elVazioChave = $('vazio-chave');
+  let cartaoDaChave = null; // v0.52.0: o pedido da chave do Gemini, enquanto está na tela
   const elForm = $('form');
   const elTexto = $('texto');
   const elSugestoesComandos = $('sugestoes-comandos');
@@ -138,7 +140,22 @@
     olho.observe(elLista);
   }
 
-  const atualizarVazio = () => { elVazio.hidden = elLista.childElementCount > 0; };
+  const atualizarVazio = () => {
+    elVazio.hidden = elLista.childElementCount > 0;
+    // o pedido da chave que estava na tela vazia sai com ela: se a chave ainda faltar, ele volta no meio da conversa
+    if (elVazio.hidden && cartaoDaChave && elVazioChave.contains(cartaoDaChave)) { elVazioChave.replaceChildren(); cartaoDaChave = null; }
+  };
+  /** v0.112.0: a tela vazia tem as funções mais usadas à mão. Sem a chave, o pedido dela entra no lugar das sugestões (que
+   *  precisam da IA), e os atalhos são os que funcionam sem ela. */
+  function arrumarVazio(semChave) {
+    elVazioChave.hidden = !semChave;
+    document.querySelector('.sugestoes').hidden = semChave;
+    $('atalhos-titulo').textContent = semChave ? 'Já funciona, mesmo sem a chave' : 'Ou vá direto para';
+    for (const li of $('atalhos').children) {
+      const deOutraVersao = (WEB ? 'soCelular' : 'soWeb') in li.dataset;
+      li.hidden = deOutraVersao || li.dataset.quando === (semChave ? 'chave' : 'sem-chave');
+    }
+  }
   function adicionar(li, forcar) {
     elLista.append(li);
     atualizarVazio();
@@ -184,7 +201,7 @@
   /** Uma resposta do agente, escrita conforme chega. */
   function msgAgente() {
     const li = criar('li', 'msg msg-agente');
-    const avatar = criar('div', 'avatar', 'G');
+    const avatar = criar('div', 'avatar');
     avatar.setAttribute('aria-hidden', 'true');
     const corpo = criar('div', 'corpo');
     const ferramentas = criar('div', 'ferramentas');
@@ -921,22 +938,22 @@
   // ---------------------------------------------------------------------------
   // v0.52.0: a chave da API do Gemini (o site só precisa dela)
   // ---------------------------------------------------------------------------
-  let cartaoDaChave = null;
-  const focarChave = () => { const c = cartaoDaChave && cartaoDaChave.querySelector('input'); if (c) c.focus(); };
+  const focarChave = () => { const c = cartaoDaChave && cartaoDaChave.querySelector('input'); if (c) c.focus({ preventScroll: !elVazio.hidden }); };
   function pedirChave(motivo) {
     if (cartaoDaChave) { focarChave(); return; }
-    const li = criar('li', 'msg msg-chave');
-    li.append(G.cartaoChave(api, {
+    const noVazio = elLista.childElementCount === 0; // v0.112.0: sem conversa nenhuma, o pedido fica na tela de começo
+    const caixa = criar(noVazio ? 'div' : 'li', 'msg msg-chave');
+    caixa.append(G.cartaoChave(api, {
       motivo,
       aoSalvar: () => {
         anunciar('Chave salva. Pode conversar.');
-        setTimeout(() => { li.remove(); atualizarVazio(); }, 2500);
+        setTimeout(() => { caixa.remove(); arrumarVazio(false); atualizarVazio(); }, 2500);
         cartaoDaChave = null;
         if (ponteiroFino) elTexto.focus({ preventScroll: true });
       },
     }));
-    cartaoDaChave = li;
-    adicionar(li, true);
+    cartaoDaChave = caixa;
+    if (noVazio) { arrumarVazio(true); elVazioChave.replaceChildren(caixa); rolar(true); } else adicionar(caixa, true);
     focarChave();
   }
 
@@ -2001,7 +2018,7 @@
     marcarEncerrada(false);
     elLista.replaceChildren();
     pendentes.clear();
-    cartaoDaChave = null;
+    if (!elVazioChave.contains(cartaoDaChave)) cartaoDaChave = null; // o da tela de começo não é da conversa: continua lá
     for (const a of [...anexos]) tirarAnexo(a);
     for (const u of urls) URL.revokeObjectURL(u);
     urls.clear();
@@ -2315,6 +2332,13 @@
     else if (botaoFalando || (G.podeFalar() && window.speechSynthesis.speaking)) pararDeFalar();
   });
   for (const b of document.querySelectorAll('.sugestao')) b.addEventListener('click', () => enviar(b.textContent));
+  // v0.112.0: a tela de começo cumprimenta pela hora do aparelho, e o atalho que é um pedido só o escreve: a pessoa completa
+  {
+    const h = new Date().getHours();
+    $('vazio-titulo').textContent = `${h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite'}! Como posso ajudar?`;
+    for (const b of document.querySelectorAll('.atalho[data-pedido]')) b.addEventListener('click', () => escreverPedido(b.dataset.pedido));
+    if (!cartaoDaChave) arrumarVazio(false); // com a chave já guardada, só os atalhos dela (o comum.js mostra tudo o que é da versão web)
+  }
 
   // ---------------------------------------------------------------------------
   // v0.51.0: arquivos para mandar (a bandeja acima da caixa de mensagem)
@@ -2739,13 +2763,15 @@
     // eslint-disable-next-line no-control-regex
     return t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').slice(0, 300).replace(/^\s+/, '');
   })();
+  /** Põe um pedido começado na caixa, com o cursor no fim. O que a pessoa já tinha escrito não se perde. */
+  function escreverPedido(texto) {
+    if (!elTexto.value) elTexto.value = texto;
+    ajustarAltura();
+    elTexto.focus();
+    try { elTexto.setSelectionRange(elTexto.value.length, elTexto.value.length); } catch { /* sem seleção */ }
+  }
   if (pedidoInicial) {
-    pronto.then(() => {
-      if (!elTexto.value) elTexto.value = pedidoInicial;
-      ajustarAltura();
-      elTexto.focus();
-      try { elTexto.setSelectionRange(elTexto.value.length, elTexto.value.length); } catch { /* sem seleção */ }
-    });
+    pronto.then(() => escreverPedido(pedidoInicial));
     try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ }
   } else if (ponteiroFino) elTexto.focus();
 })();
