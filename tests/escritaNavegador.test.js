@@ -268,6 +268,7 @@ test('navegador real: a conversa fica no fim — com os botões da resposta à v
     await esperar(`${LIVRE} && document.querySelectorAll('.msg-agente .tempo:not([hidden])').length === ${n}`);
   }
   await quadros();
+  await esperar('(() => { const c = document.getElementById("conversa"); return c.scrollHeight > c.clientHeight + 200; })()', 'a conversa passa da tela');
   assert.ok(await js(`(() => { const c = document.getElementById('conversa'); return c.scrollHeight > c.clientHeight + 200; })()`), 'a conversa passa da tela');
   assert.ok(await falta() <= 1, `no fim (faltam ${await falta()} px)`);
   assert.equal(await aVista('.msg-agente .acoes-msg'), true, 'os botões da resposta aparecem');

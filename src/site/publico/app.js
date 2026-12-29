@@ -818,6 +818,8 @@
     $('btn-holo').textContent = holograma ? 'Sair do holograma' : 'Holograma';
     if (holograma) app.dataset.holo = 'true'; else delete app.dataset.holo;
     document.body.classList.toggle('holo', holograma);
+    // A tela do holograma precisa ser preta de verdade (sem o gradiente do modo voz), mesmo antes da folha CSS recalcular.
+    if (holograma) document.body.style.background = '#000'; else document.body.style.removeProperty('background');
     orbe.holograma(holograma);
     manterTelaAcesa(holograma);
     clearTimeout(dicaDoHolograma);

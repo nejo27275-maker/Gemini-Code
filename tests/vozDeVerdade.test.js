@@ -18,7 +18,7 @@ const voice = require('../src/voice/voice');
 const ferramenta = require('../src/tools/computadorTools');
 const { encerrarFilho } = require('../src/arvoreDeProcessos');
 
-const semSom = process.env.GEMINI_CODE_EXIGIR_SOM === '1' ? false : 'precisa do alto-falante ligado ao microfone por um cabo virtual: só roda com GEMINI_CODE_EXIGIR_SOM=1 (o CI liga)';
+const semSom = process.env.GEMINI_CODE_EXIGIR_SOM === '1' ? false : 'precisa de um cabo virtual de áudio disponível: só roda com GEMINI_CODE_EXIGIR_SOM=1';
 const CAMERA = process.env.GEMINI_CODE_EXIGIR_CAMERA || '';
 const semCamera = CAMERA ? false : 'precisa de uma câmera de teste: só roda com GEMINI_CODE_EXIGIR_CAMERA=1 (o CI liga; "nenhuma" confere a mensagem de quem não tem)';
 const c = pc.preparado();

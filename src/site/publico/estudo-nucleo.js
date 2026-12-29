@@ -764,18 +764,20 @@
     let i = 0;
     // até o separador ou a quebra de linha (o fim do campo)
     const fimDoCampo = (k) => { while (k < n && s[k] !== sep && s[k] !== '\n') k++; return k; };
+    const campoEntreAspas = /"((?:[^"]|"")*)"/y;
     while (i < n && linhas.length < maxLinhas) {
       if (!atual.length && s[i] === '#') { const q = s.indexOf('\n', i); i = q < 0 ? n : q + 1; continue; } // comentário
       let campo = '';
       if (s[i] === '"') {
-        i++;
-        for (;;) {
-          const q = s.indexOf('"', i);
-          if (q < 0) { campo += s.slice(i); i = n; break; }
-          campo += s.slice(i, q);
-          if (s[q + 1] === '"') { campo += '"'; i = q + 2; continue; }
-          i = q + 1;
-          break;
+        campoEntreAspas.lastIndex = i;
+        const citado = campoEntreAspas.exec(s);
+        if (citado) {
+          campo = citado[1].replace(/""/g, '"');
+          i = campoEntreAspas.lastIndex;
+        } else {
+          // aspa sem fechar: percorre uma vez e desfaz as aspas dobradas sem concatenar milhões de pedaços.
+          campo = s.slice(i + 1).replace(/""/g, '"');
+          i = n;
         }
       }
       const fim = fimDoCampo(i); // depois das aspas fechadas, o resto até o separador entra no campo (como no Excel)

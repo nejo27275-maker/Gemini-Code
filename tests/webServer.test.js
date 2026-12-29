@@ -326,10 +326,11 @@ test('chat web aplica limite específico a envio de mensagens mesmo sem esgotar 
 });
 
 
-test('login migra um registro SHA-256 legado após a senha correta e mantém o limite de tentativas', async (t) => {
+test('o servidor substitui SHA-256 legado por scrypt com a senha configurada e mantém o limite de tentativas', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-web-legado-'));
   const authStorePath = path.join(dir, 'web-auth.json');
-  const digest = require('node:crypto').createHash('sha256').update(TEST_WEB_PASSWORD).digest('hex');
+  const senhaLegada = 'senha-legada-com-mais-de-16';
+  const digest = require('node:crypto').createHash('sha256').update(senhaLegada).digest('hex');
   fs.writeFileSync(authStorePath, JSON.stringify({ algorithm: 'sha256', digest }));
   const app = createWebServer({
     host: '127.0.0.1', port: 0, cwd: dir, authStorePath,
@@ -340,8 +341,12 @@ test('login migra um registro SHA-256 legado após a senha correta e mantém o l
   const base = 'http://127.0.0.1:' + app.server.address().port;
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+  const migradoNoInicio = JSON.parse(fs.readFileSync(authStorePath, 'utf8'));
+  assert.equal(migradoNoInicio.algorithm, 'scrypt', 'o hash legado é substituído pela senha configurada ao iniciar');
+  assert.equal(migradoNoInicio.digest, undefined);
+
   const headers = { 'content-type': 'application/json', origin: base.replace(/^http:/, 'https:'), 'x-forwarded-proto': 'https' };
-  const errado = await fetch(base + '/api/login', { method: 'POST', headers, body: JSON.stringify({ password: 'senha-incorreta' }) });
+  const errado = await fetch(base + '/api/login', { method: 'POST', headers, body: JSON.stringify({ password: senhaLegada }) });
   assert.equal(errado.status, 401);
   const certo = await fetch(base + '/api/login', { method: 'POST', headers, body: JSON.stringify({ password: TEST_WEB_PASSWORD }) });
   assert.equal(certo.status, 200);
