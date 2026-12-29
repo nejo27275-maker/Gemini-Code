@@ -1202,8 +1202,10 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
     assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
     const scripts = scriptsDe(html);
-    // v0.112.0: na página do chat, um script de poucas linhas roda antes do primeiro desenho; nenhum outro segura a página
-    const comInicio = ['index.html', 'chat.html'].includes(nome);
+    // v0.112.0: a página que já traz a tela de quem chega tem um script de poucas linhas antes do primeiro desenho (ele diz
+    // se é a primeira visita); nenhum outro segura a página
+    const comInicio = ['index.html', 'chat.html', 'voz.html', 'estudo.html', 'musica.html', 'treino.html', 'bichinho.html', 'biblia.html', 'dia.html', 'automacoes.html', 'chaves.html'].includes(nome);
+    assert.equal(/ data-visita[ >]/.test(html), comInicio, `${nome}: a tela de quem chega`);
     assert.equal(html.split('<script id="inicio" src="/web-inicio.js"></script>').length - 1, comInicio ? 1 : 0, nome);
     assert.equal(scripts.length, html.split('<script').length - 1 - (comInicio ? 1 : 0), `${nome}: nenhum script segura a página`);
     const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];

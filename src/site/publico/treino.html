@@ -40,7 +40,7 @@
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <p id="anuncio" class="so-leitor" aria-live="assertive"></p>
 
-  <main class="principal">
+  <main class="principal espera" data-visita>
     <!-- montar: com o treinador (src/futebol.js) ou do seu jeito -->
     <section id="vista-montar" class="vista" aria-labelledby="t-montar">
       <h2 id="t-montar" class="so-leitor">Montar o treino</h2>
@@ -60,7 +60,7 @@
           <label class="campo">Treino<select id="ac-dia"></select></label>
           <label class="campo">Minutos<input id="ac-minutos" type="number" min="20" max="120" step="5" value="60" inputmode="numeric"></label>
         </div>
-        <p id="ac-frequencia" class="explica pequeno"></p>
+        <p id="ac-frequencia" class="explica pequeno">2 ou 3 vezes por semana, com um dia de descanso entre os treinos.</p>
         <div class="botoes">
           <button id="btn-ac-montar" class="botao primario grande" type="submit">Montar o treino</button>
           <button id="btn-ac-meu" class="botao" type="button">Exercício por exercício, do meu jeito</button>

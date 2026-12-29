@@ -31,9 +31,12 @@ function sinalCom(prazoMs, signal) {
   return { signal: ctrl.signal, fim: () => { clearTimeout(timer); if (signal) signal.removeEventListener('abort', parar); } };
 }
 
+/** O corpo de uma recusa, para quem quer saber o motivo dela (null: veio sem corpo, ou a conexão caiu no meio). */
+async function corpoDoErro(r) { try { return await r.json(); } catch { return null; } }
+
 /**
  * Um pedido curto ao Gemini (sem streaming; só se repete, sem demora, quando o modelo não aceita pensar tão pouco).
- * `montar()`: o corpo do pedido. @returns {Promise<{ texto: string } | { motivo: string }>}
+ * `montar()`: o corpo do pedido. @returns {Promise<{ texto: string, json: object } | { motivo: string, status?: number, erro?: object }>}
  */
 async function pedir(c, modelo, montar, { fetchFn, signal, prazoMs }) {
   const s = sinalCom(prazoMs, signal);
@@ -43,17 +46,22 @@ async function pedir(c, modelo, montar, { fetchFn, signal, prazoMs }) {
   });
   try {
     let r = await mandar();
+    let erro = null;
     for (let vez = 0; vez < 2 && r.status === 400; vez++) {
-      const erro = await r.json().catch(() => null);
+      erro = await corpoDoErro(r);
       if (!M.menosPensamento({ status: 400, mensagem: erro && erro.error && erro.error.message, modelo })) break;
+      erro = null;
       r = await mandar();
     }
-    if (!r.ok) return { motivo: r.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${r.status})` };
+    if (!r.ok) {
+      if (!erro) erro = await corpoDoErro(r);
+      return { motivo: r.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${r.status})`, status: r.status, erro };
+    }
     const bruto = await r.text();
     if (bruto.length > MAX_RESPOSTA) return { motivo: 'a resposta veio grande demais' };
     let json;
     try { json = JSON.parse(bruto); } catch { return { motivo: 'a resposta veio estragada' }; }
-    return { texto: M.textoDaResposta(json) };
+    return { texto: M.textoDaResposta(json), json };
   } catch {
     if (signal && signal.aborted) return { motivo: 'parado' };
     return { motivo: s.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini' };
@@ -103,7 +111,7 @@ async function corrigir(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comCon
   if (q.chave) return { motivo: 'cole a chave do Gemini primeiro', indisponivel: true, chave: true };
   if (q.indisponivel) return { motivo: `corrigir a escrita precisa do Gemini (${q.motivo})`, indisponivel: true };
   const r = await pedir(q.c, q.modelo, () => M.montarCorpoDaCorrecao({ texto: original, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs: prazoMs || M.prazoDaCorrecao(original) });
-  return r.motivo ? r : M.lerCorrigido(r.texto, original);
+  return r.motivo ? { motivo: r.motivo } : M.lerCorrigido(r.texto, original);
 }
 
 /**
@@ -113,7 +121,8 @@ async function corrigir(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comCon
 async function perguntar(pergunta, { cfg = null, fetchFn = (u, o) => fetch(u, comConexao(o)), signal = null, prazoMs = 20000 } = {}) {
   const q = comQuem(cfg);
   if (q.indisponivel) return { motivo: q.motivo, indisponivel: true };
-  return pedir(q.c, q.modelo, () => M.montarPergunta({ ...pergunta, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
+  const r = await pedir(q.c, q.modelo, () => M.montarPergunta({ ...pergunta, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
+  return r.motivo ? { motivo: r.motivo } : { texto: r.texto };
 }
 
 module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, comQuem, pedir, melhorar, corrigir, perguntar };

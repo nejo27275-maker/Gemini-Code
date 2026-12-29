@@ -6,6 +6,8 @@ const fileTools = require('./fileTools');
 const multiEditTools = require('./multiEditTools');
 const globTools = require('./globTools');
 const webTools = require('./webTools');
+// v0.112.0: a busca na internet, com as fontes (o Google com a chave da pessoa; sem ela, as fontes abertas)
+const pesquisaTools = require('./pesquisaTools');
 const shellTools = require('./shellTools');
 // v0.43.0: controlar aparelhos Android do usuário (TV, celular) por adb.
 const adbTools = require('./adbTools');
@@ -132,6 +134,14 @@ function liberadaSobDemanda(nome, allowedNames) {
   return semRestricao(allowedNames) ? extrasLigados().includes(nome) : allowedNames.includes(nome);
 }
 
+/** v0.112.0: a busca na internet só é oferecida quando pode funcionar (config set-pesquisa off e o modo solo a tiram). */
+function pesquisaLigada() {
+  try {
+    const cfg = require('../config').loadConfig();
+    return pesquisaTools.modoDaPesquisa(cfg) !== 'off' && !require('../solo').ativo(cfg);
+  } catch { return true; }
+}
+
 /**
  * @param {string[]} [allowedNames] Se informado, só devolve as ferramentas
  *   cujo nome está nessa lista (usado pelos agentes/personas de agents/*.json,
@@ -148,6 +158,7 @@ async function getAllDeclarations(allowedNames) {
     ...multiEditTools.declarations,
     ...globTools.declarations,
     ...webTools.declarations,
+    ...(pesquisaLigada() ? pesquisaTools.declarations : []),
     ...shellTools.declarations,
     ...adbTools.declarations,
     ...browserTools.declarations,
@@ -187,7 +198,7 @@ let declaracoesNativas = null;
 function declaracaoNativa(nome) {
   if (!declaracoesNativas) {
     declaracoesNativas = new Map();
-    for (const m of [fileTools, multiEditTools, globTools, webTools, shellTools, searchTools, checkTools, todoTools, workflowTools,
+    for (const m of [fileTools, multiEditTools, globTools, webTools, pesquisaTools, shellTools, searchTools, checkTools, todoTools, workflowTools,
       skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ocasionais, ...SOB_DEMANDA]) {
       for (const d of m.declarations) declaracoesNativas.set(d.name, d);
     }
@@ -377,6 +388,7 @@ async function execute(name, args, allowedNames) {
   if (multiEditTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await multiEditTools.execute(name, args));
   if (globTools.declarations.some((d) => d.name === name)) return globTools.execute(name, args);
   if (webTools.declarations.some((d) => d.name === name)) return webTools.execute(name, args);
+  if (name === pesquisaTools.NOME) return pesquisaTools.execute(name, args);
   if (shellTools.declarations.some((d) => d.name === name)) return notaDeFalta(name, args, await shellTools.execute(name, args));
   if (adbTools.declarations.some((d) => d.name === name)) return adbTools.execute(name, args);
   if (browserTools.declarations.some((d) => d.name === name)) return browserTools.execute(name, args);
@@ -404,7 +416,7 @@ async function execute(name, args, allowedNames) {
 /** Nomes de todas as ferramentas nativas (sem MCP), estejam ou não disponíveis agora. */
 function nomesNativos() {
   return [
-    fileTools, multiEditTools, globTools, webTools, shellTools, searchTools,
+    fileTools, multiEditTools, globTools, webTools, pesquisaTools, shellTools, searchTools,
     checkTools, todoTools, workflowTools, skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ...SOB_DEMANDA,
   ].flatMap((m) => m.declarations.map((d) => d.name)).concat(personalTools.NOMES);
 }

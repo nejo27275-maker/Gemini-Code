@@ -215,6 +215,25 @@
     return mensagens;
   }
 
+  // v0.112.0: as fontes de uma busca na internet (a ferramenta "pesquisar"), lidas do resultado dela, que fica na conversa
+  // (src/pesquisa.js escreve neste formato): ao reabrir, elas continuam embaixo da resposta. As do Google só têm o nome: os
+  // termos dele não deixam guardar os endereços.
+  const MAX_FONTES = 20;
+  function fontesDaPesquisa(texto) {
+    const t = comoTexto(texto).slice(0, 60000);
+    if (!t.startsWith('[PESQUISA NA INTERNET: ')) return null;
+    const linhaDe = (comeco) => { const i = t.lastIndexOf(`\n${comeco}`); return i < 0 ? '' : t.slice(i + 1 + comeco.length).split('\n', 1)[0]; };
+    const google = linhaDe('Pesquisado no Google: ');
+    if (google) {
+      return {
+        fontes: linhaDe('Fontes: ').split(' · ').map((x) => ({ titulo: limpar(x.replace(/^\[\d{1,2}\] /, ''), 120) })).filter((x) => x.titulo).slice(0, MAX_FONTES),
+        consultas: google.split(' · ').map((x) => limpar(x, 200)).filter(Boolean).slice(0, 6),
+      };
+    }
+    const itens = [...t.matchAll(/^\[\d{1,2}\] ([^\n]{1,400})\n(https:\/\/[^\s<>"]{4,600})$/gm)].slice(0, MAX_FONTES);
+    return { fontes: itens.map(([, titulo, uri]) => ({ titulo: limpar(titulo, 200), uri })), consultas: [] };
+  }
+
   function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null, midiaDe = null, chaves = false } = {}) {
     const out = [];
     let agente = null;
@@ -227,6 +246,15 @@
       const textos = m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought && !(ignorarParte && ignorarParte.test(p.text))).map((p) => p.text);
       if (m.role === 'user') {
         if (m.parts.some((p) => p && p.functionResponse)) {
+          for (const p of agente ? m.parts : []) {
+            const f = p && p.functionResponse && p.functionResponse.name === 'pesquisar' && p.functionResponse.response ? fontesDaPesquisa(p.functionResponse.response.result) : null;
+            if (!f) continue;
+            for (const [campo, igual, max] of [['fontes', (a, b) => a.titulo === b.titulo && a.uri === b.uri, MAX_FONTES], ['consultas', (a, b) => a === b, 6]]) {
+              const antes = agente[campo] || [];
+              const todas = [...antes, ...f[campo].filter((x) => !antes.some((y) => igual(x, y)))].slice(0, max);
+              if (todas.length) agente[campo] = todas;
+            }
+          }
           // resultado de ferramenta: não é fala de ninguém (v0.96.0: a imagem que ele trouxe vai para a resposta do agente)
           if (typeof midiaDe === 'function' && agente) {
             for (const p of m.parts) {

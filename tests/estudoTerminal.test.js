@@ -116,7 +116,7 @@ test('estudo no terminal: "gemini-code estudo aliado" cria o "professor" uma vez
   assert.equal((await C.executar(['aliado', '--forcar'], { aliados })).codigo, 1);
   // o conjunto "estudo" tem a ferramenta do tutor e a web (para conferir um fato), nada que grave ou rode comandos
   const P = require('../src/personalAgents');
-  assert.deepEqual(P.PRESETS.estudo, ['estudo', 'web_fetch']);
+  assert.deepEqual(P.PRESETS.estudo, ['estudo', 'pesquisar', 'web_fetch']);
   // de verdade, num store temporário: o nome passa na regra dos aliados e o conjunto vira a lista certa
   const fs = require('fs');
   const os = require('os');
@@ -125,7 +125,7 @@ test('estudo no terminal: "gemini-code estudo aliado" cria o "professor" uma vez
   try {
     const store = P.createPersonalAgentStore({ dir: pasta });
     assert.equal((await C.executar(['aliado'], { aliados: store })).codigo, 0);
-    assert.deepEqual(store.carregar('professor').tools, ['estudo', 'web_fetch']);
+    assert.deepEqual(store.carregar('professor').tools, ['estudo', 'pesquisar', 'web_fetch']);
   } finally { fs.rmSync(pasta, { recursive: true, force: true }); }
 });
 

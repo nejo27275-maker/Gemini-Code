@@ -148,7 +148,7 @@
   /** v0.112.0: a tela vazia tem as funções mais usadas à mão. Sem a chave, o pedido dela entra no lugar das sugestões (que
    *  precisam da IA), e os atalhos são os que funcionam sem ela. */
   function arrumarVazio(semChave) {
-    elVazio.dataset.pronto = 'sim'; // até aqui ela fica invisível (chat.css): nada aparece para depois pular
+    G.pronta(); // até aqui ela fica invisível (class="espera"): nada aparece para depois pular
     elVazioChave.hidden = !semChave;
     if (!semChave) elVazioChave.replaceChildren();
     document.querySelector('.sugestoes').hidden = semChave;
@@ -1855,6 +1855,8 @@
       : e.solo ? 'Modo solo: só o code-ia responde' : `Responde${noUltra ? ' no Ultra' : ' agora'}: ${nome}. Toque para escolher outro modelo.`;
   }
   const lerQuem = () => { if (WEB || token) quem.atualizar(); };
+  // v0.112.0: a versão web já traz o nome para quem chega pela primeira vez; para quem volta, ele espera a leitura
+  if (!document.documentElement.classList.contains('primeira-visita')) elQuemNome.textContent = '…';
   elQuem.addEventListener('click', () => quem.abrir('', elQuem));
   // quem responde pode ter mudado fora desta aba (a página Chaves, os Ajustes, o terminal): ao voltar para ela, o botão lê
   // de novo (uma chamada local, sem custo)
@@ -1957,6 +1959,8 @@
         if (typeof m.chave === 'string' && CHAVE_RESPOSTA_OK.test(m.chave)) a.li.dataset.resposta = m.chave;
         for (const f of m.ferramentas || []) a.ferramenta(f);
         for (const x of m.midias || []) a.midia(x);
+        const fontes = m.fontes || m.consultas ? G.caixaDeFontes(m) : null; // v0.112.0: as da busca, guardadas na conversa
+        if (fontes) a.anexar(fontes);
         a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : m.erro ? 'Esta resposta parou por um erro (escreva "continue" para seguir de onde parou).' : '' });
         feitas.push(a);
       } else { aviso(m.texto); feitas.push(null); }
@@ -2342,8 +2346,8 @@
   for (const b of document.querySelectorAll('.sugestao')) b.addEventListener('click', () => enviar(b.textContent));
   // v0.112.0: a tela de começo cumprimenta pela hora do aparelho, e o atalho que é um pedido só o escreve: a pessoa completa
   {
-    const h = new Date().getHours();
-    $('vazio-titulo').textContent = `${h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite'}! Como posso ajudar?`;
+    const h = new Date().getHours(); // (as três saudações estão na página; o chat.css mostra só a da hora)
+    document.documentElement.dataset.hora = h >= 5 && h < 12 ? 'manha' : h >= 12 && h < 18 ? 'tarde' : 'noite';
     for (const b of document.querySelectorAll('.atalho[data-pedido]')) b.addEventListener('click', () => escreverPedido(b.dataset.pedido));
   }
 

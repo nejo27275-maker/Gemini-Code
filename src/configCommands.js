@@ -260,6 +260,16 @@ function aplicar(sub, args, saveConfig) {
       ? 'Pedido leve: ligado. As ferramentas de fotos, celular, navegador, print, chaves e workflows entram quando a conversa fala delas ou quando a IA pede. A resposta começa antes e gasta menos.'
       : 'Pedido completo: todas as ferramentas vão em todo pedido (mais lento e mais caro).';
   }
+  // v0.112.0: a busca na internet do agente (src/tools/pesquisaTools.js)
+  if (sub === 'set-pesquisa') {
+    if (!require('./tools/pesquisaTools').MODOS.includes(a[0])) return 'Uso: gemini-code config set-pesquisa on|abertas|off   (on: a IA pesquisa na internet quando precisa, no Google com a sua chave do Gemini ou, sem ela, nas fontes abertas — o padrão; abertas: só as fontes abertas, sem gastar a chave; off: não pesquisa)';
+    saveConfig({ pesquisa: a[0] });
+    return {
+      on: 'Busca na internet: ligada. A IA pesquisa no Google com a sua chave do Gemini (numa chave paga, a pesquisa do Google tem uma franquia por mês e depois é cobrada). Sem chave, ou quando a chave não tem a pesquisa, usa as fontes abertas: Wikipédia, notícias, Stack Overflow, cotação do Banco Central e previsão do tempo.',
+      abertas: 'Busca na internet: só nas fontes abertas (Wikipédia, notícias, Stack Overflow, cotação do Banco Central e previsão do tempo). Não usa a sua chave nem cobra nada.',
+      off: 'Busca na internet: desligada. A IA responde com o que sabe.',
+    }[a[0]];
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';

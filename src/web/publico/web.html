@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-espera>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#0e1226">
 <title>Gemini Code Web — criar site, chave e ajustes</title>
 <meta name="description" content="Descreva um site e a IA monta: você vê a prévia, pede mudanças e baixa pronto. Aqui também ficam a chave, a senha e os ajustes.">
+<script id="inicio" src="/web-inicio.js"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
@@ -30,7 +31,7 @@
     </nav>
   </header>
 
-  <main class="principal">
+  <main class="principal espera" data-visita>
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <!-- v0.74.0: o app trancado pela senha do app (nada abre antes dela) -->
@@ -44,7 +45,7 @@
       <p id="trava-erro" class="erro" role="status" aria-live="polite"></p>
       <button id="btn-esqueci" class="botao perigo" type="button">Esqueci a senha: apagar o que está criptografado</button>
     </section>
-    <p id="sem-chave" class="aviso" hidden>Para começar, ponha a sua chave do Gemini na aba <strong>Chave</strong> (é grátis em aistudio.google.com/apikey).</p>
+    <p id="sem-chave" class="aviso">Para começar, ponha a sua chave do Gemini na aba <strong>Chave</strong> (é grátis em aistudio.google.com/apikey).</p>
 
     <!-- criar site -->
     <section id="aba-site" class="painel" aria-label="Criar site">

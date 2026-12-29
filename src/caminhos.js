@@ -106,8 +106,9 @@ function caminhoReal(p, saltos = 0) {
  * arquivos protegidos moram quase todos em ~/.gemini-code). O resultado é o do caminhoReal; quem chama usa numa conferência e
  * joga fora, porque um link pode mudar depois. No Windows e no Mac o nome vem do disco, inteiro, como sempre.
  */
-function resolvedorDeUmaVez() {
-  if (semCaixa(process.platform)) return caminhoReal;
+function resolvedorDeUmaVez(plataforma = process.platform) {
+  // (só o caminho: numa lista.map(...), o segundo argumento seria a posição, e o caminhoReal a leria como links já seguidos)
+  if (semCaixa(plataforma)) return (p) => caminhoReal(p);
   const pastas = new Map();
   return (p) => {
     const abs = path.resolve(p);

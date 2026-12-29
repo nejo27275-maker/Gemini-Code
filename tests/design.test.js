@@ -296,7 +296,7 @@ test('ferramenta design: sob demanda, ligável pelo site, no /passo e nas regras
   assert.equal(perm.negada('design', { acao: 'remover', arquivo: 'meu-app', ids: ['x'] }, cfg), 'design(remover*)');
   assert.equal(perm.negada('design', { acao: 'adicionar', arquivo: 'meu-app' }, cfg), null);
   const presets = require('../src/personalAgents').PRESETS;
-  assert.deepEqual([...presets.design], ['design', 'imagem', 'read_file', 'list_dir', 'web_fetch']);
+  assert.deepEqual([...presets.design], ['design', 'imagem', 'read_file', 'list_dir', 'pesquisar', 'web_fetch']);
 });
 
 // ---------------------------------------------------------------------------

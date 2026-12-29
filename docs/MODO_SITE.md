@@ -187,8 +187,9 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
 
 Para usar o site, basta a chave da API do Gemini. Não precisa de modelo local nem de configurar mais nada.
 
-- **Sem chave:** a página mostra o cartão "Falta só a chave da API do Gemini", com o link para pegar uma de graça no
-  Google AI Studio (aistudio.google.com/apikey). Cole a chave e toque em **Salvar e começar**.
+- **Sem chave:** a tela de começo do chat põe no alto o cartão "Falta só a chave da API do Gemini", com o link para pegar uma de
+  graça no Google AI Studio (aistudio.google.com/apikey). Toque em **Colar** (v0.112.0) ou cole a chave no campo, e depois em
+  **Salvar e começar**. Embaixo dele ficam só os atalhos que já funcionam sem a chave: estudar, design, música, xadrez, treino.
   - **Conferida antes de salvar:** o servidor confere a chave com o Google, numa chamada que não gasta cota (a lista de
     modelos). Uma chave recusada não é salva.
   - **Sem internet:** a chave é salva sem conferir, e a primeira conversa confere.

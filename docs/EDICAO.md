@@ -20,6 +20,8 @@ Nada disso usa IA nem gasta a cota da sua chave.
 | **Edita vários arquivos de uma vez** (`edit_files`). Ou tudo dá certo, ou nada é gravado. | Uma refatoração nunca fica pela metade. |
 | **Roda os testes antes de dizer "pronto"** (v0.112.0). Se mudou código e não testou depois, o gemini-code roda as verificações do projeto. | Passou: a resposta diz o que foi conferido, sem gastar outro pedido. Falhou: o agente vê a saída e corrige, no máximo duas vezes. |
 | **Revê o que mudou, quando você limita** (v0.112.0). Com "não mexa em mais nada", "só ali" ou "deixe o resto como está", ele vê no fim todas as linhas que mudou e desfaz o que você não pediu. | Trocar um número não troca também o mesmo número num comentário. |
+| **Confere cada regra do pedido** (v0.112.0). Num projeto sem testes, com um pedido de várias exigências, ele roda casos diferentes do exemplo que você deu: o vazio, os limites, uma entrada errada. | Testar só o exemplo e dizer "pronto" foi a causa de três das quatro falhas da primeira medição (`docs/EVALS.md`). |
+| **Acha os testes a partir de uma subpasta** (v0.112.0). Pedir para conferir `src` roda os testes do projeto dela, e a resposta diz qual pasta foi. | Antes, voltava "nenhum teste", como se o projeto não tivesse. |
 | **Sabe quando não viu o arquivo inteiro** (v0.112.0). Um arquivo grande volta com o começo, o mapa das funções com as linhas e o aviso do que falta. | Antes, um arquivo grande chegava cortado sem dizer, e podia ser regravado sem o fim. |
 
 Detalhes:

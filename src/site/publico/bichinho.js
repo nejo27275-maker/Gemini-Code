@@ -33,7 +33,6 @@
     for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) el.append(f);
     return el;
   };
-  const svgEl = (tag) => document.createElementNS(N.SVG_NS, tag);
 
   const CHAVE = N.CHAVE_LOCAL;
   const CHAVE_ESTRAGADO = `${CHAVE}-estragado`; // a cópia do que não abriu (nunca gravamos por cima sem guardar antes)
@@ -159,34 +158,11 @@
   // ---------------------------------------------------------------------------
   // O desenho
   // ---------------------------------------------------------------------------
-  const svg = svgEl('svg');
-  svg.setAttribute('viewBox', '0 0 200 200');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  const gFundo = svgEl('g');
-  const gTuim = svgEl('g');
-  const gEfeitos = svgEl('g');
-  gFundo.setAttribute('class', 'fundo');
-  gEfeitos.setAttribute('class', 'efeitos');
-  gFundo.append(...N.construir(document, N.formaDoTuim().fundo));
-  svg.append(gFundo, gTuim, gEfeitos);
-  $('btn-tuim').append(svg);
+  const desenho = N.svgDoTuim(document);
+  $('btn-tuim').replaceChildren(desenho.svg); // (na versão web, ele já veio desenhado na página: webCommands.js)
 
   function desenhar() {
-    const a = est.anim;
-    if (!a) return;
-    svg.setAttribute('class', `tuim-svg cor-${est.estado.cor} paleta-${a.paleta}`);
-    gTuim.setAttribute('class', `tuim corpo-${a.corpo} vel-${a.velocidade}${est.modo === 'falando' ? ' falando' : ''}`);
-    gTuim.replaceChildren(...N.construir(document, N.formaDoTuim({ olhos: a.olhos, bico: a.bico, enfeite: est.estado.enfeite }).corpo));
-    gEfeitos.replaceChildren(...N.particulasDoEfeito(a.efeito, a.semente).map((p) => {
-      const lugar = svgEl('g');
-      lugar.setAttribute('transform', p.transform);
-      const mexe = svgEl('g');
-      mexe.setAttribute('class', `part mexe-${p.mexe} atraso-${p.atraso}`);
-      mexe.append(...N.construir(document, p.forma));
-      lugar.append(mexe);
-      return lugar;
-    }));
+    if (est.anim) desenho.vestir(est.anim, { cor: est.estado.cor, enfeite: est.estado.enfeite, falando: est.modo === 'falando' });
   }
   /**
    * A próxima animação: o acontecimento (`evento`) agora e, quando ela acabar, a de novo pelo que estiver acontecendo
@@ -828,7 +804,10 @@
   } else if (voltou.acordou) {
     balao(um(FRASE_DA_ACAO.acordar), { some: 4000 });
     tocar('acordar');
-  } else tocar('ocioso');
+  } else {
+    balao(''); // a saudação que já vem escrita na página é só para quem chega pela primeira vez
+    tocar('ocioso');
+  }
 
   const pref = carregarPref();
   est.falar = pref.falar && Boolean(G && G.podeFalar());

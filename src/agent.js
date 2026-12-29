@@ -182,6 +182,8 @@ function buildSystemInstruction(extra, { cwd = process.cwd(), resposta = true, v
     (tem('print_site') ? 'Depois de criar ou mudar um site ou uma página do projeto, use print_site: o print aparece no chat para a pessoa ' +
     '(como uma foto) e você recebe os erros do console da página e uma revisão do visual do print, para corrigir antes ' +
     'de dizer que terminou.\n\n' : '') +
+    (tem('pesquisar') ? 'Quando a resposta depender do que muda com o tempo (notícia, preço, versão, lei, placar) ou do que você não sabe ao certo, ' +
+    'use pesquisar e diga de que fonte veio. O que você já sabe bem, responda direto.\n\n' : '') +
     'Para investigações grandes (ler/buscar em muitos arquivos), revisões ou subtarefas independentes, use ' +
     'delegate_task: o subagente trabalha em contexto próprio e devolve só um relatório. Para tarefas ' +
     'pequenas, faça você mesmo — delegar custa uma chamada extra.\n\n' +
@@ -436,7 +438,8 @@ async function runOnce(userMessage, opts = {}) {
   const aprendido = !dentroDeSubagente && opts.aprendido && typeof opts.aprendido === 'object' ? opts.aprendido : {};
   const systemInstruction = buildSystemInstructionFn(extraSystemInstruction, {
     resposta: !dentroDeSubagente, voz: opts.voz === true, aprendido: aprendido.fixo, nova: history.length === 0 && !dentroDeSubagente,
-    ...(leve ? { ferramentas: new Set(declarations.map((d) => d.name)) } : {}),
+    // sempre as que este pedido tem de verdade: um aliado com três ferramentas lia instruções sobre as outras
+    ...(deps.getAllDeclarations ? {} : { ferramentas: new Set(declarations.map((d) => d.name)) }),
   }) +
     (inicio.texto ? `\n\nContexto adicionado pelo hook SessionStart do usuário:\n${inicio.texto}` : '') +
     (ateTerminar ? `\n\n${INSTRUCAO_ATE_TERMINAR}` : '');
@@ -447,10 +450,15 @@ async function runOnce(userMessage, opts = {}) {
   const mensagemFinal = (envio.saidas.length ? `${userMessage}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : userMessage) + notas;
 
   const convo = podarHistorico([...history, { role: 'user', parts: partesComImagens(mensagemFinal, imagens) }]);
+  // v0.112.0: as fontes que a busca na internet achar neste pedido (src/tools/pesquisaTools.js) vão com o resultado: quem
+  // mostra a resposta põe embaixo dela
+  const pesquisa = require('./tools/pesquisaTools');
+  const achado = pesquisa.novaColeta();
   // Imagens valem para ESTE pedido; no histórico devolvido viram um marcador curto.
   const fechar = (resultado) => {
     const semFotos = imagens.length ? { ...resultado, history: tirarImagensDoHistorico(resultado.history) } : resultado;
-    return notas ? { ...semFotos, history: require('./site/publico/aprender-nucleo').semNotas(semFotos.history) } : semFotos;
+    const pronto = notas ? { ...semFotos, history: require('./site/publico/aprender-nucleo').semNotas(semFotos.history) } : semFotos;
+    return achado.fontes.length || achado.consultas.length ? { ...pronto, fontes: achado.fontes, consultas: achado.consultas } : pronto;
   };
   const interromper = () => {
     convo.push({ role: 'model', parts: [{ text: AVISO_INTERROMPIDO }] });
@@ -511,7 +519,7 @@ async function runOnce(userMessage, opts = {}) {
         conferencia.antes(call.name, call.args);
         // v0.75.0: os segredos do cofre (e as chaves do próprio gemini-code) saem de toda saída de ferramenta antes de
         // a IA, o log ou um hook verem: no lugar do valor, «segredo NOME» (src/cofre.js)
-        result = require('./cofre').mascararSaida(await executeFn(call.name, call.args || {}, allowedToolsEfetivo));
+        result = require('./cofre').mascararSaida(await pesquisa.dentro(achado, () => executeFn(call.name, call.args || {}, allowedToolsEfetivo)));
         logAcao({ tool: call.name, args: call.args, resultado: result });
       } catch (err) {
         result = require('./cofre').mascararSaida(`Erro: ${err.message}`);
@@ -672,9 +680,10 @@ async function runOnce(userMessage, opts = {}) {
     // v0.3.11: vários subagentes SOMENTE LEITURA pedidos na mesma resposta rodam
     // em paralelo (até 3). O resto continua em sequência, na ordem — ferramentas
     // que editam ou perguntam (s/n) no terminal não podem se atropelar.
+    // v0.112.0: as buscas na internet também (cada uma espera a rede, e nenhuma muda nada)
     const paralelizavel =
       calls.length > 1 && calls.length <= 3 &&
-      calls.every((c) => c.name === 'delegate_task' && subagent.ehSomenteLeitura(c.args));
+      calls.every((c) => (c.name === 'delegate_task' ? subagent.ehSomenteLeitura(c.args) : c.name === pesquisa.NOME && pesquisa.podeJunto(cfg)));
     const responseParts = paralelizavel
       ? await Promise.all(calls.map(executarChamada))
       : [];

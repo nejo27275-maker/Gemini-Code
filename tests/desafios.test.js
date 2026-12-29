@@ -141,7 +141,7 @@ test('ferramenta "desafio": marcar não pergunta; criar pergunta; devolve o text
 
 test('aliados: preset "desafios"; "central" junta computador, celular, sites, redes e desafios', async () => {
   const { PRESETS } = require('../src/personalAgents');
-  assert.deepEqual([...PRESETS.desafios], ['desafio', 'redes', 'web_fetch']);
+  assert.deepEqual([...PRESETS.desafios], ['desafio', 'redes', 'pesquisar', 'web_fetch']);
   assert.ok(PRESETS.central.includes('desafio'));
   const tools = require('../src/tools');
   assert.ok(!(await tools.getAllDeclarations()).some((d) => d.name === 'desafio'), 'o chat comum não vê');

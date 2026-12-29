@@ -351,7 +351,7 @@ test('ferramentas: "biblia" cita da tradução instalada; "biblia_plano" é pess
   assert.ok(tools.nomesSobDemanda().includes('biblia') && tools.nomesSobDemanda().includes('biblia_plano'));
   assert.ok(tools.LIGAVEIS_NA_SESSAO.includes('biblia'));
   assert.ok(!tools.LIGAVEIS_NA_SESSAO.includes('biblia_plano'), 'o site nunca liga o pessoal');
-  assert.deepEqual(require('../src/personalAgents').PRESETS.biblia, ['biblia', 'biblia_plano', 'web_fetch']);
+  assert.deepEqual(require('../src/personalAgents').PRESETS.biblia, ['biblia', 'biblia_plano', 'pesquisar', 'web_fetch']);
   assert.equal(require('../src/permissions').alvos('biblia', { acao: 'ler', referencia: 'Jo 3:16' })[0], 'ler Jo 3:16');
   const f = require('../src/tools/bibliaTools');
   let papel = null;

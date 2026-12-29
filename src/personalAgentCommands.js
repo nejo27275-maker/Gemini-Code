@@ -42,7 +42,7 @@ No chat: /aliados lista, /aliado NOME conversa com ele, /aliado off volta, @NOME
 const DESCRICAO_PRESETS = {
   conversa: 'sem ferramentas (só conversa, memória e conhecimento)',
   leitura: 'lê arquivos e pastas do computador',
-  pesquisa: 'leitura + abre páginas web (pergunta antes de cada acesso, se confirmWeb)',
+  pesquisa: 'leitura + pesquisa na internet, com as fontes, e abre páginas web (pergunta antes de cada página, se confirmWeb)',
   tv: 'controla a TV/celular por adb e acha o que tocar na web (navegador), com as confirmações de sempre',
   saude: 'diário de saúde (anota e consulta medições, sintomas e remédios; só este aliado lê) + web para conferir fontes',
   midia: 'cria e melhora imagens e vídeos, e usa a câmera (pergunta toda vez) + web',
@@ -137,7 +137,10 @@ function mudancasDasOpcoes(op) {
 function textoFerramentas(tools) {
   const preset = personalAgents.presetDe(tools);
   if (tools === null) return `completo — ${DESCRICAO_PRESETS.completo}`;
-  if (preset !== 'personalizado') return `${preset} — ${DESCRICAO_PRESETS[preset]}${tools.length ? ` (${tools.join(', ')})` : ''}`;
+  if (preset !== 'personalizado') {
+    return `${preset} — ${DESCRICAO_PRESETS[preset]}${tools.length ? ` (${tools.join(', ')})` : ''}`
+      + `${personalAgents.semABusca(tools) ? `. A busca na internet é nova e este aliado ainda não tem: ligue com --ferramentas ${preset}` : ''}`;
+  }
   return tools.join(', ');
 }
 

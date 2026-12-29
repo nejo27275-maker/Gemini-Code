@@ -593,6 +593,10 @@
           const cartao = G.cartaoAbrir(ev);
           if (cartao) { elMidias.append(cartao); elMidias.hidden = false; elPainel.hidden = false; }
         }
+        else if (ev.tipo === 'fontes') { // v0.112.0: as da busca na internet também aparecem aqui (só o chat mostrava)
+          const caixa = G.caixaDeFontes(ev);
+          if (caixa) { elMidias.append(caixa); elMidias.hidden = false; elPainel.hidden = false; }
+        }
         else if (ev.tipo === 'resposta') {
           resposta = ev.texto;
           interrompida = Boolean(ev.interrompido);
@@ -915,7 +919,8 @@
       let lembrado = null;
       try { lembrado = sessionStorage.getItem('gc-ate-terminar'); } catch { /* sem armazenamento */ }
       marcarAte(lembrado === null ? d.ateTerminarPadrao === true : lembrado === '1', false);
-      if (d.chave && d.chave.precisa) pedirChave();
+      if (d.chave && d.chave.precisa) pedirChave(); else tirarCartaoDaPagina();
+      G.pronta(); // v0.112.0: até aqui, a frase do meio e o painel esperam (o painel empurra a frase)
       // v0.52.0: no modo até terminar, a tarefa anterior segue mesmo com a página fechada: espera ela acabar
       if (d.ocupado && d.andamento && d.andamento.ateTerminar) {
         estado('pensando', 'Terminando a tarefa anterior (modo até terminar)…');
@@ -937,12 +942,23 @@
 
   // v0.52.0: o pedido da chave do Gemini (o site só precisa dela), no painel
   let cartaoDaChave = null;
+  /** v0.112.0: na versão web, o pedido da chave já vem na página (a primeira visita, webCommands.js): sai quando se sabe. */
+  function tirarCartaoDaPagina() {
+    const parado = elPainel.querySelector('.chave');
+    if (!parado || parado === cartaoDaChave) return '';
+    const digitado = parado.querySelector('.chave-campo').value;
+    parado.remove();
+    elPainel.hidden = elAlerta.hidden && elMidias.hidden && !elResposta.childNodes.length;
+    return digitado;
+  }
   function pedirChave(motivo) {
     if (cartaoDaChave) return;
+    const digitado = tirarCartaoDaPagina();
     cartaoDaChave = G.cartaoChave(api, {
       motivo,
       aoSalvar: () => { setTimeout(() => { if (cartaoDaChave) cartaoDaChave.remove(); cartaoDaChave = null; mostrarResposta(''); }, 2500); estado('ocioso', 'Chave salva. Pode falar.'); },
     });
+    if (digitado) cartaoDaChave.querySelector('.chave-campo').value = digitado;
     elPainel.hidden = false;
     elPainel.prepend(cartaoDaChave);
   }
@@ -953,6 +969,6 @@
     mostrarResposta('Abra o endereço completo que o terminal mostrou (com #t=...).');
   } else {
     estado('ocioso');
-    pronto = carregarHistorico();
+    pronto = carregarHistorico().finally(() => { tirarCartaoDaPagina(); G.pronta(); });
   }
 })();

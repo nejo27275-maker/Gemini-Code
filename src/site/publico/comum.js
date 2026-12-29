@@ -22,6 +22,21 @@
     for (const e of document.querySelectorAll('[data-so-app]')) { e.hidden = false; e.addEventListener('click', () => APP.ajustes()); }
   }
 
+  // v0.112.0: a parte da tela que depende de uma resposta (há uma chave? um baralho? o Google conectado?) espera invisível,
+  // no lugar dela (class="espera", sistema.css), até a página saber o que mostrar: nada aparece para depois pular. Quase
+  // toda página sabe assim que os scripts rodam; a que pergunta algo antes tem data-espera no <html> e chama `pronta()`.
+  function pronta() {
+    const raiz = typeof document !== 'undefined' && document.documentElement;
+    if (raiz && raiz.dataset && !raiz.dataset.pronta) raiz.dataset.pronta = 'sim';
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset) {
+    if (!('espera' in document.documentElement.dataset)) {
+      if (document.readyState === 'complete') pronta(); else document.addEventListener('DOMContentLoaded', pronta, { once: true });
+    }
+    // uma pergunta que não volta (ou um erro no meio) nunca deixa a página sem uma parte dela
+    window.addEventListener('load', () => setTimeout(pronta, 4000), { once: true });
+  }
+
   // ---------------------------------------------------------------------------
   // Chave: vem no fragmento (#t=...), que não vai para o servidor nem para log. Sai da barra de endereço e fica só
   // nesta aba (sessionStorage), valendo para as duas páginas do mesmo endereço.
@@ -911,17 +926,19 @@
   });
   const seloDoFim = (fim) => SELOS[fim] || '';
 
+  const [MAX_FONTES, FONTES_A_VISTA] = [20, 4];
   // v0.105.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
   // eslint-disable-next-line no-control-regex
   const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
   const semControlesInvisiveis = (t) => String(t).replace(INVISIVEIS_FONTE, '').trim();
-  /** v0.105.0: as fontes da pesquisa no Google (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado
-   * (cada pesquisa abre no Google, como ele pede que apareça junto da resposta). null quando não há nada que preste. */
+  /** v0.105.0: as fontes da pesquisa (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado (cada pesquisa
+   * abre no Google, como ele pede que apareça junto da resposta). null quando não há nada que preste. v0.112.0: ao reabrir a
+   * conversa, uma fonte do Google vem só com o nome (o endereço não fica guardado), e uma lista comprida abre num toque. */
   function caixaDeFontes(ev, doc = typeof document === 'undefined' ? null : document) {
     if (!doc || !ev || typeof ev !== 'object') return null;
-    const fontes = (Array.isArray(ev.fontes) ? ev.fontes : []).slice(0, 10)
-      .map((f) => (f && typeof f === 'object' ? { href: linkSeguro(typeof f.uri === 'string' ? f.uri : ''), titulo: typeof f.titulo === 'string' ? f.titulo.slice(0, 120) : '' } : null))
-      .filter((f) => f && f.href.startsWith('https://'));
+    const fontes = (Array.isArray(ev.fontes) ? ev.fontes : []).slice(0, MAX_FONTES)
+      .map((f) => (f && typeof f === 'object' ? { href: linkSeguro(typeof f.uri === 'string' ? f.uri : ''), titulo: semControlesInvisiveis(typeof f.titulo === 'string' ? f.titulo : '').slice(0, 200), semLink: f.uri === undefined } : null))
+      .filter((f) => f && (f.href.startsWith('https://') || (f.semLink && f.titulo)));
     const consultas = (Array.isArray(ev.consultas) ? ev.consultas : []).filter((q) => typeof q === 'string' && q.trim()).slice(0, 6);
     if (!fontes.length && !consultas.length) return null;
     const caixa = doc.createElement('div');
@@ -930,18 +947,34 @@
       const t = doc.createElement('p');
       t.className = 'fontes-titulo';
       t.textContent = 'Fontes';
-      const ol = doc.createElement('ol');
-      for (const f of fontes) {
-        const li = doc.createElement('li');
-        const a = doc.createElement('a');
-        a.href = f.href;
-        a.rel = 'noopener noreferrer';
-        a.target = '_blank';
-        a.textContent = semControlesInvisiveis(f.titulo) || hostDe(f.href);
-        li.append(a);
-        ol.append(li);
+      const listaDe = (algumas, comeco) => {
+        const ol = doc.createElement('ol');
+        if (comeco > 1) ol.start = comeco;
+        for (const f of algumas) {
+          const li = doc.createElement('li');
+          if (f.semLink) li.textContent = f.titulo;
+          else {
+            const a = doc.createElement('a');
+            a.href = f.href;
+            a.rel = 'noopener noreferrer';
+            a.target = '_blank';
+            a.textContent = f.titulo || hostDe(f.href);
+            li.append(a);
+          }
+          ol.append(li);
+        }
+        return ol;
+      };
+      const aVista = fontes.length > FONTES_A_VISTA + 1 ? FONTES_A_VISTA : fontes.length;
+      caixa.append(t, listaDe(fontes.slice(0, aVista), 1));
+      if (aVista < fontes.length) {
+        const mais = doc.createElement('details');
+        mais.className = 'mais-sobre';
+        const s = doc.createElement('summary');
+        s.textContent = `Mais ${fontes.length - aVista} fontes`;
+        mais.append(s, listaDe(fontes.slice(aVista), aVista + 1));
+        caixa.append(mais);
       }
-      caixa.append(t, ol);
     }
     if (consultas.length) {
       const p = doc.createElement('p');
@@ -1465,7 +1498,7 @@
   }
 
   const API = Object.freeze({
-    lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
+    lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,

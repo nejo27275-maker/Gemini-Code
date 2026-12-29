@@ -195,10 +195,10 @@
     $('ias-modelo').hidden = !minhas.length; // sem chave, não há lista de modelos para escolher
     desenharCatalogo();
     dicaDaChave();
-    if (quem) quem.atualizar();
+    return quem ? quem.atualizar() : null;
   }
   async function carregarIas() {
-    try { desenharIas(await chamar('/api/chaves/ias/estado')); } catch (e) { mensagem('ias-msg', e.message, true); }
+    try { await desenharIas(await chamar('/api/chaves/ias/estado')); } catch (e) { mensagem('ias-msg', e.message, true); }
   }
   // v0.107.0: a mesma janela do chat, com todos os modelos das chaves: um para o Normal e outro para o Ultra
   let respondia = '';
@@ -605,9 +605,16 @@
     });
   }
 
-  if (!api) { mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
-  carregar();
-  carregarIas().then(() => {
+  if (!api) {
+    for (const id of ['gemini-estado', 'ias-agora', 'ias-ultra', 'google-estado']) $(id).textContent = ''; // sem a sessão, não dá para saber
+    mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true);
+    if (G) G.pronta();
+    return;
+  }
+  // v0.112.0: a página aparece quando já sabe quais chaves há (ver G.pronta em comum.js); uma parte que demora não a segura
+  const asDuas = [carregar(), carregarIas()];
+  Promise.race([Promise.allSettled(asDuas), new Promise((ok) => { setTimeout(ok, 1500); })]).then(() => G.pronta());
+  asDuas[1].then(() => {
     // vindo da janela "Quem responde" do chat: o pedido vale uma vez
     let d = null;
     try { d = JSON.parse(sessionStorage.getItem('gc-modelo-desejado') || 'null'); sessionStorage.removeItem('gc-modelo-desejado'); } catch { /* nada pedido */ }

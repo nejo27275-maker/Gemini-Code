@@ -407,7 +407,7 @@ test('a IA conhece todas as ações, e nenhuma fica sem dizer o que vai fazer', 
 test('o comando como se escreve vale nas regras; o chat comum não vê a ferramenta; a "central" tem ela', async () => {
   assert.ok(!(await tools.getAllDeclarations()).some((d) => d.name === 'computador'));
   const { PRESETS } = require('../src/personalAgents');
-  const DA_CENTRAL = ['adb', 'browser', 'computador', 'desafio', 'imagem', 'jogo', 'redes', 'telefone', 'web_fetch'];
+  const DA_CENTRAL = ['adb', 'browser', 'computador', 'desafio', 'imagem', 'jogo', 'pesquisar', 'redes', 'telefone', 'web_fetch'];
   assert.deepEqual([...PRESETS.central].sort(), DA_CENTRAL);
   assert.deepEqual((await tools.getAllDeclarations(PRESETS.central)).map((d) => d.name).sort(), DA_CENTRAL);
   const { alvos } = require('../src/permissions');

@@ -199,6 +199,21 @@ dialog::backdrop { background: rgba(8, 13, 28, 0.5); }
 .mais-sobre > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; }
 .mais-sobre[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 
+/* ---- as fontes de uma busca na internet, embaixo da resposta (G.caixaDeFontes, em comum.js) ---- */
+.fontes { width: 100%; margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); font-size: 13px; text-align: left; }
+.fontes-titulo { margin: 0 0 4px; font-weight: 600; color: var(--texto-2); }
+.fontes ol { margin: 0; padding-left: 24px; }
+.fontes li { margin: 2px 0; overflow-wrap: anywhere; }
+.fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
+.fontes a { color: var(--acento); }
+
+/* ---- a parte que depende de uma resposta (há uma chave? um baralho? o Google conectado?) espera invisível, no lugar
+   dela, até a página saber o que mostrar (G.pronta, em comum.js): nada aparece para depois pular. Na versão web, quem chega
+   pela primeira vez já vê a tela de quem chega (data-visita; a classe vem do web-inicio.js, antes do primeiro desenho) ---- */
+html:not([data-pronta]) .espera { visibility: hidden; }
+html:not([data-pronta]) .espera > .status { visibility: visible; } /* o "Lendo…" fala enquanto o resto espera */
+html.primeira-visita .espera[data-visita] { visibility: visible; }
+
 /* ---- estados ---- */
 .status.erro, .erro { color: var(--perigo); }
 /* uma linha de aviso que ainda não tem nada para dizer não ocupa lugar (ela continua lá para o leitor de tela) */

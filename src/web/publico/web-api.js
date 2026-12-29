@@ -2374,7 +2374,7 @@
           // v0.105.0: a pesquisa no Google com fontes, no chat (sem outra página): quando o pedido precisa de algo de agora
           // (ou pede "pesquise"). Ela vai sozinha, sem o criar_imagem (o Google não junta os dois numa chave comum)
           // v0.108.0: se a chave recusou a pesquisa há menos de um dia, o chat não tenta sozinho (só quando a pessoa pede)
-          let pesquisar = sozinha && !biblia && !ateTerminar && !deOutraIa && Boolean(escrito) && doAliado('web_fetch')
+          let pesquisar = sozinha && !biblia && !ateTerminar && !deOutraIa && Boolean(escrito) && (doAliado('pesquisar') || doAliado('web_fetch'))
             && (corpo.pesquisa === true || PEDE_A_PESQUISA.test(escrito) || (W.precisaPesquisar(escrito) && !(B.pesquisaRecusadaRecente && await B.pesquisaRecusadaRecente())));
           // v0.105.0: com o aparelho pareado e a ponte ligada (página Aparelho), as ferramentas do gemini-code de lá; cada
           // chamada só roda depois do "s" no terminal do aparelho

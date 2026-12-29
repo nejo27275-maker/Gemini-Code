@@ -12,7 +12,7 @@
       "O que você já sabe sobre mim?",
       "Quero criar um hábito novo; por onde começo?"
     ],
-    "tools": ["read_file", "list_dir", "search_files", "glob_files", "read_skill", "web_fetch"],
+    "tools": ["read_file", "list_dir", "search_files", "glob_files", "read_skill", "pesquisar", "web_fetch"],
     "model": "",
     "memory": "confirmar"
   }

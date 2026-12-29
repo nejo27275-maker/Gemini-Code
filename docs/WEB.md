@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -103,6 +103,22 @@ chave de quem usa. Quem publica não vê a chave de ninguém.
   treinos, as imagens criadas no chat (v0.96.0), as fotos que você manda no chat (v0.101.0), os áudios e os vídeos
   (v0.102.0) e a Bíblia (v0.101.0: o texto guardado, o plano e os favoritos). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
   navegador sem a cifra do cofre, como no celular.
+
+### A primeira visita (v0.112.0)
+
+Quem abre o site pela primeira vez vê a página pronta antes de os scripts chegarem, e nada sai do lugar quando eles chegam.
+
+- **O que é igual para quem chega já vem na página:** o pedido da chave (no chat e no modo voz) e o que dá para fazer sem ela, a lista de
+  funções, o bichinho desenhado, como conectar o Google, a lista de cartões ainda vazia. A lista e o bichinho são escritos na montagem
+  do site pela mesma função que a página usa. O que você digitar no campo da chave antes de os scripts chegarem não se perde.
+- **Quem já esteve aqui não vê a tela de quem chega:** pode ter uma chave, conversas ou baralhos. Essa parte espera, invisível e no
+  lugar dela, até a página ler o que está guardado; os arquivos já estão no aparelho, e isso leva um instante.
+- **Arquivos menores:** o JavaScript e o CSS vão sem os comentários (que só interessam a quem abre o projeto) e com as mesmas linhas,
+  para um erro no navegador apontar o lugar certo do código.
+- **O essencial primeiro:** no chat e no modo voz, o que só serve depois de tocar em alguma coisa carrega depois da página.
+- **Uma descrição em cada página,** a que aparece no Google e em quem recebe o link.
+
+Medido numa rede de celular simulada, com uma cópia do site numa máquina de testes: a tabela está em `docs/EVALS.md`.
 
 ### A Bíblia (v0.101.0)
 

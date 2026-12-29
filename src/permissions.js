@@ -37,6 +37,7 @@ const CAMPOS_CAMINHO = new Set(['read_file', 'write_file', 'edit_file', 'list_di
 function alvos(nome, args = {}) {
   if (nome === 'run_shell') return [String(args.command || '')];
   if (nome === 'web_fetch') return urls(args.url);
+  if (nome === 'pesquisar') return [String(args.consulta || ''), JSON.stringify(args)]; // v0.112.0: "negar": ["pesquisar(*cliente*)"]
   // v0.44.0: no navegador, as regras olham a URL (ex.: "negar": ["browser(*banco*)"]); sem URL, a chamada inteira.
   if (nome === 'browser') return args.url ? urls(args.url) : [JSON.stringify(args)];
   // v0.44.1: no adb, o comando como se escreve ("tecla ok", "abrir_app com.netflix.ninja") — antes só o JSON

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-espera>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -27,10 +27,10 @@
     </button>
   </header>
 
-  <main class="principal">
+  <main class="principal espera" data-visita>
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
-    <section id="conectar" class="cartao" hidden aria-labelledby="t-conectar">
+    <section id="conectar" class="cartao" aria-labelledby="t-conectar" hidden data-visita="mostra">
       <h2 id="t-conectar">Conecte o seu Google</h2>
       <p class="explica">A agenda, as tarefas e os e-mails do dia aparecem aqui. Só leitura: nada é enviado, apagado ou mandado para a IA.</p>
       <!-- v0.107.0: nas páginas que vêm dentro do app do Android (o Google bloqueia o login dentro de apps que mostram páginas) -->
@@ -43,7 +43,7 @@
         <p class="explica">A previsão do tempo, o versículo e o compromisso novo funcionam aqui.</p>
       </div>
       <!-- v0.112.0: o passo a passo é comprido e só serve uma vez: abre para quem vai fazer -->
-      <details id="sem-cliente" class="mais-sobre" hidden>
+      <details id="sem-cliente" class="mais-sobre" hidden data-visita="mostra">
         <summary>Como conectar (uma vez só, uns 10 minutos, de graça)</summary>
         <p data-so-celular>Crie o seu app do Google e rode no Termux:</p>
         <pre data-so-celular><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>
@@ -51,8 +51,8 @@
         <div data-so-web hidden>
           <p>No Google Cloud, crie um <strong>ID do cliente OAuth</strong> do tipo <strong>Aplicativo da Web</strong>.</p>
           <ul class="explica passos-google">
-            <li>Em "Origens JavaScript autorizadas", ponha: <code id="origem-google">este endereço</code></li>
-            <li>Em "URIs de redirecionamento autorizados", ponha: <code id="volta-google">este endereço/dia</code></li>
+            <li>Em "Origens JavaScript autorizadas", ponha: <code id="origem-google" class="endereco-copiar">este endereço</code></li>
+            <li>Em "URIs de redirecionamento autorizados", ponha: <code id="volta-google" class="endereco-copiar">este endereço/dia</code></li>
             <li>Ative a API do Gmail, a do Google Agenda e a do Google Tasks (e a do Drive, se quiser).</li>
             <li>Copie o ID do cliente e cole na página <a href="/chaves">Chaves</a> (na web, a chave secreta não é usada).</li>
           </ul>

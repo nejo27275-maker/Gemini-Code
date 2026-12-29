@@ -130,7 +130,8 @@ a.botao { color: inherit; }
 
 .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 3; }
 .vazio {
-  position: absolute; inset: 0; margin: auto; width: min(560px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto;
+  /* do alto, e não do meio: a lista de modelos que chega depois não empurra o texto que a pessoa já está lendo */
+  position: absolute; inset: 0; margin: clamp(12px, 5vh, 56px) auto auto; width: min(560px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px - clamp(12px, 5vh, 56px)); overflow: auto;
   background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; padding: 18px; box-shadow: var(--sombra); z-index: 4;
 }
 .vazio h2 { margin: 0 0 8px; font-size: 18px; }

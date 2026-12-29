@@ -286,7 +286,7 @@ test('ferramenta xadrez: sob demanda, liga na sessão do site, e o preset do ali
   assert.ok(tools.LIGAVEIS_NA_SESSAO.includes('xadrez'));
   assert.ok(!['camera', 'saude_registrar', 'redes', 'computador'].some((n) => tools.LIGAVEIS_NA_SESSAO.includes(n)));
   const pa = require('../src/personalAgents');
-  assert.deepEqual(pa.PRESETS.xadrez, ['xadrez', 'web_fetch']);
+  assert.deepEqual(pa.PRESETS.xadrez, ['xadrez', 'pesquisar', 'web_fetch']);
   const perm = require('../src/permissions');
   if (typeof perm.alvos === 'function') assert.equal(perm.alvos('xadrez', { acao: 'avaliar_lance', lance: 'e2e4' })[0], 'avaliar_lance e2e4');
   // o esquema passa pelo conversor do Gemini sem palavras que a API recusa

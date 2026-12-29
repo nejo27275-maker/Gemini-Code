@@ -336,7 +336,7 @@
       deSaude: Array.isArray(tools) && tools.some((t) => t.startsWith('saude_')),
       /** O que ele teria no celular e não tem nesta conversa: a IA não finge, e indica a página que faz. */
       notaDoQueFalta(oferecidas) {
-        const falta = (tools || []).filter((t) => !oferecidas.has(t) && t !== 'web_fetch');
+        const falta = (tools || []).filter((t) => !oferecidas.has(t) && t !== 'web_fetch' && t !== 'pesquisar'); // a web daqui é a pesquisa do próprio chat
         if (!falta.length) return '';
         const paginas = [...new Set(falta.map((t) => NA_PAGINA[t]).filter(Boolean))];
         return `Aqui no site, sem o aparelho ligado, você NÃO tem estas ferramentas: ${falta.join(', ')}. Nunca diga que usou uma delas nem invente o resultado: ajude com o que você sabe`

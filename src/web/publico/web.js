@@ -471,5 +471,5 @@
     try { e = await cofre.estado(); } catch { e = null; }
     if (e && e.trancado) { travada = true; mostrarTrava(true); return; }
     await carregarTudo();
-  })();
+  })().finally(() => G.pronta()); // v0.112.0: até aqui a página espera, para não mostrar uma parte e trocar por outra
 })();

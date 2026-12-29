@@ -78,6 +78,7 @@ const CSP_VOZ_CLONADA = CSP_PAGINA.replace('connect-src https://generativelangua
 const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
 const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
 const ENXUGAR = require('./web/enxugar'); // v0.112.0
+const { papel } = require('./web/papel'); // v0.112.0
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
 const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
@@ -271,28 +272,63 @@ function paginaWeb(nome, html) {
   h = `${antes}${motor.map(tagDoScript).join('\n')}\n${comum}${depois}`;
   if (depoisDela.length) h = trocarUmaVez(h, '</body>', `${depoisDela.map((m) => `${tagDoScript(m)}\n`).join('')}</body>`, nome);
   for (const m of [...motor, ...depoisDela, 'comum.js']) if (conta(h, tagDoScript(m)) !== 1) throw new Error(`versão web: ${nome} carrega o ${m} mais de uma vez`);
-  return h.includes('id="vazio-chave"') ? primeiraVisita(nome, h) : h;
+  return primeiraVisita(nome, jaDesenhado(nome, h));
+}
+
+/**
+ * v0.112.0: o que uma página desenha sempre igual (a lista de funções) ou igual para quem chega pela primeira vez (o
+ * bichinho) já vai desenhado no HTML, pela mesma função que a página usa: aparece sem esperar os scripts.
+ */
+function jaDesenhado(nome, html) {
+  if (nome === 'funcoes.html') {
+    const F = require('./site/publico/funcoes-nucleo');
+    const D = require('./site/publico/desenhos-nucleo');
+    const doc = papel();
+    const { categorias } = F.montar(doc, 'web', (desenho) => D.ladrilho(desenho, doc), { soAPrimeira: true });
+    let h = trocarUmaVez(html, '<div id="categorias" class="categorias"></div>', `<div id="categorias" class="categorias">${categorias.join('')}</div>`, nome);
+    h = trocarUmaVez(h, '<span id="versao" class="selo"></span>', '<span id="versao" class="selo">Versão web</span>', nome);
+    return trocarUmaVez(h, 'role="status" aria-live="polite"></p>\n      <button id="btn-abrir-tudo"', `role="status" aria-live="polite">${F.resumo('web')}</p>\n      <button id="btn-abrir-tudo"`, nome);
+  }
+  if (nome === 'bichinho.html') {
+    const N = require('./site/publico/bichinho-nucleo');
+    const desenho = N.svgDoTuim(papel());
+    const novo = N.estadoNovo(0);
+    desenho.vestir({ paleta: 'quente', corpo: 'respira', velocidade: 'normal', olhos: 'abertos', bico: 'sorriso', efeito: 'nenhum', semente: 1 }, novo);
+    return html.replace(/(<button id="btn-tuim"[^>]*>)(?=<\/button>)/, (abre) => `${abre}${desenho.svg}`);
+  }
+  return html;
 }
 
 // v0.112.0: o cartão da chave (o do cartaoChave, em comum.js, sem as partes que só funcionam com os scripts), já na página
-const CARTAO_DA_CHAVE = '<div class="msg msg-chave"><form class="chave" autocomplete="off" aria-label="Chave da API do Gemini">'
+const CARTAO_DA_CHAVE = '<form class="chave" autocomplete="off" aria-label="Chave da API do Gemini">'
   + '<p class="chave-titulo">Falta só a chave da API do Gemini</p>'
   + '<p class="chave-texto">É grátis: toque no link, crie a chave no site do Google, copie e cole aqui. Ela fica cifrada neste navegador, só vai para o Google e não aparece mais, nem para você.</p>'
   + '<a class="chave-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar a minha chave grátis (aistudio.google.com)</a>'
   + '<div class="chave-linha"><input class="chave-campo" type="password" autocomplete="off" spellcheck="false" placeholder="AQ… ou AIza…" aria-label="Chave da API do Gemini">'
   + '<button class="botao chave-colar" type="button" disabled>Colar</button></div>'
-  + '<button class="botao botao-primario" type="submit" disabled>Salvar e começar</button><p class="chave-estado" role="status"></p></form></div>';
+  + '<button class="botao botao-primario" type="submit" disabled>Salvar e começar</button><p class="chave-estado" role="status"></p></form>';
 /**
- * v0.112.0: a tela de começo do chat já vem pronta para quem chega pela primeira vez (o pedido da chave e os atalhos que
- * funcionam sem ela): aparece junto com a página, e nada pula quando os scripts chegam. Quem já veio antes não a vê: o
- * web-inicio.js, que roda antes do primeiro desenho, deixa essa parte invisível até o chat.js saber o que mostrar.
+ * v0.112.0: a tela de quem chega pela primeira vez já vem pronta na página: aparece junto com ela, e nada pula quando os
+ * scripts chegam. Na página, `data-visita` marca a parte que já está certa para essa pessoa; `hidden data-visita="mostra"` e
+ * `data-visita="some"`, o que na versão web começa à mostra ou escondido. Quem já veio antes não a vê: o web-inicio.js, que
+ * roda antes do primeiro desenho, deixa essa parte invisível (class="espera") até a página saber o que mostrar.
  */
 function primeiraVisita(nome, html) {
-  const inicio = '<script id="inicio" src="/web-inicio.js"></script>\n'; // (sem o defer das outras: ver todosDeUmaVez)
-  let h = trocarUmaVez(html, '<link rel="manifest"', `${inicio}<link rel="manifest"`, nome);
-  h = trocarUmaVez(h, '<section id="vazio" class="vazio"', '<section id="vazio" class="vazio" data-pronto="visita"', nome);
+  let h = html.includes('id="vazio-chave"') ? primeiraVisitaDoChat(nome, html) : html;
+  // o modo voz sem a chave: o pedido dela, no painel
+  const painel = '<section id="painel" class="painel espera" hidden data-visita="mostra">\n';
+  if (nome === 'voz.html') h = trocarUmaVez(h, painel, `${painel}    ${CARTAO_DA_CHAVE}\n`, nome);
+  h = h.split(' hidden data-visita="mostra"').join(' data-visita').split(' data-visita="some"').join(' data-visita hidden');
+  if (/ data-visita="/.test(h)) throw new Error(`versão web: ${nome} tem um data-visita que não é "mostra" (com o hidden antes) nem "some"`);
+  if (!/ data-visita[ >]/.test(h)) return h;
+  return trocarUmaVez(h, '<link rel="manifest"', '<script id="inicio" src="/web-inicio.js"></script>\n<link rel="manifest"', nome); // (sem o defer das outras: ver todosDeUmaVez)
+}
+/** O chat sem a chave: o pedido dela no lugar das sugestões, só os atalhos que funcionam sem ela, e quem responde. */
+function primeiraVisitaDoChat(nome, html) {
+  let h = trocarUmaVez(html, '<section id="vazio" class="vazio espera"', '<section id="vazio" class="vazio espera" data-visita', nome);
   h = trocarUmaVez(h, '<div class="sugestoes">', '<div class="sugestoes" hidden>', nome);
-  h = trocarUmaVez(h, '<div id="vazio-chave" class="vazio-chave" hidden></div>', `<div id="vazio-chave" class="vazio-chave">${CARTAO_DA_CHAVE}</div>`, nome);
+  h = trocarUmaVez(h, '<span id="quem-nome">…</span>', '<span id="quem-nome" class="espera" data-visita>Gemini</span>', nome); // (quem responde a quem ainda não escolheu nada)
+  h = trocarUmaVez(h, '<div id="vazio-chave" class="vazio-chave" hidden></div>', `<div id="vazio-chave" class="vazio-chave"><div class="msg msg-chave">${CARTAO_DA_CHAVE}</div></div>`, nome);
   h = trocarUmaVez(h, '>Ou vá direto para</h3>', '>Já funciona, mesmo sem a chave</h3>', nome);
   return h.replace(/<li data-quando="(chave|sem-chave)"([^>]*)>/g, (_, quando, resto) => {
     const some = quando === 'chave' || resto.includes('data-so-celular');

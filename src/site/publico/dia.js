@@ -264,9 +264,12 @@
   }
   async function carregarTempo(cidade) {
     tempoAtual = null;
-    $('tempo-hoje').hidden = true;
-    $('tempo-amanha').hidden = true;
+    // v0.112.0: as duas linhas guardam o lugar enquanto a previsão não vem (o que está embaixo não pula)
+    $('tempo-hoje').hidden = !cidade;
+    $('tempo-amanha').hidden = !cidade;
     if (!cidade) return;
+    if (!$('tempo-hoje').textContent) $('tempo-hoje').textContent = 'Lendo a previsão…';
+    if (!$('tempo-amanha').textContent) $('tempo-amanha').textContent = '\u00a0';
     try {
       const t = await chamar('/api/tempo', { cidade });
       tempoAtual = t;
@@ -275,6 +278,7 @@
     } catch (e) {
       $('tempo-hoje').textContent = `Não consegui a previsão agora: ${e.message}`;
       $('tempo-hoje').hidden = false;
+      $('tempo-amanha').hidden = true;
     }
   }
   async function iniciarTempo() {
@@ -692,15 +696,17 @@
     ev.preventDefault();
     location.href = `/chat#t=${encodeURIComponent(token)}`;
   });
+  // v0.112.0: a página aparece quando já sabe o que mostrar (ver G.pronta em comum.js); o dia que demora a vir não a segura
   (async () => {
     if (!api) { status('Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
     // o tempo e o versículo não dependem do Google
-    iniciarTempo();
-    carregarVersiculo();
+    const aoLado = Promise.all([iniciarTempo(), carregarVersiculo()]);
+    const noMaximo = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
     let e;
     try { e = await chamar('/api/google/estado'); } catch (err) { status(err.message, true); return; }
-    if (e.conectado) { carregarDia(); return; }
+    if (e.conectado) { await Promise.race([Promise.all([carregarDia(), aoLado]), noMaximo(1200)]); return; }
     mostrarConectar(e);
     if (e.entrando) { $('btn-conectar').click(); }
-  })();
+    await Promise.race([aoLado, noMaximo(400)]);
+  })().finally(() => { if (G) G.pronta(); });
 })();

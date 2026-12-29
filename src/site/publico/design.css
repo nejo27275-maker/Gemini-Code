@@ -340,7 +340,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
     padding-bottom: max(4px, env(safe-area-inset-bottom));
   }
   .painel { border-left: 0; border-top: 1px solid var(--borda); max-height: 46vh; }
-  .painel.recolhido .aba-conteudo { display: none; }
+  .painel.recolhido .aba-conteudo, .aba-conteudo:empty { display: none; }
   .painel.recolhido .recolher svg { transform: rotate(180deg); }
   .recolher { display: inline-flex; }
   .topo-acoes .botao:not(.icone):not(.ia):not(.zoom) { padding: 6px 8px; }

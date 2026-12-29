@@ -47,36 +47,38 @@ const LIMITES = Object.freeze({
 const MEMORIA_MODOS = Object.freeze(['confirmar', 'auto', 'off']);
 const FERRAMENTAS_LEITURA = Object.freeze(['read_file', 'list_dir', 'search_files', 'glob_files', 'read_skill']);
 // null = todas as ferramentas que a sessão já permite (com as confirmações de sempre).
+// v0.112.0: a busca na internet ("pesquisar") vai com quem tem a web, menos onde a conversa é sobre dado sensível ou de outra
+// pessoa (saúde, e-mails, contatos, um arquivo suspeito): ela não pergunta antes, e o texto da busca sai do aparelho.
 const PRESETS = Object.freeze({
   conversa: Object.freeze([]),
   leitura: FERRAMENTAS_LEITURA,
-  pesquisa: Object.freeze([...FERRAMENTAS_LEITURA, 'web_fetch']),
+  pesquisa: Object.freeze([...FERRAMENTAS_LEITURA, 'pesquisar', 'web_fetch']),
   // v0.44.1: aliado da TV — controla a TV/celular por adb e acha o que tocar na web (navegador), com as confirmações de sempre
-  tv: Object.freeze(['adb', 'browser', 'web_fetch']),
+  tv: Object.freeze(['adb', 'browser', 'pesquisar', 'web_fetch']),
   // v0.46.0: aliado de saúde — o diário de saúde (só ele lê) e a web para conferir fontes oficiais
   saude: Object.freeze(['saude_registrar', 'saude_consultar', 'web_fetch']),
   // v0.46.0: aliado criador — imagens (gerar, editar, melhorar), câmera (pergunta toda vez) e vídeos
-  midia: Object.freeze(['imagem', 'camera', 'video', 'web_fetch']),
+  midia: Object.freeze(['imagem', 'camera', 'video', 'pesquisar', 'web_fetch']),
   // v0.46.0: aliado das compras — a lista do mês (não compra nem paga) e a web para receitas e preços
-  compras: Object.freeze(['compras', 'web_fetch']),
+  compras: Object.freeze(['compras', 'pesquisar', 'web_fetch']),
   // v0.47.0: aliado das redes sociais — publica pela ferramenta "redes" (sempre pergunta), cria imagens e confere fontes
-  redes: Object.freeze(['redes', 'desafio', 'imagem', 'web_fetch']),
+  redes: Object.freeze(['redes', 'desafio', 'imagem', 'pesquisar', 'web_fetch']),
   // v0.47.0: aliado dos desafios — marca o dia, lembra, comemora a sequência e posta o progresso (perguntando)
-  desafios: Object.freeze(['desafio', 'redes', 'web_fetch']),
+  desafios: Object.freeze(['desafio', 'redes', 'pesquisar', 'web_fetch']),
   // v0.47.0: aliado do computador — tela, mouse, teclado e o sistema (pergunta antes de mudar), vê o print pela imagem, sites pelo navegador
-  computador: Object.freeze(['computador', 'imagem', 'browser', 'web_fetch']),
+  computador: Object.freeze(['computador', 'imagem', 'browser', 'pesquisar', 'web_fetch']),
   // v0.47.0: a central — computador, celular/TV, sites e redes sociais na mesma conversa (cada ação com a confirmação dela)
   // v0.55.0: + o telefone (WhatsApp, ligação, SMS) e o video game
-  central: Object.freeze(['computador', 'adb', 'browser', 'redes', 'desafio', 'imagem', 'telefone', 'jogo', 'web_fetch']),
+  central: Object.freeze(['computador', 'adb', 'browser', 'redes', 'desafio', 'imagem', 'telefone', 'jogo', 'pesquisar', 'web_fetch']),
   // v0.52.0: o treinador de futebol — treinos, semana até o jogo, carga e prancheta; cortar os lances do vídeo do jogo,
   // criar artes, desafios do time e a web para estudar o adversário
-  futebol: Object.freeze(['futebol', 'video', 'imagem', 'desafio', 'web_fetch']),
+  futebol: Object.freeze(['futebol', 'video', 'imagem', 'desafio', 'pesquisar', 'web_fetch']),
   // v0.55.0: o telefone — WhatsApp com a mensagem pronta, ligação, SMS, e-mail e a agenda (cada um com a confirmação dele)
   telefone: Object.freeze(['telefone', 'web_fetch']),
   // v0.68.0: a secretária — o telefone e o Google (a agenda, os e-mails e as tarefas, só para ler; cada leitura pergunta)
   secretaria: Object.freeze(['telefone', 'google', 'web_fetch']),
   // v0.55.0: o video game — RetroArch pela rede, botões de controle e toques no Android (adb), ligar o PC pela rede
-  jogo: Object.freeze(['jogo', 'adb', 'web_fetch']),
+  jogo: Object.freeze(['jogo', 'adb', 'pesquisar', 'web_fetch']),
   // v0.57.0: o analista — engenharia reversa só de leitura (o que um arquivo, programa ou APK é por dentro), os
   // arquivos de texto do projeto e a web para conferir um nome ou um SHA-256
   reversa: Object.freeze(['reversa', ...FERRAMENTAS_LEITURA, 'web_fetch']),
@@ -85,16 +87,16 @@ const PRESETS = Object.freeze({
   protecao: Object.freeze(['protecao', 'reversa', 'antivirus']),
   // v0.59.0: o designer — o criador de design (vê o quadro e mexe nele), imagens com IA (pergunta e gasta cota), os
   // arquivos do projeto (para pôr uma foto num quadro) e a web para referências
-  design: Object.freeze(['design', 'imagem', 'read_file', 'list_dir', 'web_fetch']),
+  design: Object.freeze(['design', 'imagem', 'read_file', 'list_dir', 'pesquisar', 'web_fetch']),
   // v0.61.0: o professor de xadrez — joga, analisa e ensina com o motor (nunca inventa uma avaliação) e a web para
   // estudar uma abertura ou uma partida famosa
-  xadrez: Object.freeze(['xadrez', 'web_fetch']),
+  xadrez: Object.freeze(['xadrez', 'pesquisar', 'web_fetch']),
   // v0.62.0: o estudo bíblico — a Bíblia instalada (ler, buscar, versículo do dia), o plano de leitura e os favoritos
   // (pessoais) e a web para o contexto histórico
-  biblia: Object.freeze(['biblia', 'biblia_plano', 'web_fetch']),
+  biblia: Object.freeze(['biblia', 'biblia_plano', 'pesquisar', 'web_fetch']),
   // v0.87.0: o professor — o tutor do modo de estudo (cartões, quiz e o plano até a prova; não grava nada) e a web para
   // conferir um fato
-  estudo: Object.freeze(['estudo', 'web_fetch']),
+  estudo: Object.freeze(['estudo', 'pesquisar', 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';
@@ -172,13 +174,24 @@ function normalizarFerramentas(valor, { conhecidas, tolerante = false } = {}) {
   return out;
 }
 
+// v0.112.0: os presets com a web ganharam a busca. A lista de um aliado criado antes é a de antes: continua sendo o mesmo
+// preset (o nome que a pessoa escolheu), sem ganhar a ferramenta sozinho: quem liga é ela (semABusca diz quando falta).
+const BUSCA = 'pesquisar';
+const mesmaLista = (a, b) => a.length === b.length && a.every((t) => b.includes(t));
 /** Nome do preset que bate exatamente com a lista, ou "personalizado". */
 function presetDe(tools) {
   if (tools === null) return 'completo';
-  for (const [nome, lista] of Object.entries(PRESETS)) {
-    if (lista && lista.length === tools.length && lista.every((t) => tools.includes(t))) return nome;
+  for (const semBusca of [false, true]) {
+    for (const [nome, lista] of Object.entries(PRESETS)) {
+      if (lista && mesmaLista(semBusca ? lista.filter((t) => t !== BUSCA) : lista, tools)) return nome;
+    }
   }
   return 'personalizado';
+}
+/** O preset deste aliado tem a busca na internet, e ele (criado antes) ainda não? */
+function semABusca(tools) {
+  const lista = tools && PRESETS[presetDe(tools)];
+  return Boolean(lista && lista.includes(BUSCA) && !tools.includes(BUSCA));
 }
 
 function normalizarMemoria(valor) {
@@ -740,7 +753,7 @@ const defaultStore = createPersonalAgentStore();
 module.exports = {
   LIMITES, PRESETS, PRESET_PADRAO, MEMORIA_MODOS, FERRAMENTAS_DO_AGENTE, NOME_OK,
   createPersonalAgentStore, defaultStore,
-  validarNome, normalizarAgente, normalizarFerramentas, normalizarFato, presetDe,
+  validarNome, normalizarAgente, normalizarFerramentas, normalizarFato, presetDe, semABusca,
   dividirEmTrechos, indexar, ranquear,
   instrucaoDoAgente, combinarFerramentas, prepararTurno, comAgente, ativo,
 };

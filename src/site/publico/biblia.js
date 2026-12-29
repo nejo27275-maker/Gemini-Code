@@ -533,7 +533,7 @@
   try { const l = Number(localStorage.getItem(CHAVE_LETRA)); if (l >= 14 && l <= 34) est.letra = l; } catch { /* padrão */ }
   try { const t = localStorage.getItem(CHAVE_TRADUCAO); if (typeof t === 'string' && TRADUCAO_OK.test(t)) est.traducao = t; } catch { /* a primeira */ }
   aplicarLetra();
-  carregarEstado();
+  carregarEstado().finally(() => G.pronta()); // v0.112.0: até aqui a página espera (ver G.pronta em comum.js)
 
   window.__biblia = Object.freeze({ est, abrir, carregarEstado, pedirIA, ouvirCapitulo, pararDeOuvir, referenciasDaSelecao, importar });
 })();

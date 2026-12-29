@@ -254,7 +254,7 @@ test('ferramenta "futebol": sob demanda (só no aliado ou com ferramentasExtras)
 
 test('aliado "treinador": criado com as instruções, o preset e os iniciadores; o preset existe e é válido', async () => {
   const pa = require('../src/personalAgents');
-  assert.deepEqual(pa.PRESETS.futebol, ['futebol', 'video', 'imagem', 'desafio', 'web_fetch']);
+  assert.deepEqual(pa.PRESETS.futebol, ['futebol', 'video', 'imagem', 'desafio', 'pesquisar', 'web_fetch']);
   const store = pa.createPersonalAgentStore({ dir: path.join(HOME, 'aliados') });
   const cmd = require('../src/futebolCommands');
   const r = await cmd.executar(['aliado'], { aliados: store });

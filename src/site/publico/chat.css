@@ -256,12 +256,12 @@ button.link-lateral:hover { background: var(--superficie); }
 
 /* ---- vazio: a conversa que ainda não começou ---- */
 .vazio { max-width: 620px; margin: clamp(8px, 7vh, 84px) auto 0; text-align: center; padding: 0 4px 12px; }
-/* invisível até o chat.js saber o que mostrar (há uma conversa? falta a chave?): nada aparece para depois pular. Na versão
-   web, quem chega pela primeira vez já a vê pronta (webCommands.js, primeiraVisita; "ja-veio" é do web-inicio.js) */
-.vazio:not([data-pronto]), .ja-veio .vazio[data-pronto="visita"] { visibility: hidden; }
 .vazio-orbe { margin: 0 auto 18px; }
 .vazio h2 { margin: 0 0 8px; font-size: clamp(22px, 5.6vw, 30px); line-height: 1.2; letter-spacing: -0.02em; }
 .vazio p { margin: 0 auto 18px; max-width: 520px; color: var(--texto-2); }
+/* aparece só a saudação da hora do aparelho: quem diz a hora é o web-inicio.js, antes do primeiro desenho (no celular, o chat.js) */
+#vazio-titulo [data-hora] { display: none; }
+[data-hora="manha"] #vazio-titulo [data-hora="manha"], [data-hora="tarde"] #vazio-titulo [data-hora="tarde"], [data-hora="noite"] #vazio-titulo [data-hora="noite"] { display: inline; }
 .sugestoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .sugestao {
   border: 1px solid var(--borda); background: var(--superficie); border-radius: 999px; min-height: 38px; padding: 7px 15px; font-size: 14px;
@@ -724,14 +724,6 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .reacao-item { min-width: 44px; min-height: 40px; display: grid; place-items: center; }
 .msg-voce .figurinha { --figurinha: 96px; }
 .balao.so-figurinha { background: transparent; padding: 0; border: 0; box-shadow: none; }
-
-/* v0.105.0: as fontes da pesquisa no Google, embaixo da resposta */
-.fontes { margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); font-size: 13px; }
-.fontes-titulo { margin: 0 0 4px; font-weight: 600; color: var(--texto-2); }
-.fontes ol { margin: 0; padding-left: 20px; }
-.fontes li { margin: 2px 0; overflow-wrap: anywhere; }
-.fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
-.fontes a { color: var(--acento); }
 
 
 /* v0.105.0: autocomplete dos slash commands, usando a lista compartilhada com o terminal. */

@@ -212,5 +212,10 @@ test('v0.110.0: conferir uma lista seguindo cada pasta uma vez dá o MESMO camin
     const deUmaVez = resolvedorDeUmaVez();
     for (let volta = 0; volta < 2; volta++) for (const n of nomes) assert.equal(deUmaVez(p(...n)), caminhoReal(p(...n)), n.join('/'));
     assert.equal(deUmaVez('/'), caminhoReal('/'));
+    // v0.112.0: numa lista comprida, os últimos também (no Windows e no Mac, a posição na lista passava por "links já seguidos")
+    const lista = Array.from({ length: 60 }, (_, i) => p('atalho-da-lista', `ainda-nao-existe-${i}`));
+    fs.symlinkSync(p('real'), p('atalho-da-lista'));
+    for (const plataforma of ['linux', 'darwin', 'win32']) assert.deepEqual(lista.map(resolvedorDeUmaVez(plataforma)), lista.map((x) => caminhoReal(x)), plataforma);
+    assert.ok(!lista.map(resolvedorDeUmaVez('darwin')).some((x) => x.includes('atalho-da-lista')));
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

@@ -24,7 +24,7 @@
     </a>
     <div class="titulos">
       <h1 class="titulo">Bichinho</h1>
-      <span id="subtitulo" class="subtitulo"></span>
+      <span id="subtitulo" class="subtitulo">Mestre Supremo · Tuim · nível 1</span>
     </div>
     <div class="topo-acoes">
       <button id="btn-personalizar" class="botao com-icone" type="button" title="O nome da IA, o nome do aparelho, a cor e o enfeite">
@@ -40,15 +40,16 @@
 
   <p id="status" class="status" role="status" aria-live="polite"></p>
 
-  <main id="principal" class="principal">
+  <main id="principal" class="principal espera" data-visita>
     <section class="palco-area" aria-labelledby="t-palco">
       <h2 id="t-palco" class="so-leitor">O seu bichinho</h2>
       <div id="palco" class="palco">
         <!-- o Tuim é desenhado pelo bichinho.js (formas fixas do núcleo); tocar nele é fazer carinho -->
         <button id="btn-tuim" class="tuim-botao" type="button" aria-label="Fazer carinho" aria-describedby="humor"></button>
-        <p id="balao" class="balao" hidden></p>
+        <!-- v0.112.0: o balão tem o lugar dele: aparecer e sumir não empurra o resto da página -->
+        <div class="balao-lugar"><p id="balao" class="balao">Oi! Eu sou Mestre Supremo. Toque em Personalizar para me dar outro nome.</p></div>
       </div>
-      <p id="humor" class="humor"></p>
+      <p id="humor" class="humor">Mestre Supremo está radiante. Está ótimo: converse, brinque ou faça carinho.</p>
       <div class="barras">
         <div class="barra"><span id="r-fome" class="barra-nome">Barriga</span><progress id="b-fome" max="100" value="80" aria-labelledby="r-fome"></progress></div>
         <div class="barra"><span id="r-energia" class="barra-nome">Energia</span><progress id="b-energia" max="100" value="80" aria-labelledby="r-energia"></progress></div>

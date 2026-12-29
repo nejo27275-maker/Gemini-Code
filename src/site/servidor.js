@@ -668,6 +668,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   const resultado = (r) => ({
     texto: r.text, historico: r.history, ...(r.interrompido ? { interrompido: true } : {}), ...(r.fim ? { fim: r.fim } : {}),
     ...(r.encerrada ? { encerrada: true } : {}), // v0.74.0: a IA encerrou a conversa (foi ofendida)
+    ...(r.fontes ? { fontes: r.fontes, consultas: r.consultas } : {}), // v0.112.0: as da busca na internet
   });
   // v0.51.0: `imagens` — as fotos que a pessoa mandou pela página, para o modelo ver (como o /imagem do terminal)
   // v0.52.0: `ateTerminar`/`onContinuar` — o modo até terminar (src/agent.js)
@@ -2996,6 +2997,10 @@ function criarServidorSite({
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       soltarFiltro();
+      // v0.112.0: as fontes da busca na internet, embaixo da resposta (como na versão web)
+      if (r && Array.isArray(r.fontes) && !r.interrompido) {
+        enviar({ tipo: 'fontes', fontes: r.fontes.map((f) => ({ uri: f.uri, titulo: f.titulo })), consultas: r.consultas || [] });
+      }
       const final = semControlesInvisiveis(String((r && r.texto) || ''));
       enviar({
         tipo: 'resposta', texto: filtro ? seguranca.filtrarPalavroes(final) : final,

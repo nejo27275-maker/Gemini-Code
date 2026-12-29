@@ -73,6 +73,11 @@ function respostaAosPedacos() {
     fim: (texto) => console.log(veio ? desenho.fim() : respostaInteira(texto)),
   };
 }
+/** v0.112.0: as fontes da busca na internet, embaixo da resposta (src/ui/fontesTerminal.js). */
+function mostrarFontes(resultado) {
+  const linhas = require('../src/ui/fontesTerminal').linhasDasFontes(resultado, { cores: Boolean(chalk.ativo && process.stdout.isTTY) });
+  if (linhas.length) console.log(`${chalk.dim(linhas.join('\n'))}\n`);
+}
 const { INSTRUCAO_MODO_CIENCIA } = require('../src/modoCiencia');
 
 let [, , cmd, ...rest] = process.argv;
@@ -339,6 +344,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code config set-conferir-sintaxe on|off   Depois de editar .js/.json/.py/.sh, avisa se a sintaxe quebrou (padrão: on)
   gemini-code config set-conferir on|off       Antes de encerrar: roda os testes do projeto e revê o que mudou (padrão: on)
   gemini-code config set-pedido leve|completo  leve: as ferramentas grandes e raras só vão quando o assunto pede (padrão: leve)
+  gemini-code config set-pesquisa on|abertas|off   A IA pesquisa na internet, com as fontes (abertas: sem usar a sua chave)
 
   gemini-code ciencia "pergunta"               Modo ciência: explica em formato fixo (números, comparação, dá para escapar?)
 
@@ -990,17 +996,19 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js)
         const filtroCiencia = require('../src/seguranca').filtroDaConfig(loadConfig());
         const desenho = desenhoDaResposta('gemini-code> '.length);
-        const { text, interrompido } = await runOnce(pergunta, {
+        const daCiencia = await runOnce(pergunta, {
           extraSystemInstruction: INSTRUCAO_MODO_CIENCIA,
           onText: (pedaco) => { if (parar.signal.aborted) return; streamed = true; process.stdout.write(desenho.empurrar(paraTerminal(filtroCiencia.empurrar(pedaco)))); },
           antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroCiencia.fim())) + desenho.fim()); },
           signal: parar.signal,
         });
+        const { text, interrompido } = daCiencia;
         if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroCiencia.fim())) + desenho.fim());
         if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
         else {
           if (!streamed) process.stdout.write(desenho.empurrar(paraTerminal(require('../src/seguranca').filtroLigado(loadConfig()) ? require('../src/seguranca').filtrarPalavroes(text) : text)) + desenho.fim());
           console.log('\n');
+          mostrarFontes(daCiencia);
         }
       } catch (err) {
         console.error(chalk.red('Erro: ' + err.message));
@@ -1202,6 +1210,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       else {
         if (!streamed) process.stdout.write(desenho.empurrar(paraTerminal(seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(text) : text)) + desenho.fim());
         console.log('\n');
+        mostrarFontes(resultadoDoTurno);
       }
       if (encerrada) console.log(chalk.yellow(`${seguranca.AVISO_ENCERRADA} Digite /nova.\n`));
       if (notas && notas.ligado && ensina && !interrompido && !encerrada) {
@@ -1448,7 +1457,7 @@ async function main() {
         }
         // v0.104.0: a resposta aparece enquanto o modelo escreve (antes, nada saía até o fim do pedido inteiro)
         const aosPedacos = respostaAosPedacos();
-        const { text } = await runOnce(instruction, {
+        const resultado = await runOnce(instruction, {
           allowedTools: profile.tools ? [...profile.tools] : undefined,
           extraSystemInstruction: profile.instructions,
           imagens,
@@ -1456,11 +1465,12 @@ async function main() {
           ...(parsed.ateTerminar ? { ateTerminar: true } : {}),
           ...(parsed.json ? {} : aosPedacos.opcoes),
         });
-        if (!parsed.json) aosPedacos.fim(text);
+        const { text } = resultado;
+        if (!parsed.json) { aosPedacos.fim(text); mostrarFontes(resultado); }
         const report = artifacts.createArtifact({ title: instruction.slice(0, 120), type: profile.artifactType, status: 'concluido', summary: text.slice(0, 1000), content: text, cwd: process.cwd(), metadata: { profile: profile.name, allowedTools: profile.tools ? [...profile.tools] : 'session-default', checkpointId: checkpoint && checkpoint.id } });
         if (parsed.json) {
           const u = usage.estado();
-          escreverJson({ ok: true, texto: text, perfil: profile.name, artefato: report.id, checkpoint: checkpoint && checkpoint.id, uso: { chamadasNuvem: u.chamadas, chamadasLocais: u.locais, tokensEntrada: u.prompt, tokensSaida: u.saida } });
+          escreverJson({ ok: true, texto: text, perfil: profile.name, artefato: report.id, checkpoint: checkpoint && checkpoint.id, uso: { chamadasNuvem: u.chamadas, chamadasLocais: u.locais, tokensEntrada: u.prompt, tokensSaida: u.saida }, ...require('../src/tools/pesquisaTools').paraGuardar(resultado) });
         } else console.log(chalk.dim(`\nArtefato salvo: ${report.id} (${report.fileName})`));
       } finally {
         toolsIndex.stopMcp();
@@ -2286,7 +2296,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME (ou hidrogenio|hydrogen|gemini-4-hydrogen, se a chave listar) | set-fast-model NOME | ' +
-        'set-pensamento auto|economico|baixo|alto | set-resposta curta|normal|completa | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-conferir on|off | set-pedido leve|completo | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-resposta curta|normal|completa | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-conferir on|off | set-pedido leve|completo | set-pesquisa on|abertas|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'
@@ -2886,9 +2896,10 @@ async function main() {
       // v0.107.0: no computador também, e a escolha da voz (src/voice/comandos.js)
       const r = await require('../src/voice/comandos').executar(rest, {
         async responder(fala) {
-          const { text } = await runOnce(fala, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(fala).nivel, ...(await require('../src/aprender').usarNotas(fala)) });
-          console.log(respostaInteira(text));
-          return text;
+          const resposta = await runOnce(fala, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(fala).nivel, ...(await require('../src/aprender').usarNotas(fala)) });
+          console.log(respostaInteira(resposta.text));
+          mostrarFontes(resposta);
+          return resposta.text;
         },
       });
       imprimirLinhas(r.linhas);
@@ -3171,8 +3182,9 @@ async function main() {
         return;
       }
       const aosPedacos = respostaAosPedacos();
-      const { text } = await runOnce(pergunta, { extraSystemInstruction: INSTRUCAO_MODO_CIENCIA, ...aosPedacos.opcoes });
-      aosPedacos.fim(text);
+      const resposta = await runOnce(pergunta, { extraSystemInstruction: INSTRUCAO_MODO_CIENCIA, ...aosPedacos.opcoes });
+      aosPedacos.fim(resposta.text);
+      mostrarFontes(resposta);
       toolsIndex.stopMcp();
       return;
     }

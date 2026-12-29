@@ -28,7 +28,7 @@ const ordem = (nome) => { const i = PRIMEIRO.indexOf(nome.toLowerCase()); return
 /** As pastas que a IA não lê nem grava (as conversas, a saúde, o cofre...): nem o nome do que há nelas vai. */
 function pastasFechadas() {
   const { SECRET_DIRS, PROTECTED_DIRS } = require('./config');
-  return [...new Set([...SECRET_DIRS, ...PROTECTED_DIRS])].map(require('./caminhos').resolvedorDeUmaVez());
+  return [...new Set([...SECRET_DIRS, ...PROTECTED_DIRS])];
 }
 
 function listar(pasta, { ehSegredo }) {
@@ -49,14 +49,15 @@ function arvore(cwd, { casa = require('./config').pastaDoUsuario(), ehSegredo = 
   let nomes;
   try { nomes = fs.readdirSync(raiz); } catch { return ''; }
   if (!nomes.some((n) => MARCADORES.includes(n) || /\.(?:slnx?|csproj)$/i.test(n))) return '';
-  const { caminhoReal, dentroDe } = require('./caminhos');
+  const { caminhoReal, dentroDe, resolvedorDeUmaVez } = require('./caminhos');
   const real = caminhoReal(raiz);
+  const naoEntra = fechadas.map(resolvedorDeUmaVez()); // o nome curto do Windows, um atalho: a pasta de verdade é a que conta
   const linhas = []; let tamanho = 0; let restantes = 0;
   const fila = [{ rel: '', nivel: 1 }];
   while (fila.length) {
     if (linhas.length >= MAX_PASTAS) { restantes += fila.length; break; } // o resto nem é lido
     const { rel, nivel } = fila.shift();
-    if (fechadas.some((d) => dentroDe(path.join(real, rel), d))) continue;
+    if (naoEntra.some((d) => dentroDe(path.join(real, rel), d))) continue;
     const l = listar(path.join(raiz, rel), { ehSegredo });
     if (!l || (!l.pastas.length && !l.arquivos.length)) continue;
     const itens = [...l.pastas.map((n) => `${limpo(n)}/`), ...l.arquivos.map(limpo)];

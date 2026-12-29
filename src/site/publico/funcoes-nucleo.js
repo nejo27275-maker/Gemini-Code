@@ -270,5 +270,56 @@
     return { comAcao, soAparelho };
   }
 
-  return Object.freeze({ CATEGORIAS, MOTIVO, PELA_PONTE, catalogo, endereco, abaDe, pedidoDe, contar, MAX_PEDIDO });
+  /** O resumo do alto da página. */
+  function resumo(versao = 'app') {
+    const { comAcao, soAparelho } = contar(versao);
+    return soAparelho
+      ? `${comAcao} funções aqui; ${soAparelho} só no app do celular ou no PC com o gemini-code.`
+      : `${comAcao} funções, em ${CATEGORIAS.length} categorias.`;
+  }
+
+  /**
+   * A lista desenhada: um <details> por categoria (a primeira aberta). `ladrilho(desenho)`: o quadradinho com o desenho.
+   * v0.112.0: a montagem da versão web usa a mesma função para a primeira categoria já vir pronta na página (`soAPrimeira`:
+   * das outras, só o título, porque estão fechadas).
+   * @returns {{ categorias: object[], itens: { li: object, det: object, sub: object, f: object, c: object, s: object }[] }}
+   */
+  function montar(doc, versao, ladrilho, { soAPrimeira = false } = {}) {
+    const el = (tag, classe, ...filhos) => {
+      const e = doc.createElement(tag);
+      if (classe) e.className = classe;
+      e.append(...filhos.filter((f) => f !== null && f !== ''));
+      return e;
+    };
+    function cartao(f) {
+      const nota = f.endereco ? (f.ponte ? `Na versão web: ${f.ponte}.` : '') : `Só no app: ${f.motivo}.`;
+      const textos = el('span', 'funcao-textos', el('strong', '', f.nome), el('small', '', f.descricao), nota ? el('small', 'so-app', nota) : null);
+      if (!f.endereco) return el('div', 'funcao sem-acao', ladrilho(f.desenho), textos);
+      const a = el('a', 'funcao', ladrilho(f.desenho), textos);
+      a.setAttribute('href', f.endereco);
+      return a;
+    }
+    const itens = [];
+    const categorias = catalogo(versao).map((c, i) => {
+      const total = c.sub.reduce((n, s) => n + s.funcoes.length, 0);
+      const det = el('details', 'categoria', el('summary', '', ladrilho(c.desenho), el('span', '', c.nome), el('span', 'cat-conta', `${total} ${total === 1 ? 'função' : 'funções'}`)));
+      det.setAttribute('data-categoria', c.id);
+      if (i === 0) det.setAttribute('open', '');
+      if (i > 0 && soAPrimeira) return det;
+      for (const s of c.sub) {
+        const lista = el('ul', 'funcoes');
+        const sub = el('section', 'subcategoria', el('h2', '', s.nome), lista);
+        for (const f of s.funcoes) {
+          const li = el('li', '', cartao(f));
+          lista.append(li);
+          itens.push({ li, det, sub, f, c, s });
+        }
+        det.append(sub);
+      }
+      return det;
+    });
+    return { categorias, itens };
+  }
+
+  return Object.freeze({ CATEGORIAS, MOTIVO, PELA_PONTE, catalogo, endereco, abaDe, pedidoDe, contar, resumo, montar, MAX_PEDIDO });
 });

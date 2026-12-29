@@ -53,7 +53,7 @@
     google: () => ({ dia: 'hoje' }),
   };
   const OPERADOR_TEXTO = { igual: 'é igual a', diferente: 'é diferente de', contem: 'contém', nao_contem: 'não contém', maior: 'é maior que', menor: 'é menor que', vazio: 'está vazio', nao_vazio: 'não está vazio' };
-  const LIVRES = new Set(['read_file', 'list_dir', 'search_files', 'glob_files', 'web_fetch', 'read_skill']);
+  const LIVRES = new Set(['read_file', 'list_dir', 'search_files', 'glob_files', 'pesquisar', 'web_fetch', 'read_skill']);
   const NO_W = 230;
 
   const est = {
@@ -1072,6 +1072,6 @@
     sessionStorage.removeItem('gc-ideia');
     if (ideia) { abrirIA(); $('ia-texto').value = ideia; $('ia-texto').dispatchEvent(new Event('input')); }
   } catch { /* sem armazenamento: a pessoa escreve de novo */ }
-  carregar();
+  carregar().finally(() => G.pronta()); // v0.112.0: até aqui a tela espera (ver G.pronta em comum.js)
   window.__automacoes = Object.freeze({ est, abrir, salvar, rodar, usarModelo, emBranco, adicionarDepois, receberProposta, escolher, desenhar, verTudo, desfazer, apagarNo });
 })();

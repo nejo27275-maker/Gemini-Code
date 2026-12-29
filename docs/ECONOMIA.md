@@ -34,7 +34,11 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
     do pedido continua igual (é o que o cache precisa).
   - `gemini-code config set-pedido completo` manda todas sempre, como antes.
 - **Os testes antes de encerrar (v0.112.0) não gastam pedido:** quem roda é o gemini-code, e a IA só é chamada de novo se algo falhar.
-  A revisão do que mudou gasta um pedido, e só quando você limitou a mudança e ela passou de um lugar.
+  A revisão do que mudou gasta um pedido, e só quando você limitou a mudança e ela passou de um lugar. A conferência de cada regra
+  também gasta um, e só num projeto sem testes, com um pedido de várias exigências.
+- **Saídas repetidas chegam resumidas (v0.112.0):** centenas de linhas parecidas seguidas (os testes que passaram, um progresso) viram as
+  primeiras, a última e "mais N linhas parecidas". Uma linha com cara de falha nunca entra nesse resumo. Uma saída de 80 mil letras,
+  com uma falha no meio de 1.400 testes, foi para a IA com 1.162.
 - **Medir:** embaixo de cada resposta do chat, o tempo e os tokens (v0.107.0); o `/custo` do terminal mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.
 
 ## O pensamento (você escolhe)

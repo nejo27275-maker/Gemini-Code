@@ -176,7 +176,7 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   assert.equal(await texto(nav, 'proximo'), 'Daqui a 11h30: Dentista (23:30, Clínica)');
   await esperar(nav, 'document.querySelectorAll("#cidade option").length === 3');
   await js(nav, `(() => { const c = document.getElementById('cidade'); c.value = 'Recife'; c.dispatchEvent(new Event('change')); })()`);
-  await esperar(nav, '!document.getElementById("tempo-hoje").hidden');
+  await esperar(nav, '/Recife/.test(document.getElementById("tempo-hoje").textContent)'); // antes, a linha diz "Lendo a previsão…"
   assert.equal(await texto(nav, 'tempo-hoje'), 'Hoje em Recife: 31° / 22°, chuva 40%, parcialmente nublado');
   assert.equal(await texto(nav, 'tempo-amanha'), 'Amanhã: 30° / 21°, chuva 85%, chuva');
   await esperar(nav, '!document.getElementById("secao-versiculo").hidden');
@@ -196,7 +196,7 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   // a cidade fica guardada neste aparelho: recarregando, a previsão volta sozinha (a marca na página antiga garante que a
   // espera olha a página nova, e não a que ainda está saindo)
   await js(nav, 'window.__paginaAntiga = true; location.reload()');
-  await esperar(nav, '!window.__paginaAntiga && !document.getElementById("tempo-hoje").hidden');
+  await esperar(nav, '!window.__paginaAntiga && /Recife/.test(document.getElementById("tempo-hoje").textContent)');
   assert.equal(await js(nav, 'document.getElementById("cidade").value'), 'Recife');
   await esperar(nav, 'document.querySelectorAll("#lista-hoje li").length === 2');
 

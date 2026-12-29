@@ -442,7 +442,7 @@ test('ferramenta "jogo": sob demanda, com os presets; as regras olham a ação c
   assert.ok(!(await tools.getAllDeclarations()).some((d) => d.name === 'jogo'), 'o chat comum não vê');
   assert.ok((await tools.getAllDeclarations(['jogo'])).some((d) => d.name === 'jogo'));
   const pa = require('../src/personalAgents');
-  assert.deepEqual(pa.PRESETS.jogo, ['jogo', 'adb', 'web_fetch']);
+  assert.deepEqual(pa.PRESETS.jogo, ['jogo', 'adb', 'pesquisar', 'web_fetch']);
   const p = require('../src/permissions');
   assert.equal(p.alvos('jogo', { acao: 'retroarch', comando: 'pausar' })[0], 'retroarch pausar');
   assert.equal(p.alvos('jogo', { acao: 'controle', botoes: ['a', 'start'] })[0], 'controle a start');

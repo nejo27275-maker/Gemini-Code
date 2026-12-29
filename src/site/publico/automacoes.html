@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-espera>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -82,14 +82,14 @@
     <button id="btn-desfazer-proposta" class="botao pequeno" type="button">Desfazer</button>
   </div>
 
-  <main class="area">
+  <main class="area espera" data-visita>
     <div id="tela" class="tela" role="group" aria-label="Os nós da automação">
       <div id="mundo" class="mundo">
         <svg id="ligacoes" class="ligacoes" aria-hidden="true"></svg>
         <div id="nos" class="camada-nos"></div>
       </div>
     </div>
-    <div class="zoom" role="group" aria-label="Zoom">
+    <div class="zoom" role="group" aria-label="Zoom" data-visita="some">
       <button id="btn-menos" class="botao icone" type="button" title="Afastar" aria-label="Afastar">−</button>
       <button id="btn-ver-tudo" class="botao icone" type="button" title="Ver tudo" aria-label="Ver tudo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
@@ -97,11 +97,11 @@
       <button id="btn-mais" class="botao icone" type="button" title="Aproximar" aria-label="Aproximar">+</button>
     </div>
 
-    <section id="vazio" class="vazio" hidden>
+    <section id="vazio" class="vazio" hidden data-visita="mostra">
       <h2>Faça o gemini-code trabalhar sozinho</h2>
       <p>Uma automação é uma sequência de nós: um gatilho (agora, numa data, todo dia, a cada X minutos) e o que fazer — avisar, abrir um site, decidir com um "Se", pedir algo ao agente, o versículo do dia, o antivírus nos downloads, a TV.</p>
+      <p class="ajuda">Escolha um modelo, ou toque em <strong>IA</strong> e descreva: "todo dia às 7h me mande o versículo do dia".</p>
       <ul id="lista-modelos-vazio" class="modelos"></ul>
-      <p class="ajuda">Ou toque em <strong>IA</strong> e descreva: "todo dia às 7h me mande o versículo do dia".</p>
     </section>
 
     <aside id="painel" class="painel" hidden aria-label="O nó escolhido">

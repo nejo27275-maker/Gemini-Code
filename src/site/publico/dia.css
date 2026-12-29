@@ -8,6 +8,10 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 code { font-size: 13px; background: var(--superficie-2); border-radius: 6px; padding: 1px 6px; }
+/* os endereços para copiar: um em cada linha, com o lugar das duas que eles ocupam no celular (a página só sabe o endereço
+   dela depois de abrir: assim nada sai do lugar) */
+.endereco-copiar { display: block; width: fit-content; max-width: 100%; margin-top: 4px; padding: 4px 8px; line-height: 1.4; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+@media (max-width: 600px) { .endereco-copiar { min-height: calc(2.8em + 8px); } }
 pre { margin: 8px 0; overflow-x: auto; background: var(--superficie-2); border-radius: 10px; padding: 10px 12px; }
 pre code { background: none; padding: 0; }
 

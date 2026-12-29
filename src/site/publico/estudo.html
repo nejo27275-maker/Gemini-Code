@@ -40,7 +40,7 @@
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <p id="anuncio" class="so-leitor" aria-live="assertive"></p>
 
-  <main id="principal" class="principal">
+  <main id="principal" class="principal espera" data-visita>
     <div class="abas" role="tablist" aria-label="O que fazer">
       <button id="aba-cartoes" class="aba" type="button" role="tab" aria-selected="true" aria-controls="painel-cartoes">Cartões</button>
       <button id="aba-quiz" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-quiz">Quiz</button>
@@ -56,10 +56,10 @@
       <div id="vista-lista" class="vista">
         <section class="cartao hoje" aria-labelledby="t-hoje">
           <h2 id="t-hoje" class="cartao-titulo">Hoje</h2>
-          <p id="hoje-resumo" class="hoje-resumo"></p>
+          <p id="hoje-resumo" class="hoje-resumo">Crie um baralho (ou peça ao tutor) para começar a revisar.</p>
           <p id="hoje-plano" class="hoje-plano" hidden></p>
           <div class="botoes">
-            <button id="btn-revisar-tudo" class="botao primario grande" type="button">Revisar agora</button>
+            <button id="btn-revisar-tudo" class="botao primario grande" type="button" hidden>Revisar agora</button>
           </div>
         </section>
         <!-- o que estava guardado e não abriu: a página guardou uma cópia à parte antes de começar do zero -->
@@ -72,7 +72,7 @@
           </div>
         </section>
         <h2 class="lista-titulo">Baralhos</h2>
-        <p id="lista-vazia" class="explica" hidden>Nenhum baralho ainda. Crie um com as perguntas e as respostas do que você está estudando, cole uma lista ("pergunta ; resposta", uma por linha) ou peça ao tutor para criar os cartões.</p>
+        <p id="lista-vazia" class="explica">Nenhum baralho ainda. Crie um com as perguntas e as respostas do que você está estudando, cole uma lista ("pergunta ; resposta", uma por linha) ou peça ao tutor para criar os cartões.</p>
         <ul id="baralhos" class="baralhos"></ul>
         <div class="botoes">
           <button id="btn-novo-baralho" class="botao primario" type="button">+ Novo baralho</button>

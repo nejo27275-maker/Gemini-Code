@@ -11,63 +11,17 @@
   if (!G || !F || !D) return;
 
   const versao = G.modo === 'web' ? 'web' : 'app';
-  const cats = F.catalogo(versao);
   const elCats = $('categorias');
   const elBusca = $('busca');
-  const elResumo = $('resumo');
   const elNada = $('nada');
   const elTudo = $('btn-abrir-tudo');
   $('versao').textContent = versao === 'web' ? 'Versão web' : 'App';
+  $('resumo').textContent = F.resumo(versao);
 
-  function el(tag, props = {}, ...filhos) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) {
-      if (k === 'texto') e.textContent = v;
-      else if (k === 'class') e.className = v;
-      else e.setAttribute(k, v);
-    }
-    for (const f of filhos) if (f) e.append(f);
-    return e;
-  }
   const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-  const ladrilho = (desenho) => D.ladrilho(desenho, document);
-  function cartao(f) {
-    const nota = f.endereco ? (f.ponte ? `Na versão web: ${f.ponte}.` : '') : `Só no app: ${f.motivo}.`;
-    const textos = el('span', { class: 'funcao-textos' }, el('strong', { texto: f.nome }), el('small', { texto: f.descricao }), nota ? el('small', { class: 'so-app', texto: nota }) : null);
-    return f.endereco ? el('a', { class: 'funcao', href: f.endereco }, ladrilho(f.desenho), textos) : el('div', { class: 'funcao sem-acao' }, ladrilho(f.desenho), textos);
-  }
-
-  function montar() {
-    const itens = [];
-    cats.forEach((c, i) => {
-      const total = c.sub.reduce((n, s) => n + s.funcoes.length, 0);
-      const det = el('details', { class: 'categoria', 'data-categoria': c.id });
-      if (i === 0) det.open = true;
-      det.append(el('summary', {}, ladrilho(c.desenho), el('span', { texto: c.nome }),
-        el('span', { class: 'cat-conta', texto: `${total} ${total === 1 ? 'função' : 'funções'}` })));
-      for (const s of c.sub) {
-        const lista = el('ul', { class: 'funcoes' });
-        for (const f of s.funcoes) {
-          const li = el('li', {}, cartao(f));
-          li.dataset.busca = semAcento(`${c.nome} ${s.nome} ${f.nome} ${f.descricao}`);
-          lista.append(li);
-          itens.push({ li, det, sub: null });
-        }
-        const sec = el('section', { class: 'subcategoria' }, el('h2', { texto: s.nome }), lista);
-        det.append(sec);
-        for (const it of itens) if (!it.sub && it.det === det) it.sub = sec;
-      }
-      elCats.append(det);
-    });
-    const { comAcao, soAparelho } = F.contar(versao);
-    elResumo.textContent = soAparelho
-      ? `${comAcao} funções aqui; ${soAparelho} só no app do celular ou no PC com o gemini-code.`
-      : `${comAcao} funções, em ${cats.length} categorias.`;
-    return itens;
-  }
-
-  const itens = montar();
+  const { categorias, itens } = F.montar(document, versao, (desenho) => D.ladrilho(desenho, document));
+  for (const it of itens) it.busca = semAcento(`${it.c.nome} ${it.s.nome} ${it.f.nome} ${it.f.descricao}`);
+  elCats.replaceChildren(...categorias); // (na versão web, a primeira categoria já veio pronta: webCommands.js)
   elTudo.addEventListener('click', () => {
     const abrir = elTudo.getAttribute('aria-pressed') !== 'true';
     for (const det of elCats.querySelectorAll('details')) det.open = abrir;
@@ -77,7 +31,7 @@
   elBusca.addEventListener('input', () => {
     const q = semAcento(elBusca.value.trim());
     let achou = 0;
-    for (const it of itens) { const ok = !q || it.li.dataset.busca.includes(q); it.li.hidden = !ok; if (ok) achou++; }
+    for (const it of itens) { const ok = !q || it.busca.includes(q); it.li.hidden = !ok; if (ok) achou++; }
     for (const sec of new Set(itens.map((i) => i.sub))) sec.hidden = ![...sec.querySelectorAll('li')].some((li) => !li.hidden);
     for (const det of elCats.querySelectorAll('details')) {
       const algum = [...det.querySelectorAll('li')].some((li) => !li.hidden);

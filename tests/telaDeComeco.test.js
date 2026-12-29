@@ -66,7 +66,7 @@ test('tela de começo, versão web: a saudação da hora, a chave à vista, os a
   for (const [hora, saudacao] of [[9, 'Bom dia'], [15, 'Boa tarde'], [22, 'Boa noite'], [3, 'Boa noite']]) {
     await nav.enviar('Emulation.setTimezoneOverride', { timezoneId: fusoCom(hora) });
     await ses.abrir(`${base}/`, { espera: 0 });
-    assert.equal(await ses.js('document.getElementById("vazio-titulo").textContent'), `${saudacao}! Como posso ajudar?`, `às ${hora}h`);
+    assert.equal(await ses.js('document.getElementById("vazio-titulo").innerText.trim()'), `${saudacao}! Como posso ajudar?`, `às ${hora}h`);
   }
 
   // sem a chave: o cartão no alto, e o botão dele aparece sem rolar (acima da caixa de escrever)

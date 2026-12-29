@@ -276,8 +276,8 @@ async function execute(name, args = {}, opts = {}) {
 
 // v0.19.0: validação completa SEM rodar nada (e sem gastar IA): junta TODOS os problemas, não só o primeiro.
 const CAMPOS_PASSO = new Set(['id', 'prompt', 'retry', 'optional', 'model', 'tools', 'when', 'unless', 'keepHistory', 'each', 'maxItens', 'paralelo']);
-// v0.41.0: + edit_files, glob_files, web_fetch e shell_status (antes eram avisadas como "não existe").
-const FERRAMENTAS_CONHECIDAS = new Set(['edit_file', 'edit_files', 'glob_files', 'list_dir', 'read_file', 'run_checks', 'run_shell', 'search_files', 'shell_status', 'todo_write', 'web_fetch', 'write_file']);
+// v0.41.0: + edit_files, glob_files, web_fetch e shell_status (antes eram avisadas como "não existe"). v0.112.0: + pesquisar.
+const FERRAMENTAS_CONHECIDAS = new Set(['edit_file', 'edit_files', 'glob_files', 'list_dir', 'pesquisar', 'read_file', 'run_checks', 'run_shell', 'search_files', 'shell_status', 'todo_write', 'web_fetch', 'write_file']);
 function validarWorkflow(w) {
   const erros = []; const avisos = [];
   if (!w || typeof w !== 'object' || !Array.isArray(w.steps) || !w.steps.length) return { erros: ['o arquivo não tem "steps" (lista de passos)'], avisos };
@@ -337,8 +337,8 @@ function sanitizarWorkflow(w) {
   }) : [];
   return out;
 }
-// v0.41.0: + edit_files (grava) e web_fetch (rede: pode levar dados do projeto para fora).
-const FERRAMENTAS_PERIGOSAS = new Set(['write_file', 'edit_file', 'edit_files', 'run_shell', 'web_fetch']);
+// v0.41.0: + edit_files (grava) e web_fetch (rede: pode levar dados do projeto para fora). v0.112.0: + pesquisar (o texto da busca sai).
+const FERRAMENTAS_PERIGOSAS = new Set(['write_file', 'edit_file', 'edit_files', 'run_shell', 'web_fetch', 'pesquisar']);
 function riscosDoWorkflow(w) {
   const r = [];
   for (const x of (w && w.steps) || []) {

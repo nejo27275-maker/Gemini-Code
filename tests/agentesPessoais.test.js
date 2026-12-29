@@ -82,6 +82,11 @@ test('ferramentas: presets, lista, "todas", MCP, sem repetição e sem as do pr�
   assert.equal(pa.presetDe([...pa.PRESETS.leitura].reverse()), 'leitura');
   assert.equal(pa.presetDe(['read_file']), 'personalizado');
   assert.equal(pa.presetDe(null), 'completo');
+  // v0.112.0: um aliado criado antes da busca na internet continua sendo do mesmo preset, sem ganhar a ferramenta sozinho
+  const deAntes = pa.PRESETS.pesquisa.filter((t) => t !== 'pesquisar');
+  assert.equal(pa.presetDe(deAntes), 'pesquisa');
+  assert.equal(pa.semABusca(deAntes), true);
+  for (const lista of [null, [], pa.PRESETS.pesquisa, pa.PRESETS.saude, pa.PRESETS.leitura, ['read_file']]) assert.equal(pa.semABusca(lista), false);
 });
 
 test('definição estragada ou com nome trocado aparece como erro na lista, sem derrubar as outras', () => {

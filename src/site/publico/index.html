@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-espera>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -36,13 +36,13 @@
 
   <main class="palco">
     <canvas id="orbe" class="orbe" aria-hidden="true"></canvas>
-    <div class="hud">
+    <div class="hud espera" data-visita>
       <p id="estado" class="estado" role="status" aria-live="polite">Toque no microfone para falar</p>
       <p id="ouvido" class="ouvido"></p>
     </div>
   </main>
 
-  <section id="painel" class="painel" hidden>
+  <section id="painel" class="painel espera" hidden data-visita="mostra">
     <p id="alerta" class="alerta" hidden></p>
     <div id="resposta" class="resposta" aria-live="polite"></div>
     <div id="midias" class="midias" hidden></div>

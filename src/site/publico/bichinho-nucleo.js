@@ -586,6 +586,38 @@
     return (Array.isArray(formas) ? formas : []).map(fazer).filter(Boolean);
   }
 
+  /** As partículas de um efeito, cada uma no lugar dela. */
+  const desenharEfeito = (doc, efeito, semente) => particulasDoEfeito(efeito, semente).map((p) => {
+    const lugar = doc.createElementNS(SVG_NS, 'g');
+    lugar.setAttribute('transform', p.transform);
+    const mexe = doc.createElementNS(SVG_NS, 'g');
+    mexe.setAttribute('class', `part mexe-${p.mexe} atraso-${p.atraso}`);
+    for (const x of construir(doc, p.forma)) mexe.appendChild(x);
+    lugar.appendChild(mexe);
+    return lugar;
+  });
+  /**
+   * O bichinho inteiro: o <svg> com as três camadas (o fundo, ele e os efeitos). `vestir(anim, { cor, enfeite, falando })`
+   * troca o que aparece. v0.112.0: a montagem da versão web usa a mesma função para ele já vir desenhado na página.
+   */
+  function svgDoTuim(doc) {
+    const novo = (tag, classe) => { const e = doc.createElementNS(SVG_NS, tag); if (classe) e.setAttribute('class', classe); return e; };
+    const svg = novo('svg');
+    for (const [k, v] of [['viewBox', '0 0 200 200'], ['aria-hidden', 'true'], ['focusable', 'false']]) svg.setAttribute(k, v);
+    const fundo = novo('g', 'fundo');
+    const tuim = novo('g');
+    const efeitos = novo('g', 'efeitos');
+    for (const x of construir(doc, formaDoTuim().fundo)) fundo.appendChild(x);
+    for (const x of [fundo, tuim, efeitos]) svg.appendChild(x);
+    function vestir(anim, { cor, enfeite, falando = false }) {
+      svg.setAttribute('class', `tuim-svg cor-${cor} paleta-${anim.paleta}`);
+      tuim.setAttribute('class', `tuim corpo-${anim.corpo} vel-${anim.velocidade}${falando ? ' falando' : ''}`);
+      tuim.replaceChildren(...construir(doc, formaDoTuim({ olhos: anim.olhos, bico: anim.bico, enfeite }).corpo));
+      efeitos.replaceChildren(...desenharEfeito(doc, anim.efeito, anim.semente));
+    }
+    return { svg, vestir };
+  }
+
   // ---------------------------------------------------------------------------
   // Figurinhas e reações (para o chat; desenhos nossos)
   // ---------------------------------------------------------------------------
@@ -823,6 +855,6 @@
     figurinhaValida, partesComFigurinhas, figurinhasComoNome, svgDaFigurinha,
     comoTexto, numeroDe, linha, dobrar, nomeValido, temaDoTexto, temaDaConversa, nivelDe, estadoNovo, validarEstado,
     passarTempo, humorDe, agir, totalDeCombinacoes, sorteador, proximaAnimacao, formaDosOlhos, formaDoBico, formaDoTuim,
-    particulasDoEfeito, construir, ouviuONome, validarContexto, instrucaoDoBichinho, lerGuardado, paraCodigo, deCodigo,
+    particulasDoEfeito, construir, svgDoTuim, ouviuONome, validarContexto, instrucaoDoBichinho, lerGuardado, paraCodigo, deCodigo,
   });
 });
