@@ -60,14 +60,24 @@ const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
 // v0.107.0: "O que eu aprendi" fala com quem responde no chat (o estudo e a prova) e com a Wikipédia
 const CSP_APRENDIZADO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA}`);
 // v0.107.0: a página que responde o widget do Android (só dentro do APK: src/appWeb.js) fala com quem responde no chat, e
-// com mais ninguém (nem com a ponte do aparelho)
+// com mais ninguém (nem com a ponte do aparelho). v0.110.0: a página Aliados também (a IA que escreve a configuração)
 const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
 // v0.105.0: a página Aparelho (e o chat, acima) falam com a ponte do gemini-code no aparelho da pessoa (src/ponte.js), só no 127.0.0.1;
 // nenhuma outra página fala com o aparelho
 const CSP_APARELHO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${PONTE_LOCAL}`);
 const CSP_APP_APARELHO = `${CSP_APARELHO}; frame-ancestors 'none'`;
+// v0.110.0: a Oficina fala só com as duas listas de segurança (e só quando a pessoa marca a consulta): a de sites
+// perigosos da Cloudflare (vai só o nome do site) e a de senhas vazadas (vão só 5 letras do resumo da senha)
+const HOSTS_OFICINA = 'https://security.cloudflare-dns.com https://api.pwnedpasswords.com';
+const CSP_OFICINA = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src ${HOSTS_OFICINA}`);
+// v0.110.0: "Minha voz" fala com a ElevenLabs (a chave da pessoa) e com o Gemini (que confere a frase de autorização)
+const CSP_VOZ_CLONADA = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', 'connect-src https://generativelanguage.googleapis.com https://api.elevenlabs.io');
+// v0.110.0: os apps de estudo (src/web/estudoNaWeb.js): o CSS deles usa estilos escritos nos elementos
+const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
+const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
+const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -90,6 +100,9 @@ const PAGINAS_DO_SITE = Object.freeze({
   'aparelho.html': 'aparelho.html', // v0.105.0: a ponte segura com o gemini-code do aparelho (cada ação aprovada lá)
   'arquivos.html': 'arquivos.html', // v0.106.0: procurar segredos e a engenharia reversa, com o arquivo só no navegador
   'aprendizado.html': 'aprendizado.html', // v0.107.0: o que a IA aprendeu sozinha com a pessoa
+  'minha-voz.html': 'minha-voz.html', // v0.110.0: a cópia da própria voz (ElevenLabs), com a frase de autorização
+  'oficina.html': 'oficina.html', // v0.110.0: as ferramentas sem IA (golpe, senha, cofre, foto, holograma, vídeo, prancheta...)
+  'aliados.html': 'aliados.html', // v0.110.0: os aliados (agentes com papel, memória e arquivos próprios)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -100,18 +113,29 @@ const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'r
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
 // v0.105.0: as outras IAs no chat e no modo voz; v0.106.0: e as ferramentas que rodam no site (com o modelo 3D, que usa o
 // pouco do Node do node-web.js: ele vem logo depois do carregador, antes dos pacotes)
-const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'model3d-web.js']);
+// v0.108.0: o modelo 3D (model3d-web.js, ~100 KB) não vai numa tag: a página só baixa quando a IA chama o model3d (o
+// service worker já guardou), e a declaração dele vem pronta no ferramentas-web.js (a página abre mais leve)
+const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js']);
 const APRENDER_WEB = Object.freeze(['aprender-nucleo.js', 'web-aprender.js']); // v0.107.0: aprender sozinha
+const EXTRAS_WEB = Object.freeze(['web-extras.js']); // v0.110.0: as ferramentas grandes do chat (o código, extras-web.js, só vem quando a IA chama uma)
+const ALIADOS_WEB = Object.freeze(['web-aliados.js']); // v0.110.0: os aliados (as regras, aliados-web.js, só vêm quando há um)
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  'index.html': [...IAS_WEB, ...APRENDER_WEB], 'chat.html': [...IAS_WEB, ...APRENDER_WEB], 'voz.html': [...IAS_WEB, ...APRENDER_WEB], 'arquivos.html': ARQUIVOS_WEB,
+  'index.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'chat.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'voz.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'arquivos.html': ARQUIVOS_WEB,
   'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
+  'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB],
+  'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'], // v0.110.0
+  'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'], // v0.110.0
   'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
-const OUTROS = Object.freeze(['previa.html', 'previa.js']);
+// v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
+// v0.110.0: e as regras dos aliados, só quando a pessoa tem um
+// v0.110.0: e as ferramentas grandes (e os núcleos delas), só quando a IA chama uma
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
+  'efeitos-nucleo.js', 'treino-nucleo.js', 'markdown-nucleo.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
   'treino/index.js': path.join(RAIZ, 'treino', 'index.js'), 'futebol.js': path.join(RAIZ, 'futebol.js'),
@@ -151,6 +175,21 @@ const MODULOS_DOS_ARQUIVOS = Object.freeze(Object.fromEntries([
   'reversa/index.js', 'reversa/arquivo.js', 'reversa/elf.js', 'reversa/pe.js', 'reversa/zip.js', 'reversa/android.js', 'reversa/jar.js',
   'crc32.js', 'securityScan.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
+// v0.110.0: as regras dos aliados do celular (aliados-web.js). O nome leva "aliados/" para os módulos vazios (a
+// configuração e as sessões do celular) valerem só para eles
+const MODULOS_DOS_ALIADOS = Object.freeze(Object.fromEntries([
+  'personalAgents.js', 'code-ia/tokenizer.js', 'securityScan.js', 'ui/textoSeguro.js',
+].map((n) => [`aliados/${n}`, path.join(RAIZ, n)])));
+// v0.110.0: as ferramentas sem IA da página Oficina (oficina-web.js), com o nome separado pelo mesmo motivo
+const MODULOS_DA_OFICINA = Object.freeze(Object.fromEntries([
+  'protecao/comum.js', 'protecao/golpes.js', 'protecao/senha.js', 'ui/textoSeguro.js', 'holograma.js', 'crc32.js', 'telefone.js', 'agenda.js',
+  'futebol.js', 'criador.js', 'code-ia/model.js', 'code-ia/tokenizer.js',
+].map((n) => [`oficina/${n}`, path.join(RAIZ, n)])));
+// v0.110.0: as ferramentas grandes do chat (extras-web.js): o futebol, a academia, a música, o vídeo com IA, o telefone e o golpe
+const MODULOS_DOS_EXTRAS = Object.freeze(Object.fromEntries([
+  'futebol.js', 'academia.js', 'datas.js', 'treino/index.js', 'tools/futebolTools.js', 'tools/academiaTools.js', 'tools/musicaTools.js',
+  'modelosDeMidia.js', 'securityScan.js', 'ui/textoSeguro.js', 'telefone.js', 'protecao/comum.js', 'protecao/golpes.js',
+].map((n) => [`extras/${n}`, path.join(RAIZ, n)])));
 const MODULOS_DO_3D = Object.freeze(Object.fromEntries([
   'model3d.js', 'model3dPrevia.js', 'png.js', 'crc32.js', 'ui/textoSeguro.js', 'tools/model3dTools.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
@@ -267,11 +306,90 @@ function skillsEmbutidas() {
   }
   return out;
 }
+/** v0.108.0: a declaração do model3d (a mesma do celular), pronta, para o chat oferecer sem carregar o modelo 3D. */
+function declaracaoDo3d() {
+  const d = require('./tools/model3dTools').declarations.find((x) => x.name === 'model3d');
+  return { name: d.name, description: d.description, parameters: d.parameters };
+}
+/** v0.110.0: as declarações do futebol, da academia e da música (as do celular), prontas pelo mesmo motivo. */
+const declaracoesDosExtras = () => Object.fromEntries(['futebol', 'academia', 'musica'].map((n) => {
+  const d = require(`./tools/${n}Tools`).declarations[0];
+  return [n, { name: d.name, description: d.description, parameters: d.parameters }];
+}));
 const pacoteDasFerramentas = () => pacote('ferramentas-web.js', MODULOS_DAS_FERRAMENTAS, {
+  'tools/extrasDeclaracoes.js': `module.exports = ${JSON.stringify(declaracoesDosExtras())};`,
   'skills/embutidas.js': `module.exports = ${JSON.stringify(skillsEmbutidas())};`,
+  'tools/model3dDeclaracao.js': `module.exports = ${JSON.stringify(declaracaoDo3d())};`,
 });
 /** v0.106.0: a reversa e os segredos para a página Arquivos (src/web/publico/arquivos-web.js). */
 const pacoteDosArquivos = () => pacote('arquivos-web.js', MODULOS_DOS_ARQUIVOS);
+/** v0.110.0: os aliados para a web (src/web/publico/aliados-web.js): as regras do celular, os prontos e os textos da página. */
+const pacoteDosAliados = () => pacote('aliados-web.js', MODULOS_DOS_ALIADOS, {
+  async_hooks: 'exports.AsyncLocalStorage = class { run(_, fn) { return fn(); } getStore() { return undefined; } };', // (as ferramentas do aliado na web não usam)
+  'aliados/config.js': "module.exports = { ALIADOS_DIR: '/web/aliados', HOME_DIR: '/web', loadConfig: () => ({}) };",
+  'aliados/jsonStore.js': 'module.exports = { lerJson(c, v, vazio) { return vazio(); }, escreverJson() { throw new Error("na versão web, os aliados ficam no cofre do navegador"); } };',
+  'aliados/sessions.js': 'module.exports = { createSessionStore() { throw new Error("na versão web, as conversas ficam na lista do chat"); } };',
+  'aliados/textos.js': `module.exports = ${JSON.stringify({
+    prontos: require('./aliadosProntos').aliadosProntos(),
+    presets: require('./personalAgentCommands').DESCRICAO_PRESETS,
+    ferramentas: require('./tools').nomesNativos().filter((n) => !require('./personalAgents').FERRAMENTAS_DO_AGENTE.includes(n)),
+  })};`,
+});
+// ler um nome de site com letras especiais (o domainToUnicode do Node; RFC 3492)
+const URL_NA_WEB = `exports.domainToUnicode = (host) => host.split('.').map((p) => {
+  if (!p.startsWith('xn--')) return p;
+  const s = p.slice(4); const fim = s.lastIndexOf('-'); const saida = fim > 0 ? Array.from(s.slice(0, fim)) : [];
+  let n = 128; let i = 0; let peso = 72;
+  for (let k = fim > 0 ? fim + 1 : 0; k < s.length;) {
+    const antes = i; let w = 1;
+    for (let b = 36; ; b += 36) {
+      const c = s.charCodeAt(k++); const d = c >= 97 && c <= 122 ? c - 97 : c >= 48 && c <= 57 ? c - 22 : -1;
+      if (d < 0) return p;
+      i += d * w; const t = b <= peso ? 1 : b >= peso + 26 ? 26 : b - peso;
+      if (d < t) break;
+      w *= 36 - t;
+    }
+    let delta = antes === 0 ? Math.floor((i - antes) / 700) : (i - antes) >> 1; const tam = saida.length + 1; delta += Math.floor(delta / tam);
+    let b = 0; while (delta > 455) { delta = Math.floor(delta / 35); b += 36; }
+    peso = b + Math.floor((36 * delta) / (delta + 38)); n += Math.floor(i / tam); i %= tam;
+    if (n > 0x10ffff) return p;
+    saida.splice(i++, 0, String.fromCodePoint(n));
+  }
+  return saida.join('');
+}).join('.');`;
+/** v0.110.0: a Oficina para a web (src/web/publico/oficina-web.js): as ferramentas sem IA e o que o code-ia sabe. */
+const pacoteDaOficina = () => pacote('oficina-web.js', MODULOS_DA_OFICINA, {
+  // o Node traz estes dois; aqui, só o que as ferramentas usam
+  url: URL_NA_WEB,
+  http: '/* o servidor do criador é só do celular */',
+  'oficina/config.js': "module.exports = { HOME_DIR: '/web' };",
+  // a agenda: a página lê do cofre, põe aqui e guarda de volta o que mudou
+  'oficina/jsonStore.js': `const m = { valor: null, mudou: false }; module.exports = { _agenda: m,
+  lerJson(c, ok, vazio) { return m.valor && ok(m.valor) ? JSON.parse(JSON.stringify(m.valor)) : vazio(); },
+  escreverJson(c, d) { m.valor = JSON.parse(JSON.stringify(d)); m.mudou = true; } };`,
+  'oficina/code-ia/seed.js': `module.exports = ${JSON.stringify(fs.readdirSync(path.join(RAIZ, 'code-ia', 'seed')).filter((n) => /^[a-z0-9-]+\.md$/.test(n)).sort()
+    .map((n) => ({ nome: n, texto: fs.readFileSync(path.join(RAIZ, 'code-ia', 'seed', n), 'utf8') })))};`,
+});
+/**
+ * v0.110.0: as ferramentas grandes do chat (src/web/publico/extras-web.js). O que elas gravariam no celular fica na
+ * memória da página; a chave só existe em "config" enquanto o pedido ao Google corre.
+ */
+const pacoteDosExtras = () => pacote('extras-web.js', MODULOS_DOS_EXTRAS, {
+  url: URL_NA_WEB,
+  // o "global" do Node: só o fetch. O navegador não deixa ler um redirecionamento; ele segue, e a CSP só deixa o do Google
+  'extras/rede.js': "exports.fetch = (u, o) => window.fetch(u, o && o.redirect === 'manual' ? { ...o, redirect: 'follow' } : o);",
+  'extras/tools/mediaTools.js': `const global = require('../rede');\n${textoDe(RAIZ, 'tools/mediaTools.js')}`,
+  'extras/musica/lyria.js': `const global = require('../rede');\n${textoDe(RAIZ, 'musica/lyria.js')}`,
+  'extras/config.js': "let chave = ''; module.exports = { HOME_DIR: '/web', _usar(c) { chave = c; }, loadConfig: () => ({ apiKey: chave }) };",
+  'extras/caminhos.js': "module.exports = { paraMostrar: () => 'na conversa', abrirSemLink() { throw new Error('sem disco na versão web'); } };",
+  'extras/midiaGerada.js': 'module.exports = { registrar() {} };',
+  'extras/emAndamento.js': 'module.exports = { acompanharTarefa: () => ({ fim() {} }) };',
+  'extras/tools/protectedPaths.js': 'module.exports = { isProtected: () => false, isSecret: () => false };',
+  'extras/musica/arquivos.js': `const novos = []; module.exports = { _novos: novos, pastaDeSaida: () => '/web', pastaDasMusicas: () => '/web', nomeDeArquivo: () => 'instrumental',
+  gravarNovos(d, n, lista) { return lista.map(([ext, bytes]) => { novos.push({ ext: ext.slice(1), bytes }); return d + '/' + n + ext; }); } };`,
+});
+/** v0.110.0: as regras de "Minha voz" (src/web/publico/voz-web.js). */
+const pacoteDaVoz = () => pacote('voz-web.js', { 'voz/vozClonada.js': path.join(RAIZ, 'vozClonada.js') });
 /** v0.106.0: o modelo 3D para o chat (src/web/publico/model3d-web.js). */
 const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
 
@@ -281,11 +399,11 @@ const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.
 /**
  * O service worker (src/web/publico/web-sw.js) com a versão e os arquivos. v0.107.0: cada endereço vai com o resumo do
  * arquivo (SHA-256, os 16 primeiros bytes), e a versão leva o resumo da lista: um arquivo diferente é outra versão, mesmo
- * sem mudar o número dela (o navegador nunca mistura as duas).
+ * sem mudar o número dela (o navegador nunca mistura as duas). A 404.html fica fora: o endereço dela sempre responde 404.
  */
 function trabalhadorDoSite(arquivos) {
   const resumo = (x) => crypto.createHash('sha256').update(x).digest('hex').slice(0, 32);
-  const lista = Object.fromEntries(Object.entries(arquivos).map(([nome, corpo]) => [enderecoDe(nome), resumo(corpo)]));
+  const lista = Object.fromEntries(Object.entries(arquivos).filter(([nome]) => nome !== '404.html').map(([nome, corpo]) => [enderecoDe(nome), resumo(corpo)]));
   let sw = textoDe(PUBLICO_WEB, 'web-sw.js');
   sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(`${VERSAO}-${resumo(JSON.stringify(lista)).slice(0, 12)}`)};\n`, 'web-sw.js');
   sw = trocarUmaVez(sw, 'const ARQUIVOS = {}; // webapp exportar: os endereços do site, cada um com o resumo do arquivo\n', `const ARQUIVOS = ${JSON.stringify(lista)};\n`, 'web-sw.js');
@@ -314,6 +432,10 @@ function arquivosDaWeb() {
     'ferramentas-web.js': pacoteDasFerramentas,
     'arquivos-web.js': pacoteDosArquivos,
     'model3d-web.js': pacoteDo3d,
+    'aliados-web.js': pacoteDosAliados,
+    'oficina-web.js': pacoteDaOficina,
+    'extras-web.js': pacoteDosExtras,
+    'voz-web.js': pacoteDaVoz,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
@@ -327,7 +449,11 @@ function arquivosDaWeb() {
     else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
   }
   for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
+  // os dois apps de estudo (v0.110.0)
+  Object.assign(arquivos, ESTUDO_NA_WEB.arquivosDoEstudo(cspDoEndereco));
+  for (const nome of ESTUDO_NA_WEB.MOTOR_DO_APP) if (arquivos[nome] === undefined) arquivos[nome] = ler(PUBLICO_WEB, nome);
   arquivos['sw.js'] = trabalhadorDoSite(arquivos);
+  arquivos['404.html'] = textoDe(PUBLICO_WEB, '404.html'); // Vercel, Netlify, Cloudflare e GitHub Pages mostram esta num endereço errado (fora da lista do sw.js: ela sempre vem com o status 404)
   return arquivos;
 }
 
@@ -335,7 +461,7 @@ function arquivosDaWeb() {
 // frame-ancestors, que a meta não aceita); a Vercel lê o vercel.json do repositório (o mesmo, em configDaVercel); o
 // GitHub Pages não lê nada disso (por isso a página também se recusa a rodar dentro de outro site, por conta própria) e
 // precisa do .nojekyll para servir tudo como está. Cada endereço recebe uma CSP só: a das páginas ou a da prévia.
-const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web'];
+const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web', ...ENDERECOS_ESTUDO];
 const CABECALHOS_DA_PAGINA = (endereco = '') => {
   const e = endereco; // '' = uma página qualquer (a CSP de sempre)
   const csp = cspDoEndereco(e);
@@ -387,7 +513,8 @@ rodam com a página Automações aberta), os plugins (cada um abre na página de
 e mais, com as suas chaves) e o editor de vídeo e áudio (cortar, o som e as legendas, que a IA escreve pelo som). Os
 comandos, os arquivos, o adb, o pendrive e o telefone chegam pela página Aparelho, com o gemini-code instalado no seu
 computador ou celular ("gemini-code ponte --origem ESTE-SITE"): cada pedido só roda depois do seu "s" no terminal de
-lá. Os aliados ficam só no gemini-code do Termux.
+lá. Os aliados, a Oficina (golpe, senha, cofre de arquivos, foto, holograma, agenda...), "Minha voz" e os apps de estudo
+Estudo Gamer e Missão Saber também rodam aqui (v0.110.0).
 Sozinha, a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
 ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos, ouve os áudios e vê os vídeos que
@@ -481,7 +608,8 @@ function arquivoDoEndereco(arquivos, caminho) {
 /** Os cabeçalhos de um arquivo servido (os mesmos do _headers e do vercel.json). */
 function cabecalhosDe(nome) {
   const cab = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin' };
-  if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
+  if (nome === '404.html') cab['content-security-policy'] = "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  else if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
   else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA(enderecoDe(nome))) cab[k.toLowerCase()] = v;
   if (nome === 'previa.js') cab['cross-origin-resource-policy'] = 'cross-origin';
   return cab;
@@ -508,10 +636,11 @@ function criarServidor(arquivos = arquivosDaWeb()) {
       fs.createReadStream(f.caminho).on('error', () => res.destroy()).pipe(res);
       return;
     }
-    const nome = arquivoDoEndereco(arquivos, caminho);
-    if (!nome) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
+    const achado = arquivoDoEndereco(arquivos, caminho);
+    const nome = achado || '404.html';
+    if (arquivos[nome] === undefined) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
     const corpo = Buffer.from(arquivos[nome]);
-    res.writeHead(200, { 'content-type': TIPOS[path.extname(nome)] || 'application/octet-stream', 'content-length': corpo.length, ...cabecalhosDe(nome) });
+    res.writeHead(achado && nome !== '404.html' ? 200 : 404, { 'content-type': TIPOS[path.extname(nome)] || 'application/octet-stream', 'content-length': corpo.length, ...cabecalhosDe(nome) });
     res.end(req.method === 'HEAD' ? undefined : corpo);
   });
 }
@@ -573,5 +702,5 @@ module.exports = {
   CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
-  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET,
+  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
 };

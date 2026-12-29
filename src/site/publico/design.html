@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#18181b">
+<meta name="theme-color" content="#0e1226">
 <meta name="gc-modo" content="site">
 <title>Gemini Code — Design</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="/icone-192.png">
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/design.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -92,9 +93,11 @@
   </main>
 
   <aside id="painel" class="painel" aria-label="Propriedades e camadas">
-    <div class="abas" role="tablist">
+    <div class="abas">
+      <div class="abas-lista" role="tablist" aria-label="Painel">
       <button id="aba-btn-prop" class="aba" type="button" role="tab" aria-selected="true" data-aba="propriedades">Propriedades</button>
       <button id="aba-btn-camadas" class="aba" type="button" role="tab" aria-selected="false" data-aba="camadas">Camadas</button>
+      </div>
       <button id="btn-painel" class="botao icone recolher" type="button" title="Mostrar ou esconder o painel" aria-label="Mostrar ou esconder o painel" aria-expanded="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>

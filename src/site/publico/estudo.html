@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#065f46">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Modo de estudo</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-estudo-192.png">
 <link rel="apple-touch-icon" href="/icone-estudo-192.png">
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/estudo.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -45,6 +46,9 @@
       <button id="aba-foco" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-foco">Foco</button>
       <button id="aba-progresso" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-progresso">Progresso</button>
     </div>
+
+    <!-- v0.110.0: os dois apps de estudo em forma de jogo (na versão web) -->
+    <p class="explica" data-so-web hidden>Prefere estudar jogando? <a href="/estudo-gamer">Estudo Gamer</a> (5º ano) e <a href="/missao-saber">Missão Saber</a> (30 assuntos).</p>
 
     <!-- os cartões (flashcards) com revisão espaçada -->
     <section id="painel-cartoes" class="painel" role="tabpanel" aria-labelledby="aba-cartoes">

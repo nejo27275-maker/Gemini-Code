@@ -3,7 +3,7 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
-const CACHE = 'gemini-code-0.107.0';
+const CACHE = 'gemini-code-0.110.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)
@@ -20,8 +20,9 @@ const ARQUIVOS = ['/comandos-chat.js', '/chat', '/chat.js', '/chat.css', '/', '/
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css', '/aprendizado', '/aprendizado.js', '/aprendizado.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',
   '/descricao-nucleo.js', '/efeitos-nucleo.js', '/estudo', '/estudo.js', '/estudo.css', '/estudo-nucleo.js', '/modos-nucleo.js', '/aovivo', '/aovivo.js', '/aovivo.css', '/aovivo-nucleo.js', '/editor', '/editor.js', '/editor.css', '/editor-nucleo.js', '/aparelho', '/aparelho.js', '/arquivos', '/arquivos.js', '/arquivos.css',
+  '/aliados', '/aliados.js', '/aliados.css', '/oficina', '/oficina.js', '/oficina.css', '/oficina-midia.js', '/cofre-nucleo.js',
   '/bichinho', '/bichinho.js', '/bichinho.css', '/bichinho-nucleo.js', '/tuim.css',
-  '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css',
+  '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css', '/sistema.css',
   '/dia', '/dia.js', '/dia.css', '/chaves', '/chaves.js', '/chaves.css',
   '/cameras', '/cameras.js', '/cameras.css',
   '/funcoes', '/funcoes.js', '/funcoes.css', '/funcoes-nucleo.js',
@@ -48,4 +49,15 @@ self.addEventListener('fetch', (e) => {
   }).catch(() => caches.match(url.pathname).then((r) => r || new Response('O gemini-code não está rodando neste aparelho.', {
     status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' },
   }))));
+});
+
+// v0.110.0: tocar na notificação traz a página que já está aberta; sem nenhuma, abre o endereço dela (só daqui de dentro)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const pedido = String((e.notification.data && e.notification.data.abrir) || '/chat');
+  const abrir = /^\/[a-z0-9-]*$/.test(pedido) ? pedido : '/chat';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((abas) => {
+    const aba = abas.find((a) => new URL(a.url).pathname === abrir) || abas[0];
+    return aba ? aba.focus() : self.clients.openWindow(abrir);
+  }).catch(() => {}));
 });

@@ -488,7 +488,7 @@ test('site --modo: só um modo do chat (ou normal); o resto é recusado antes de
   const bin = path.join(REPO, 'bin', 'gemini-code.js');
   const r = spawnSync(process.execPath, [bin, 'site', '--modo', 'hacker'], { encoding: 'utf8', env: { ...process.env, GEMINI_API_KEY: '' } });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /modo desconhecido\. Os modos: normal, medicina, cyber\./);
+  assert.match(r.stderr, /modo desconhecido\. Os modos: normal, medicina, cyber, ciencia\./);
   const semValor = spawnSync(process.execPath, [bin, 'site', '--modo'], { encoding: 'utf8' });
   assert.equal(semValor.status, 1);
   assert.match(semValor.stderr, /--modo precisa de um valor/);
@@ -504,7 +504,7 @@ test('design app: o criador sozinho para o iPhone — caminhos relativos, CSP co
   assert.equal(r.codigo, 0, JSON.stringify(r.linhas));
   const arqs = fs.readdirSync(dest).sort();
   assert.deepEqual(arqs, ['LEIA-ME.txt', 'comum.js', 'design-nucleo.js', 'design.css', 'design.js', 'escrita.css', 'formula-nucleo.js', 'icone-192.png', 'icone-512.png',
-    'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'markdown-nucleo.js', 'sw.js']);
+    'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'markdown-nucleo.js', 'sistema.css', 'sw.js']);
   const html = fs.readFileSync(path.join(dest, 'index.html'), 'utf8');
   assert.match(html, /<meta name="gc-modo" content="sozinho">/);
   assert.match(html, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/);

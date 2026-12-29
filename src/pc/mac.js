@@ -313,7 +313,9 @@ function teclas(mods, tecla) {
 // ---------------------------------------------------------------------------
 
 const semPermissao = () => `o macOS não deixou. Em Ajustes do Sistema › Privacidade e Segurança, ligue ${quemLigar()} em Acessibilidade, Automação e Gravação de Tela, e tente de novo.`;
-const explicar = (e) => (/not allowed assistive|assistive access|-1719|-25211|-1743|Not authori[sz]ed|not allowed to send keystrokes|1002/i.test(e) ? semPermissao() : e.replace(/^\d+:\d+: execution error: (?:Error: )*/, '').replace(/ \(-?\d+\)$/, ''));
+// o -1719 vem em dois casos: a permissão que falta e a janela que já fechou (o número dela na lista não existe mais)
+const JA_FECHOU = /Invalid index|Índice inválido|Can.t get window/i;
+const explicar = (e) => (/not allowed assistive|assistive access|-25211|-1743|Not authori[sz]ed|not allowed to send keystrokes|1002/i.test(e) || (/-1719/.test(e) && !JA_FECHOU.test(e)) ? semPermissao() : JA_FECHOU.test(e) ? 'essa janela já não está aberta: veja a lista das janelas de novo.' : e.replace(/^\d+:\d+: execution error: (?:Error: )*/, '').replace(/ \(-?\d+\)$/, ''));
 async function ler(c, passo, o) { const r = await c.rodar(passo, o); if (!r.ok) throw new Error(explicar(r.erro)); return r.saida.trim(); }
 const fazer = async (c, passo, o) => { await ler(c, passo, o); };
 const json = async (c, passo, o) => JSON.parse((await ler(c, passo, o)) || 'null');

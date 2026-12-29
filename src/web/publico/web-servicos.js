@@ -273,7 +273,13 @@
   }
   function notificar(titulo, texto, tag) {
     if (!notificacoesLigadas()) return false;
-    try { new window.Notification(limpo(titulo, 80) || 'Gemini Code', { body: limpo(texto, 300), tag, icon: '/icone-192.png' }); return true; } catch { return false; }
+    const opcoes = { body: limpo(texto, 300), tag, icon: '/icone-192.png' };
+    const nome = limpo(titulo, 80) || 'Gemini Code';
+    try { new window.Notification(nome, opcoes); return true; } catch { /* o Chrome do Android só deixa pelo service worker */ }
+    const sw = typeof navigator === 'object' && navigator.serviceWorker;
+    if (!sw || !sw.controller) return false;
+    sw.getRegistration().then((r) => r && r.showNotification(nome, opcoes)).catch(() => {});
+    return true;
   }
 
   // O agendador: a cada 30 segundos, as rotinas de uma vez que já passaram da hora. Um lembrete atrasado mais de 2 horas
@@ -474,12 +480,15 @@
   const PAGINA_DO_PLUGIN = Object.freeze(Object.assign(Object.create(null), {
     biblia: '/biblia', biblia_plano: '/biblia', estudo: '/estudo', xadrez: '/xadrez', musica: '/musica', design: '/design',
     futebol: '/treino', academia: '/treino', google: '/dia', automacao: '/automacoes', video: '/editor', imagem: '/chat',
+    // v0.110.0: e os que passaram a funcionar aqui: numa página, ou no chat (com o pedido já escrito, sem mandar)
+    saude: '/chat?modo=medicina', telefone: '/oficina?aba=telefone', reversa: '/arquivos', security_scan: '/arquivos', compras: '/chat#pedido=Põe na minha lista de compras: ',
+    desafio: '/chat#pedido=Cria um desafio de 30 dias de ', model3d: '/chat#pedido=Cria um modelo 3D de ', audio: '/chat#pedido=Grava um áudio com a voz da IA dizendo: ',
   }));
   function rotaPlugins(acao) {
     if (acao === 'lista') {
       const P = mod('plugins.js');
       const plugins = P.lista({ loadConfig: () => ({ ferramentasExtras: [] }) }).map((p) => {
-        const pagina = PAGINA_DO_PLUGIN[p.id];
+        const pagina = PAGINA_DO_PLUGIN[p.id] && PAGINA_DO_PLUGIN[p.id].replace(/#pedido=(.*)$/, (_, t) => `#pedido=${encodeURIComponent(t)}`);
         return { ...p, ligado: false, web: pagina ? { pagina } : { aparelho: true } };
       });
       return json(200, { plugins, conectores: [], skills: [], aliados: [], trocaDeAliado: false, aliado: '', web: true });
@@ -787,7 +796,7 @@
   // escolhida responde no chat, no modo voz e no widget do Android; as imagens, o Meu dia e as outras páginas continuam
   // com o Gemini. Uma empresa que não aceita pedidos direto do navegador dá um erro claro.
   // ---------------------------------------------------------------------------
-  const PAGINAS_DA_OUTRA_IA = /^\/(?:|chat|voz|widget|aprendizado|index\.html|chat\.html|voz\.html|widget\.html|aprendizado\.html)$/; // (v0.107.0: o estudo põe à prova quem responde)
+  const PAGINAS_DA_OUTRA_IA = /^\/(?:|chat|voz|widget|aprendizado|aliados|index\.html|chat\.html|voz\.html|widget\.html|aprendizado\.html|aliados\.html)$/; // (v0.107.0: o estudo põe à prova quem responde)
   const MAX_TENTATIVAS_IA = 10;
   const MAX_MODELOS = 2000;
   let cfgIas = { iaChaves: {}, iaModelos: {}, provider: '' };
@@ -917,6 +926,7 @@
   // src/escolhaDeModelo.js do aparelho. Na web a escolha mora em dois lugares, os dois no cofre: os ajustes (o modelo do
   // Gemini e o Ultra) e o "ias-web" (a outra IA do Normal e o modelo de cada uma).
   // ---------------------------------------------------------------------------
+  const VALIDADE_DO_CATALOGO_MS = 12 * 60 * 60 * 1000;
   const escolhaDeModelo = () => { I(); return mod('escolhaDeModelo.js'); };
   /** A config como a do aparelho (sem a chave do Gemini: só se há uma), para o escolhaDeModelo.js. */
   async function cfgDaEscolha() {
@@ -953,6 +963,21 @@
       }
       // a lista da chave do Gemini também diz quem é o automático de agora (o Flash e o Pro mais novos)
       return json(200, { ia: id, modelos: modelos.slice(0, MAX_MODELOS), total: modelos.length, ...(id === 'gemini' ? { estado: E.estado(cfg, await automaticosDaChave()) } : {}) });
+    }
+    if (rota === 'catalogo') {
+      // v0.109.0: os modelos das IAs que ainda não têm chave, de um catálogo público (sem chave nenhuma no pedido). Fica
+      // guardado neste navegador por 12 horas; sem internet, vale o último lido.
+      const guardado = await B.dados.ler('catalogo-ias').catch((e) => { if (e && e.trancado) throw e; return null; });
+      const serve = objeto(guardado) && Array.isArray(guardado.itens) && guardado.itens.length > 0;
+      if (serve && corpo.forcar !== true && Date.now() - Number(guardado.em) < VALIDADE_DO_CATALOGO_MS) return json(200, E.catalogo(cfg, guardado));
+      try {
+        const novo = await I().catalogoPublico({ fetchFn: buscarNaIa, forcar: corpo.forcar === true });
+        await B.dados.guardar('catalogo-ias', novo).catch((e) => { if (e && e.trancado) throw e; /* sem espaço: só não guarda */ });
+        return json(200, E.catalogo(cfg, novo));
+      } catch (e) {
+        if (e && e.trancado) throw e;
+        return serve ? json(200, E.catalogo(cfg, guardado)) : json(502, { erro: limpo(e && e.message) || 'não deu para ler o catálogo das outras IAs agora' });
+      }
     }
     if (rota === 'escolher') {
       const p = E.planejar(corpo.modo, corpo.valor, cfg);
@@ -1194,7 +1219,22 @@
   // ---------------------------------------------------------------------------
   const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
   const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
-  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d']);
+  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d', 'audio',
+    'futebol', 'academia', 'musica', 'video', 'telefone', 'golpe', 'apresentacao', 'documento']); // v0.110.0: as do web-extras.js
+  // v0.108.0: a voz da IA (o "audio" do celular grava um WAV com o espeak; aqui o modelo de voz do Gemini, com a chave
+  // da pessoa). Só as vozes prontas do Google: nunca a voz de alguém
+  const VOZES_DO_GOOGLE = Object.freeze(['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
+    'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird',
+    'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat']);
+  const FALAR = Object.freeze({
+    name: 'audio',
+    description: 'Transforma um texto em fala com a voz de IA do Gemini (a chave da pessoa) e entrega um arquivo WAV: a pessoa ouve na conversa e baixa pelo botão. Use quando ela pedir um áudio, uma narração, uma locução ou para ouvir um texto gravado. São só as vozes prontas do Google: nunca imite a voz de uma pessoa real. Na chave grátis a voz pode não estar disponível; se der erro de cota, diga isso.',
+    parameters: { type: 'object', properties: {
+      texto: { type: 'string', description: 'O texto que vai ser falado, exatamente como deve soar (até 5000 letras)' },
+      voz: { type: 'string', enum: VOZES_DO_GOOGLE, description: 'Uma das vozes prontas do Google (opcional; Kore é firme, Puck é animada, Charon é informativa, Aoede é leve)' },
+      estilo: { type: 'string', description: 'Como falar, em poucas palavras (opcional), por exemplo "alegre e devagar" ou "como um narrador de documentário"' },
+    }, required: ['texto'] },
+  });
   const SO_NO_MODO = Object.freeze(Object.assign(Object.create(null), { saude_registrar: 'medicina', saude_consultar: 'medicina' }));
   const DELEGAR = Object.freeze({
     name: 'delegate_task',
@@ -1245,16 +1285,60 @@
   }
   function fusoDoNavegador() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; } catch { return 'America/Sao_Paulo'; } }
   /** As declarações das ferramentas que rodam aqui (as do celular), para o modo da conversa; [] sem o pacote. */
-  function ferramentasDoSite({ modo = '' } = {}) {
+  // v0.108.0: o modelo 3D (a maior declaração: ~4.400 letras, um terço do que vai junto) só vai quando a conversa fala
+  // dele (a fala de agora, uma das últimas falas da pessoa ou uma chamada a ele que já está na conversa). Cada declaração
+  // custa tokens em TODO pedido. As outras (compras, desafios, tarefas, subagente, skills; a saúde no modo medicina) são
+  // pequenas e vão sempre, para a IA nunca dizer que não sabe anotar uma compra ou marcar um desafio.
+  const PEDE_O_ASSUNTO = Object.freeze(Object.assign(Object.create(null), {
+    audio: /[áa]udio|\bvoz\b|vozes|narra[çcrd]|locu[çt]|\bwav\b|\bmp3\b|podcast|em voz alta|grava[rç]|falando|\bfal[ae] (?:isso|esse|este|o texto)|\bler (?:isso|esse|este|o texto)|\btts\b/i,
+    model3d: /3\s?d\b|\bglb\b|\bstl\b|\bobj\b|\bmtl\b|gltf|imprim|impress[ãa]o|modelo|modelar|model3d|blender|godot|unity|maquete|escultur|objeto|pe[çc]a|cubo|esfera|cilindro|caneca|vaso|chaveiro|miniatura|boneco/i,
+    // v0.110.0: as do web-extras.js, pelo mesmo motivo (cada uma é uma declaração a mais no pedido)
+    futebol: /futebol|futsal|\bbola\b|t[áa]tic|escala[çc][ãa]o|prancheta|treino|treinar|escolinha|goleir|zagueir|atacante|campeonato|\bpse\b/i,
+    academia: /academia|muscula|treino|treinar|hipertrofia|supino|agachamento|b[íi]ceps|tr[íi]ceps|peitoral|gl[úu]teo|s[ée]ries|halter|calistenia/i,
+    musica: /m[úu]sica|can[çc][ãa]o|\bbeat|batida|melodia|acorde|instrumental|\btrilha|jingle|efeito sonoro|\bsom\b|\bsons\b|lo-?fi|\bfunk\b|sertanejo|\brock\b|escala (?:maior|menor|de)|\bnotas?\b|\bbpm\b/i,
+    video: /v[íi]deo|filme|clipe|anima[çc][ãa]o|\bomni\b|\bveo\b|\breels?\b|\bshorts?\b|v1_/i,
+    telefone: /whats|\bzap\b|\bsms\b|e-?mail|\blig(?:a|ar|ue|a[çc][ãa]o)\b|telefon|mensagem|manda(?:r)? (?:pra|para|um|uma)/i,
+    golpe: /golpe|fraude|falso|falsa|suspeit|phishing|segur[oa]|confi[áa]vel|\bpix\b|https?:\/\/|www\.|clonad|\blink\b/i,
+    apresentacao: /apresenta|\bslides?\b|power\s?point|\bppt|semin[áa]rio|palestra/i,
+    documento: /documento|\bpdf\b|\bword\b|\bdocx?\b|imprimir|relat[óo]rio|curr[íi]culo|\bcarta\b|contrato|trabalho (?:de|da|escolar)|apostila|reda[çc][ãa]o|arquivo/i,
+  }));
+  const FALAS_OLHADAS = 6;
+  /** Os nomes das ferramentas do site que a conversa pede (`texto`: a fala de agora; `historico`: a conversa). */
+  function assuntosDaConversa(texto, historico) {
+    const pede = new Set();
+    const falas = [String(texto || '')];
+    const recentes = Array.isArray(historico) ? historico.slice(-2 * FALAS_OLHADAS) : [];
+    for (const m of recentes) {
+      if (!objeto(m) || !Array.isArray(m.parts)) continue;
+      for (const p of m.parts) {
+        if (!objeto(p)) continue;
+        // só o que a pessoa escreveu: o contexto que a página pôs junto ("\n\n[Bíblia aberta na página: ...") fica de fora
+        if (m.role === 'user' && typeof p.text === 'string') falas.push(p.text.split('\n\n[')[0].slice(0, 4000));
+        const chamada = (p.functionCall && p.functionCall.name) || (p.functionResponse && p.functionResponse.name);
+        if (typeof chamada === 'string') pede.add(chamada);
+      }
+    }
+    for (const [nome, re] of Object.entries(PEDE_O_ASSUNTO)) if (falas.some((f) => re.test(f))) pede.add(nome);
+    return pede;
+  }
+  /**
+   * As declarações das ferramentas que rodam no site. Com `texto` (a fala de agora) e `historico`, as grandes
+   * (PEDE_O_ASSUNTO) só vão quando a conversa fala do assunto delas; sem `texto`, vão todas (a lista completa).
+   */
+  function ferramentasDoSite({ modo = '', texto, historico } = {}) {
     if (!prepararFerramentas()) return [];
+    const pede = texto === undefined ? null : assuntosDaConversa(texto, historico);
     try {
       const decl = [
         ...mod('tools/saudeTools.js').declarations, ...mod('tools/comprasTools.js').declarations,
         ...mod('tools/desafioTools.js').declarations, ...mod('tools/todoTools.js').declarations, DELEGAR,
         ...[declaracaoDasSkills()].filter(Boolean),
         ...[declaracaoDo3d()].filter(Boolean),
+        ...(B && typeof B.falar === 'function' ? [FALAR] : []),
+        ...(window.GeminiWebExtras ? window.GeminiWebExtras.declaracoes() : []),
       ];
-      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo))
+      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo)
+        && (!pede || !PEDE_O_ASSUNTO[d.name] || pede.has(d.name)))
         .map((d) => JSON.parse(JSON.stringify({ name: d.name, description: d.description, parameters: d.parameters })));
     } catch { return []; }
   }
@@ -1267,16 +1351,46 @@
   const NOTA_3D_WEB = ' Na versão web: o modelo é montado no navegador da pessoa; ela vê a prévia na conversa e baixa o arquivo pelo botão (não há "saida", nem a revisão automática da prévia: peça para ela olhar).';
   function declaracaoDo3d() {
     let d;
-    try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
+    // v0.108.0: a declaração pronta do ferramentas-web.js (o model3d-web.js só vem quando a IA chama)
+    try { d = mod('tools/model3dDeclaracao.js'); } catch { d = null; }
+    if (!d) try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
     if (!d) return null;
     const props = { ...d.parameters.properties };
     for (const k of ['saida', 'previa', 'conferir']) delete props[k];
     return { name: d.name, description: `${d.description}${NOTA_3D_WEB}`, parameters: { ...d.parameters, properties: props } };
   }
   /** O modelo 3D: { texto } (o resultado para a IA) e, quando deu certo, { arquivos: [{ nome, tipo, bytes, previa? }] }. */
+  /** v0.108.0: a fala da IA: { texto } e, quando deu certo, { arquivos: [{ nome, tipo: 'audio/wav', bytes, fala: true }] }. */
+  async function rodarFala(a, sinal) {
+    if (!B || typeof B.falar !== 'function') return { texto: 'Erro: a voz da IA não carregou nesta página.' };
+    const texto = typeof a.texto === 'string' ? a.texto : '';
+    const r = await B.falar({ texto, voz: typeof a.voz === 'string' ? a.voz : '', estilo: typeof a.estilo === 'string' ? a.estilo : '' }, sinal);
+    if (r.erro) return { texto: `Erro: ${limpo(r.erro, 400)}` };
+    return {
+      texto: `Fala criada (${r.segundos} s, ${r.modelo}${a.voz ? `, voz ${limpo(a.voz, 20)}` : ''}): a pessoa ouve na conversa e baixa o WAV pelo cartão.`,
+      arquivos: [{ nome: 'fala.wav', tipo: 'audio/wav', bytes: r.bytes, fala: true, segundos: r.segundos }],
+    };
+  }
+  // v0.108.0: o modelo 3D vem na primeira vez que a IA chama (do mesmo site; o service worker já guardou o arquivo)
+  let carregando3d = null;
+  function carregar3d() {
+    try { return Promise.resolve(mod('model3d.js')); } catch { /* ainda não veio */ }
+    if (typeof document === 'undefined' || !document.head) return Promise.reject(new Error('sem página'));
+    if (!carregando3d) {
+      carregando3d = new Promise((ok, falha) => {
+        const s = document.createElement('script');
+        s.src = '/model3d-web.js';
+        s.async = true;
+        s.onload = () => ok();
+        s.onerror = () => falha(new Error('não baixou'));
+        document.head.append(s);
+      }).then(() => mod('model3d.js')).catch((e) => { carregando3d = null; throw e; });
+    }
+    return carregando3d;
+  }
   async function rodarModelo3d(a) {
     let M3;
-    try { M3 = mod('model3d.js'); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (recarregue).' }; }
+    try { M3 = await carregar3d(); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (confira a internet e tente de novo).' }; }
     if (a.acao !== 'gerar') return { texto: 'Erro: model3d aceita a ação gerar.' };
     const pedido = M3.comoTexto(a.prompt).trim();
     if (!pedido) return { texto: 'Erro: descreva o modelo 3D no campo prompt.' };
@@ -1326,7 +1440,7 @@
    * Roda uma ferramenta do site. `perguntar(texto)` mostra a pergunta na conversa e devolve a resposta da pessoa (o
    * desafio pergunta antes de criar). @returns {Promise<string>} o resultado, como o celular devolve
    */
-  async function rodarFerramentaDoSite(nome, args, { perguntar, sinal, modo = '' } = {}) {
+  async function rodarFerramentaDoSite(nome, args, { perguntar, sinal, modo = '', avisar } = {}) {
     if (!FERRAMENTAS_NO_SITE.includes(nome)) return `Erro: a ferramenta ${nome} não roda direto no site.`;
     if (SO_NO_MODO[nome] && SO_NO_MODO[nome] !== modo) return `Erro: ${nome} só existe no modo ${SO_NO_MODO[nome]}.`;
     const a = objeto(args) ? args : {};
@@ -1338,6 +1452,8 @@
       return r.erro ? `Erro: ${limpo(r.erro, 300)}` : `Relatório do subagente:\n${String(r.texto || '').slice(0, 30000)}`;
     }
     if (nome === 'model3d') return rodarModelo3d(a);
+    if (nome === 'audio') return rodarFala(a, sinal);
+    if (window.GeminiWebExtras && window.GeminiWebExtras.NOMES.includes(nome)) return window.GeminiWebExtras.rodar(nome, a, { perguntar, sinal, avisar });
     if (!prepararFerramentas()) return 'Erro: as ferramentas do site não carregaram nesta página.';
     if (nome === 'read_skill') {
       const m = /^(?:\.?\/?skills\/)?([a-z0-9][a-z0-9-]{0,60})(?:\/SKILL\.md)?$/.exec(typeof a.path === 'string' ? a.path.trim() : '');
@@ -1410,6 +1526,7 @@
       if (rota === '/api/editor/legendar') return await rotaLegendar(c, signal);
       if (rota.startsWith('/api/aparelho/')) return await rotaAparelho(rota.slice('/api/aparelho/'.length), c);
       if (rota === '/api/automacoes/servico') return await rotaServico(c);
+      if (rota.startsWith('/api/voz/') && window.GeminiWebVoz) return await window.GeminiWebVoz.pedir(rota.slice('/api/voz/'.length), c); // v0.110.0: Minha voz
       if (rota.startsWith('/api/chaves/')) return await rotaChaves(rota.slice('/api/chaves/'.length), c);
       if (rota.startsWith('/api/modelos/')) return await rotaModelos(rota.slice('/api/modelos/'.length), c);
       if (rota.startsWith('/api/plugins/')) return rotaPlugins(rota.slice('/api/plugins/'.length));

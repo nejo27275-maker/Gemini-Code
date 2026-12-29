@@ -59,7 +59,7 @@ test('na web: o que tem link aponta para uma página da versão web; o que só r
     assert.equal(f.motivo, undefined);
     if (f.endereco.startsWith('/chat#pedido=')) continue;
     const [caminhoComHash, aba] = f.endereco.split('?aba=');
-    const caminho = caminhoComHash.split('#')[0];
+    const caminho = caminhoComHash.split(/[#?]/)[0];
     const nome = caminho === '/' ? 'index.html' : `${caminho.slice(1)}.html`;
     assert.ok(web[nome], `${f.nome}: ${caminho} não existe na versão web`);
     // a mesma página do app (o "/" da web é o chat, não a esfera)
@@ -71,11 +71,11 @@ test('na web: o que tem link aponta para uma página da versão web; o que só r
     }
     if (aba) assert.match(web[nome], new RegExp(`(aria-controls="painel-${aba}"|data-aba="${aba}"|data-ferramenta="${aba}")`), `${f.nome}: sem a aba ${aba} na web`);
   }
-  // v0.105.0: Meu dia, Automações, Plugins, Chaves e o editor rodam na web; o resto vai pelo aparelho (a ponte) e só
-  // a cópia da própria voz fica no app (ela grava a autorização na hora)
+  // v0.105.0: Meu dia, Automações, Plugins, Chaves e o editor rodam na web; o resto vai pelo aparelho (a ponte).
+  // v0.110.0: e a cópia da própria voz também: nada mais fica sem botão
   const semAcao = alvos('web').filter((a) => !a.f.endereco).map((a) => a.f.nome);
   assert.equal(semLink, semAcao.length);
-  assert.deepEqual(semAcao, ['Minha voz']);
+  assert.deepEqual(semAcao, []);
   const nomesWeb = alvos('web').map((a) => a.f.nome);
   for (const n of ['Chave e senha', 'Chaves', 'Meu dia', 'Automações', 'Plugins', 'Aparelho', 'Editor de vídeo e áudio']) assert.ok(nomesWeb.includes(n), n);
   const pelaPonte = alvos('web').filter((a) => a.f.ponte);

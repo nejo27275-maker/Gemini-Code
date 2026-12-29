@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/chat.css">
 <link rel="stylesheet" href="/quem-responde.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -100,6 +101,25 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg>
         <span>Plugins</span>
       </a>
+      <!-- v0.110.0: os aliados (agentes com papel, memória e arquivos próprios), direto no site -->
+      <a id="link-aliados" class="link-lateral" href="/aliados" data-so-web hidden title="Aliados: uma IA com um papel só dela (o professor, o treinador, o que você inventar), com memória e arquivos próprios">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15.5 5.4a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.1.8 3.5 2.9 3.5 5.4"/></svg>
+        <span>Aliados</span>
+      </a>
+      <a id="link-oficina" class="link-lateral" href="/oficina" data-so-web hidden title="Oficina: ferramentas que não gastam IA: é golpe?, senha, cofre de arquivos, foto, holograma, vídeo de fotos, prancheta, agenda, telefone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 1 5-3.9l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 0 1-5.3 5L7.5 18.1a2.1 2.1 0 0 1-3-3L13 6.6"/><path d="M4 4l5 5M3 6l3-3"/></svg>
+        <span>Oficina</span>
+      </a>
+      <!-- v0.110.0: resposta rápida (o botão do PR #31): menos pensamento antes de escrever; o Ultra continua valendo mais -->
+      <button id="btn-rapido" class="link-lateral" type="button" aria-pressed="false" title="Resposta rápida: a IA pensa menos antes de escrever e começa a responder mais depressa; num pedido difícil, a resposta pode ficar mais rasa. O Ultra, quando ligado, vale mais.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h5M2 8h7M4 16h4"/><path d="M12.5 5.5a7 7 0 1 1 0 13M14.5 12l3-3"/></svg>
+        <span id="rapido-nome">Resposta rápida: não</span>
+      </button>
+      <!-- v0.110.0: o aviso do aparelho quando a resposta termina e a página não está à vista (começa desligado) -->
+      <button id="btn-avisar" class="link-lateral" type="button" aria-pressed="false" hidden title="Avisar quando terminar: com o chat em outra aba ou o celular em outro app, uma notificação diz que a resposta está pronta. Ela não mostra a conversa.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/></svg>
+        <span id="avisar-nome">Avisar ao terminar: não</span>
+      </button>
       <!-- v0.107.0: o que a IA anotou sozinha com a pessoa -->
       <a id="link-aprendizado" class="link-lateral" href="/aprendizado" title="O que eu aprendi: o que a IA anotou sozinha com você (ver, corrigir, mandar estudar, apagar)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.6.5.8 1.2.8 1.9h6c0-.7.2-1.4.8-1.9A6 6 0 0 0 12 3z"/></svg>
@@ -255,16 +275,17 @@
          celular apertado, cada caixa ganha a largura que precisa) -->
     <div id="escolhas-topo" class="escolhas-topo">
       <label id="aliado-caixa" class="aliado-caixa" hidden>
-        <span class="aliado-rotulo">com</span>
+        <span class="aliado-rotulo">Com</span>
         <select id="sel-aliado" class="sel-aliado" aria-label="Conversar com qual aliado"></select>
       </label>
       <!-- v0.105.0: o modo do chat (medicina, cyber), no celular, no PC e na versão web -->
       <label id="modo-caixa" class="aliado-caixa">
-        <span class="aliado-rotulo">modo</span>
+        <span class="aliado-rotulo">Modo</span>
         <select id="sel-modo" class="sel-aliado" aria-label="Modo da conversa">
           <option value="">Normal</option>
           <option value="medicina" title="Saúde e estudo de medicina: explica doenças, exames, remédios e o corpo humano, sem diagnosticar nem receitar">Medicina</option>
           <option value="cyber" title="Segurança digital defensiva: proteger contas, celular e PC, reconhecer golpes, revisar código e aprender (CTF)">Cyber (segurança)</option>
+          <option value="ciencia" title="Curiosidade científica explicada sempre em três partes: os números, uma comparação do dia a dia e se dá para evitar">Ciência</option>
         </select>
       </label>
       <!-- v0.107.0: quem responde (o modelo do Normal ou, com o ⚡ ligado, o do Ultra): abre a janela com todos os modelos -->
@@ -286,8 +307,8 @@
   <main id="conversa" class="conversa">
     <section id="vazio" class="vazio" aria-labelledby="vazio-titulo">
       <h2 id="vazio-titulo">Como posso ajudar?</h2>
-      <p data-so-celular>Escreva o que você precisa, ou mande uma foto ou um vídeo pelo clipe para eu editar. Quando uma ação precisar da sua permissão, eu pergunto aqui mesmo.</p>
-      <p data-so-web hidden>Escreva o que você precisa, ou mande uma foto, um áudio ou um vídeo pelo clipe: eu explico, escrevo, resumo, traduzo, leio o que está na foto, transcrevo o áudio, conto o que acontece no vídeo e ajudo a estudar. No menu (☰) ficam as conversas guardadas, o Estudo, o Xadrez, a Música, o Treino, o Design, a Bíblia e o Criar site.</p>
+      <p data-so-celular>Escreva o que você precisa ou mande uma foto ou um vídeo pelo clipe. Quando uma ação precisar da sua permissão, eu pergunto aqui.</p>
+      <p data-so-web hidden>Escreva o que você precisa ou mande uma foto, um áudio ou um vídeo pelo clipe. As conversas e todas as funções ficam no menu (☰).</p>
       <div class="sugestoes">
         <button class="sugestao" type="button">O que você consegue fazer?</button>
         <button class="sugestao" type="button" data-so-celular>Explique o projeto desta pasta</button>
@@ -297,7 +318,8 @@
         <button class="sugestao" type="button" data-so-web hidden>Monte um roteiro de 3 dias no Rio de Janeiro</button>
       </div>
     </section>
-    <ol id="mensagens" class="mensagens" role="log" aria-label="Conversa"></ol>
+    <!-- v0.110.0: o "log" fica em volta: a lista continua lista para o leitor de tela -->
+    <div role="log" aria-label="Conversa"><ol id="mensagens" class="mensagens"></ol></div>
   </main>
 
   <footer class="rodape">
@@ -339,7 +361,7 @@
       <button id="btn-figurinhas" class="anexar figurinhas" type="button" aria-haspopup="dialog" aria-label="Figurinhas" title="Figurinhas: desenhos do Tuim para pôr na sua mensagem (a IA também manda uma de vez em quando)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H8A4.5 4.5 0 0 0 3.5 8v8A4.5 4.5 0 0 0 8 20.5h4l8.5-8.5V8a4.5 4.5 0 0 0-4.5-4.5z"/><path d="M12 20.4V16a4 4 0 0 1 4-4h4.4"/><path d="M8.6 9.5v.8M13.4 9.5v.8"/><path d="M8.4 14a3.4 3.4 0 0 0 4.8.3"/></svg>
       </button>
-      <textarea id="texto" rows="1" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" aria-describedby="conta-letras" enterkeyhint="send" spellcheck="true" autocapitalize="sentences" autocorrect="on" lang="pt-BR"></textarea>
+      <textarea id="texto" rows="1" placeholder="Escreva ou fale…" aria-label="Mensagem para o agente" aria-describedby="conta-letras" enterkeyhint="send" spellcheck="true" autocapitalize="sentences" autocorrect="on" lang="pt-BR"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
       </button>
@@ -351,8 +373,8 @@
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
-    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto para mandar</p>
-    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto, um áudio ou um vídeo para mandar</p>
+    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole uma foto para mandar</p>
+    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole um arquivo para mandar</p>
   </footer>
   </div>
 </div>

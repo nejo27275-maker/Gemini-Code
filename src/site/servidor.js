@@ -150,6 +150,15 @@ const ARQUIVOS = Object.freeze({
   '/arquivos': ['arquivos.html', HTML], // v0.106.0: procurar segredos e a engenharia reversa (é da versão web: no celular, a página diz isso)
   '/arquivos.js': ['arquivos.js', JS],
   '/arquivos.css': ['arquivos.css', CSS],
+  // v0.110.0: os aliados e a Oficina (são da versão web: no celular, cada página diz qual comando faz o mesmo)
+  '/aliados': ['aliados.html', HTML],
+  '/aliados.js': ['aliados.js', JS],
+  '/aliados.css': ['aliados.css', CSS],
+  '/oficina': ['oficina.html', HTML],
+  '/oficina.js': ['oficina.js', JS],
+  '/oficina.css': ['oficina.css', CSS],
+  '/oficina-midia.js': ['oficina-midia.js', JS],
+  '/cofre-nucleo.js': ['cofre-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)
@@ -164,6 +173,7 @@ const ARQUIVOS = Object.freeze({
   '/formula-nucleo.js': ['formula-nucleo.js', JS],
   '/resposta-nucleo.js': ['resposta-nucleo.js', JS], // v0.107.0: o que cada pedido precisa e a fala aos pedaços
   '/escrita.css': ['escrita.css', CSS],
+  '/sistema.css': ['sistema.css', CSS], // v0.110.0: o visual comum (cores, letra, botões, campos, abas)
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],
@@ -2456,6 +2466,7 @@ function criarServidorSite({
   // ---------------------------------------------------------------------------
   const MAX_LEITURAS_DE_MODELOS = 100; // por 10 minutos: a janela lê a lista de cada IA com chave (são mais de 40 na tabela)
   let leiturasDeModelos = [];
+  let lendoCatalogo = null; // a leitura do catálogo público em andamento
   const lendoModelos = new Map(); // a IA -> a leitura em andamento (dois pedidos juntos esperam a mesma)
   function estadoDosModelos() {
     const { loadConfig, DEFAULT_CONFIG } = require('../config');
@@ -2505,6 +2516,19 @@ function criarServidorSite({
         // a lista da chave do Gemini também diz qual é o "pro" do Ultra automático
         if (id === 'gemini' && cfg.apiKey) require('../ultra').lembrarLista(cfg, modelos.map((m) => m.id));
         return json(res, 200, { ia: id, modelos: modelos.slice(0, 2000), total: modelos.length, ...(id === 'gemini' ? { estado: estadoDosModelos() } : {}) });
+      }
+      if (rota === 'catalogo') {
+        // v0.109.0: os modelos das IAs que ainda não têm chave (um catálogo público, lido sem chave nenhuma)
+        if (solo) return json(res, 200, { fonte: '', grupos: [], outras: [] });
+        const agora = Date.now();
+        leiturasDeModelos = leiturasDeModelos.filter((t) => agora - t < 10 * 60 * 1000);
+        if (leiturasDeModelos.length >= MAX_LEITURAS_DE_MODELOS) {
+          registrarSeguranca('bloqueio_excesso_tentativas');
+          return json(res, 429, { erro: 'pedidos demais: espere alguns minutos' });
+        }
+        lendoCatalogo ||= require('../ias').catalogoPublico({ forcar: corpo.forcar === true, fetchFn: (...a) => { leiturasDeModelos.push(Date.now()); return fetchIas(...a); } })
+          .finally(() => { lendoCatalogo = null; });
+        try { return json(res, 200, E.catalogo(cfg, await lendoCatalogo)); } catch (e) { return json(res, 502, { erro: textoIa(e && e.message) }); }
       }
       if (rota === 'escolher') {
         if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para trocar de modelo' });
@@ -2731,8 +2755,9 @@ function criarServidorSite({
     // v0.107.0: melhorar antes faz a pessoa esperar outro pedido: só quando ela pede para criar algo; nas perguntas, a
     // própria IA que responde entende o pedido (resposta-nucleo.js)
     const R = RESPOSTA;
-    const melhorarAgora = corpo.melhorar === true && R.valeMelhorarAntes(escrito);
-    const nivel = R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
+    const melhorarAgora = corpo.melhorar === true && !(corpo.rapido === true && corpo.ultra !== true) && R.valeMelhorarAntes(escrito);
+    // v0.110.0: a resposta rápida: qualquer pedido pensa como um simples (o Ultra vale mais)
+    const nivel = corpo.rapido === true && corpo.ultra !== true ? 'simples' : R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
     const { lerImagem, MAX_BYTES } = require('../imagens');
     const imagens = [];

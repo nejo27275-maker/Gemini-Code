@@ -47,6 +47,10 @@ chave de quem usa. Quem publica não vê a chave de ninguém.
 | `/bichinho` | o bichinho companheiro (v0.99.0): o Tuim, os nomes, chamar pelo nome, levar para outro aparelho | responde como o companheiro (o estado dele vai junto, como dado) |
 | `/biblia` | a Bíblia (v0.101.0): ler, ouvir, buscar, o versículo do dia, o plano de leitura e os favoritos, com a tradução que você escolhe (abaixo) | lê o capítulo aberto e usa a ferramenta `biblia` (a mesma do celular) para ler e buscar outros trechos |
 | `/aprendizado` | "O que eu aprendi" (v0.107.0): o que a IA anotou com você, ensinar, estudar um assunto, corrigir, desfazer, apagar e levar para outro aparelho (`docs/APRENDER.md`) | estuda com a IA que responde no chat |
+| `/aliados` | os aliados (v0.110.0): criar com a IA ou à mão, 12 prontos, a memória e os arquivos de cada um | no chat, o aliado escolhido (ou `@nome`) responde com o papel, a memória e os arquivos dele |
+| `/oficina` | a Oficina (v0.110.0): É golpe?, senha, cofre de arquivos, foto, vídeo com fotos, holograma, prancheta, agenda, telefone, projeto e dúvidas de código | não usa IA |
+| `/minha-voz` | a cópia da própria voz (v0.110.0), pela ElevenLabs, com a frase de autorização | o Gemini só transcreve a frase, para conferir |
+| `/estudo-gamer` e `/missao-saber` | os dois apps de estudo em forma de jogo (v0.110.0, a pasta `site/`) | o tutor, com a chave do Gemini guardada no site |
 | `/web` | o app: Criar site, Chave e senha, Ajustes | o criador de sites |
 
 - **O "servidor" fica no próprio navegador** (`web-api.js`): as páginas fazem os mesmos pedidos que fazem no celular
@@ -74,11 +78,14 @@ chave de quem usa. Quem publica não vê a chave de ninguém.
   uma conversa nova, e as anteriores ficam na lista do menu.
 - **Quem responde (v0.107.0):** o botão no topo do chat abre a janela com todos os modelos das suas chaves, uma escolha para
   o Normal e outra para o Ultra: os do Gemini e os das outras 47 IAs, com a chave posta em Chaves. Veja `docs/IAS.md`.
+- **As ferramentas do chat que rodam no site:** compras, desafios, tarefas, subagente, skills, o modelo 3D, a voz da IA e a saúde
+  (no modo medicina); desde a v0.110.0, também o futebol, a academia, a música, o vídeo com IA, o telefone, o golpe, os slides
+  e o documento. Cada uma só entra no pedido quando a conversa fala do assunto dela, e o código das grandes
+  (`extras-web.js`) só é baixado quando a IA chama uma. O vídeo e o instrumental perguntam antes, com o preço.
 - **O que precisa do aparelho:** uma página na internet não alcança os arquivos, os comandos, a TV nem as câmeras da casa.
   - **Com o aparelho ligado** (`gemini-code ponte`, página **Aparelho**, v0.105.0), a IA do chat usa as ferramentas dele, e
     cada pedido só roda com o seu "s" no terminal de lá.
-  - **O que fica só no aparelho:** o cofre de segredos dos projetos, "Minha voz", os aliados e os conectores MCP. Os botões
-    disso não aparecem aqui.
+  - **O que fica só no aparelho:** o cofre de segredos dos projetos e os conectores MCP. Os botões disso não aparecem aqui.
 - **O que mudou de jeito na versão web (v0.105.0):**
   - **Automações:** as agendadas rodam com uma página do site aberta. Com tudo fechado, só no aparelho.
   - **Meu dia:** o Google entra com um ID do cliente do tipo "Aplicativo da Web", e os avisos chegam com o site aberto.

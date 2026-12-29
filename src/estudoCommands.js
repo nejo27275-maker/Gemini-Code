@@ -68,7 +68,8 @@ function lerFlags(args) {
 
 /** A data da prova (como a pessoa escreve: 10/12, 10/12/2026, 2026-12-10, amanhã...) em AAAA-MM-DD, no fuso local. */
 function diaDaProva(texto, agora) {
-  const d = lerDataHora(texto, { agora, erroFormato: 'a data da prova não é válida (ex.: 10/12/2026 ou 2026-12-10)' });
+  // v0.110.0: 'obrigatorio' faz "10/02" em dezembro ser o fevereiro que vem (antes, dizia que a prova já tinha passado)
+  const d = lerDataHora(texto, { agora, futuro: 'obrigatorio', erroPassado: 'a prova precisa ser depois de hoje', erroFormato: 'a data da prova não é válida (ex.: 10/12/2026 ou 2026-12-10)' });
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 

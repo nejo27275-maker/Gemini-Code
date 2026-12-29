@@ -563,6 +563,32 @@ async function lerLista(id, { cfg = loadConfig(), fetchFn = fetch, forcar = fals
   listas.set(id, lista);
   return lista;
 }
+/**
+ * v0.109.0: os modelos das IAs que ainda NÃO têm chave aqui, para a pessoa ver o que existe antes de pegar uma. Vêm de um
+ * catálogo público que lista os modelos de todas as empresas e abre sem chave: o do OpenRouter e, se ele não responder, o do
+ * AI Gateway da Vercel (os dois já estão na tabela). Nenhum nome mora aqui, nenhuma chave vai junto e nada da pessoa sai:
+ * é um GET sem cabeçalho nenhum. Devolve { em, fonte, itens }, com `itens` enxutos (dá para guardar e reler com `ler`).
+ */
+const CATALOGOS = Object.freeze(['openrouter', 'vercel']);
+async function catalogoPublico({ fetchFn = fetch, forcar = false, signal } = {}) {
+  const guardado = listas.get('(catálogo)');
+  if (!forcar && guardado && Date.now() - guardado.em < VALIDADE_LISTA_MS) return guardado;
+  for (const fonte of CATALOGOS) {
+    try {
+      // num catálogo de todas as empresas, o nome diz de quem é o modelo ("anthropic/claude-..."): o que não diz não serve
+      const itens = (await pedirLista(fonte, '', { fetchFn, signal })).itens.filter((m) => m.id.indexOf('/') > 0);
+      if (!itens.length) continue;
+      const enxutos = itens.map((m) => ({
+        id: m.id, ...(m.exibir ? { name: m.exibir } : {}), ...(m.criado ? { created: m.criado } : {}), ...(m.contexto ? { context_length: m.contexto } : {}),
+        ...(m.saidas ? { output_modalities: m.saidas } : {}), ...(m.conversa === null ? {} : { supports_chat: m.conversa }),
+      }));
+      const novo = { em: Date.now(), fonte, itens: enxutos };
+      listas.set('(catálogo)', novo);
+      return novo;
+    } catch (err) { if (signal && signal.aborted) throw err; /* tenta o próximo */ }
+  }
+  throw Object.assign(new Error('não deu para ler o catálogo das outras IAs agora: confira a internet'), { rede: true });
+}
 /** Os modelos de RESPOSTA desta IA, prontos para a pessoa escolher (modelos-nucleo.js `arrumar`): o nome, as marcas, a ordem. */
 async function modelosDeResposta(id, opcoes) { return modelos.arrumar(id, (await lerLista(id, opcoes)).itens); }
 /** O que a empresa disse deste modelo na lista (null antes de ela ser lida): { contexto, entradas, ferramentas... }. */
@@ -717,7 +743,7 @@ function chavesParaMascarar(cfg = loadConfig()) {
 
 module.exports = {
   IAS, IDS, USO_DOS_IDS, APELIDOS, CHAVE_OK, MODELO_OK, existe, info, rotulo, idDe, baseDe, chaveDe, chaveCom, modeloConfigurado, pareceChave, problemaNaChave,
-  normalizarChave, guardarChave, apagarChave, guardarModelo, iaEmUso, nuvem, dependeDoGemini, listarModelos, modelosDeResposta, detalheDoModelo,
+  normalizarChave, guardarChave, apagarChave, guardarModelo, iaEmUso, nuvem, dependeDoGemini, listarModelos, modelosDeResposta, catalogoPublico, detalheDoModelo,
   enderecosDe, formatoDoModelo, cabecalhoDaChave, presetDe, veImagens, conferirChave,
   testarChave, escolherDaLista, resolverModelo, resumo, chavesParaMascarar, esquecerListas,
   _testes: {

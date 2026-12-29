@@ -168,6 +168,63 @@ async function lista(id, cfg = {}, { ler, forcar = false, signal } = {}) {
   throw new Error('IA desconhecida.');
 }
 
+// v0.109.0: o começo do nome de cada modelo no catálogo público (OpenRouter e Vercel) -> a IA da tabela, na ordem da tela
+const DONOS = Object.freeze([
+  ['gemini', ['google']], ['claude', ['anthropic']], ['gpt', ['openai']], ['xai', ['x-ai', 'xai']], ['deepseek', ['deepseek']],
+  ['mistral', ['mistralai', 'mistral']], ['meta', ['meta', 'meta-llama']], ['kimi', ['moonshotai']], ['qwen', ['qwen', 'alibaba']],
+  ['zai', ['z-ai', 'zai']], ['minimax', ['minimax']], ['perplexity', ['perplexity']], ['cohere', ['cohere']], ['nova', ['amazon']],
+  ['nvidia', ['nvidia']], ['xiaomi', ['xiaomi']], ['tencent', ['tencent']], ['byteplus', ['bytedance-seed', 'bytedance']], ['baidu', ['baidu']],
+  ['stepfun', ['stepfun']], ['ai21', ['ai21']], ['reka', ['rekaai']], ['writer', ['writer']], ['upstage', ['upstage']], ['inception', ['inception']],
+]);
+// "(batch)" é o preço de lote, que não responde numa conversa
+const DE_LOTE = /[:-]batch$/;
+const MAX_POR_IA = 300;
+/**
+ * O que as IAs SEM chave têm, pelo catálogo público (ias.js catalogoPublico): { fonte, grupos: [{ id, nome, empresa,
+ * ondePegar, via?, modelos: [{ valor, id, nome, marcas, contexto? }] }], outras: [nomes] }. Quem já tem chave fica de fora (a
+ * lista de verdade é a da empresa). `via`: com a chave do OpenRouter guardada, esses modelos já respondem por ela, e o
+ * `valor` é o de lá; sem ela, o valor só diz o que a pessoa quer: planejar() recusa enquanto não houver a chave.
+ */
+function catalogo(cfg = {}, { fonte = '', itens = [] } = {}) {
+  const lidos = (Array.isArray(itens) ? itens : []).slice(0, MN.MAX_ITENS).map((m) => MN.ler(m)).filter((m) => m && !DE_LOTE.test(m.id));
+  const porOpenRouter = fonte === 'openrouter' && Boolean(ias.chaveDe('openrouter', cfg));
+  // "Anthropic: Claude Opus 9" -> "Claude Opus 9" (a seção já diz de quem é)
+  const semDono = (m, id) => MN.ler({
+    id, name: m.exibir.replace(/^[^:]{1,40}:\s+/, ''), created: m.criado || undefined, context_length: m.contexto || undefined,
+    ...(m.saidas ? { output_modalities: m.saidas } : {}), ...(m.conversa === null ? {} : { supports_chat: m.conversa }),
+  });
+  const grupos = [];
+  for (const [id, comecos] of DONOS) {
+    if (id === 'gemini' ? temGemini(cfg) : ias.chaveDe(id, cfg)) continue;
+    const inteiro = new Map();
+    const deles = [];
+    for (const m of lidos) {
+      const i = m.id.indexOf('/');
+      const nome = m.id.slice(i + 1);
+      // ":free", ":tee" e os outros sufixos são do OpenRouter, não da empresa
+      if (i < 1 || !comecos.includes(m.id.slice(0, i)) || nome.includes(':') || inteiro.has(nome)) continue;
+      const item = semDono(m, nome);
+      if (item) { inteiro.set(nome, m.id); deles.push(item); }
+    }
+    const modelos = MN.arrumar(id, deles).slice(0, MAX_POR_IA).map((m) => ({ ...m, valor: porOpenRouter ? `openrouter:${inteiro.get(m.id)}` : id === 'gemini' ? m.id : `${id}:${m.id}` }));
+    if (!modelos.length) continue;
+    const info = ias.info(id);
+    grupos.push({
+      id, nome: info ? info.nome : 'Gemini', empresa: info ? info.empresa : 'Google', ondePegar: info ? info.ondePegar : 'aistudio.google.com, em "Get API key"',
+      ...(porOpenRouter ? { via: 'openrouter' } : {}), modelos,
+    });
+  }
+  // o OpenRouter: aqui só o que ele tem a mais (as empresas sem seção e os grátis), para nenhum modelo aparecer duas vezes
+  const comSecao = new Set(DONOS.flatMap(([, comecos]) => comecos));
+  const aMais = MN.arrumar('openrouter', lidos.filter((m) => !comSecao.has(m.id.slice(0, m.id.indexOf('/'))) || m.id.endsWith(':free')));
+  if (fonte === 'openrouter' && !porOpenRouter && aMais.length) {
+    const info = ias.info('openrouter');
+    grupos.push({ id: 'openrouter', nome: info.nome, empresa: info.empresa, ondePegar: info.ondePegar, varias: true, modelos: aMais.map((m) => ({ ...m, valor: `openrouter:${m.id}` })) });
+  }
+  const nalista = new Set(grupos.map((g) => g.id));
+  return { fonte, grupos, outras: ias.IDS.filter((id) => !ias.chaveDe(id, cfg) && !nalista.has(id)).map((id) => ias.info(id).nome) };
+}
+
 /**
  * O que muda no config para `valor` responder no `modo` ('normal' ou 'ultra'): { mudar, escolha } ou { erro, texto }
  * (erro: 'solo', 'modo', 'valor', 'chave' = colaram uma chave no lugar do nome, 'sem-chave'). O texto nunca repete o valor.
@@ -203,4 +260,4 @@ function planejar(modo, valor, cfg = {}, { solo = false, padrao = '', locais = f
   };
 }
 
-module.exports = { LOCAIS, ehLocal, existe, normal, ultra, escolhaDoUltra, ultraDoGemini, grupos, semChave, estado, lista, planejar };
+module.exports = { LOCAIS, ehLocal, existe, normal, ultra, escolhaDoUltra, ultraDoGemini, grupos, semChave, estado, lista, catalogo, planejar };

@@ -165,7 +165,8 @@ test('a página Chaves no navegador: Outras IAs guarda a chave conferida (o camp
   assert.equal(await js(nav, 'document.getElementById("ias-lista").hidden'), true);
   assert.equal(await js(nav, 'document.querySelectorAll("#ias-catalogo li").length'), quantas);
   assert.equal(config.loadConfig().iaChaves, undefined);
-  assert.ok(pedidos.every((u) => u === 'https://api.anthropic.com/v1/models?limit=1000'), pedidos.join('\n'));
+  // v0.109.0: a janela "Quem responde" aberta aqui também lê o catálogo público das IAs sem chave
+  assert.ok(pedidos.every((u) => u === 'https://api.anthropic.com/v1/models?limit=1000' || /^https:\/\/(?:openrouter\.ai\/api|ai-gateway\.vercel\.sh)\/v1\/models$/.test(u)), pedidos.join('\n'));
   assert.ok(await semChaveNaPagina(nav));
   // no celular (390 px), nada passa da largura da tela
   assert.equal(await js(nav, 'document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
@@ -180,6 +181,9 @@ test('o chat no navegador (v0.107.0): a janela "Quem responde" escolhe entre tod
   require('../src/ultra')._esquecer();
   let segurar = false;
   let soltar = null;
+  let soltarMelhora = null;
+  // v0.108.1: o "Melhorar o pedido" parado no meio, para a ordem dos avisos ser sempre a mesma no teste
+  const melhorarPedido = async () => { if (segurar) await new Promise((r) => { soltarMelhora = r; }); return null; };
   const conversar = async (texto, o) => {
     if (segurar) { o.onText('Começando a resposta, um momento'); await new Promise((r) => { soltar = r; }); }
     return { texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] };
@@ -195,12 +199,13 @@ test('o chat no navegador (v0.107.0): a janela "Quem responde" escolhe entre tod
     .map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] }));
   let gptFora = true;
   const fetchIas = async (url) => {
+    if (/openrouter\.ai|ai-gateway\.vercel\.sh/.test(String(url))) return new Response('{}', { status: 503 }); // o catálogo público (v0.109.0: tests/webNavegador.test.js)
     if (String(url).startsWith('https://api.anthropic.com/')) return new Response(JSON.stringify({ data: [{ id: 'claude-opus-9', display_name: 'Claude Opus 9' }, { id: 'claude-sonnet-9' }, { id: 'claude-haiku-9' }, { id: 'claude-opus-5-5' }] }), { status: 200 });
     if (gptFora) return new Response('{}', { status: 503 });
     return new Response(JSON.stringify({ data: [{ id: 'gpt-9' }, { id: 'gpt-9-mini' }, { id: 'gpt-image-9' }] }), { status: 200 });
   };
   const s = site.criarServidorSite({
-    conversar, aliados, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, filtroPalavroesLigado: () => false,
+    conversar, melhorarPedido, aliados, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, filtroPalavroesLigado: () => false,
     fetchIas, lerModelosDoGemini: async () => doGoogle, lerModelosDoOllama: async () => { throw new Error('desligado'); },
   });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
@@ -227,17 +232,16 @@ test('o chat no navegador (v0.107.0): a janela "Quem responde" escolhe entre tod
   assert.match(await js(nav, `(() => { const b = document.getElementById('btn-quem'); b.focus(); b.click(); return document.querySelector('.qr-rolo').textContent; })()`), /^(?!.*Nenhum modelo de resposta).*Lendo a lista…/s, 'antes de a lista chegar, ela está "lendo", nunca vazia');
   await esperar(nav, aberta);
   await esperar(nav, `/^\\d+ modelos para escolher$/.test(document.querySelector('.qr-conta').textContent)`);
-  assert.deepEqual(await secoes(), ['Gemini 12 modelos: 8', 'Claude 4 modelos: 5', 'GPT: 0', 'Neste aparelho (sem internet) 2 modelos: 2']);
+  assert.deepEqual(await secoes(), ['Gemini 12 modelos: 12', 'Claude 4 modelos: 5', 'GPT: 0', 'Neste aparelho (sem internet) 2 modelos: 2']);
   assert.equal(await js(nav, `document.querySelector('.qr-conta').textContent`), '18 modelos para escolher');
   assert.match(await js(nav, `document.querySelector('.qr-item').textContent`), /^Automático recomendadohoje: Gemini 3\.6 Flash$/);
   assert.equal(await js(nav, `document.querySelector('.qr-item[aria-pressed=true]').dataset.valor`), '');
-  assert.match(await js(nav, `document.querySelector('.qr-erro.qr-nota').textContent`), /^Não deu para ler a lista: .*GPT.*Tentar de novo$/);
+  assert.match(await js(nav, `document.querySelector('.qr-secao .qr-erro.qr-nota').textContent`), /^Não deu para ler a lista: .*GPT.*Tentar de novo$/);
   assert.match(await js(nav, `document.querySelector('.qr-rolo').textContent`), /Os modelos do Ollama aparecem aqui quando ele estiver ligado/);
   assert.equal(await js(nav, `${item('gemini-3.1-flash-image')} === null && ${item('gemini-2.5-flash-preview-tts')} === null`), true, 'os de imagem e voz não respondem uma conversa');
   assert.equal(await js(nav, `document.querySelector('.qr').scrollWidth <= document.documentElement.clientWidth`), true);
-  // "Ver todos" abre os 12; "Tentar de novo" lê a do GPT, que voltou
-  await js(nav, `document.querySelector('.qr-ver').click()`);
-  assert.equal((await secoes())[0], 'Gemini 12 modelos: 12');
+  // v0.109.0: os de uma empresa aparecem todos, sem "Ver todos"; "Tentar de novo" lê a do GPT, que voltou
+  assert.equal(await js(nav, `document.querySelector('.qr-ver') === null`), true);
   gptFora = false;
   await js(nav, `document.querySelector('.qr-erro .qr-acao').click()`);
   await esperar(nav, `Boolean(${item('gpt:gpt-9')})`);
@@ -285,9 +289,17 @@ test('o chat no navegador (v0.107.0): a janela "Quem responde" escolhe entre tod
   // durante uma resposta: o botão fica desativado, e uma troca com a janela já aberta diz para esperar
   await abrirJanela();
   segurar = true;
-  await js(nav, `document.getElementById('texto').value = 'oi'; document.getElementById('form').requestSubmit()`);
+  // v0.108.1: um pedido de criar passa pelo "Melhorar o pedido"; o "Pensando…" que vem depois dele não apaga um aviso que a
+  // pessoa acabou de ver (era a corrida que aparecia às vezes no CI)
+  await js(nav, `document.getElementById('texto').value = 'crie um site para a minha padaria'; document.getElementById('form').requestSubmit()`);
+  await esperar(nav, 'document.getElementById("status").textContent === "Melhorando o seu pedido…"');
+  await js(nav, `{ const s = document.getElementById('sel-aliado'); s.value = 'simples'; s.dispatchEvent(new Event('change')); }`);
+  assert.equal(await status(), 'Espere a resposta terminar para trocar.');
+  soltarMelhora();
   for (let i = 0; i < 100 && !soltar; i++) await new Promise((r) => setTimeout(r, 30));
   assert.ok(soltar, 'a resposta começou');
+  await new Promise((r) => setTimeout(r, 300)); // o tempo de o "Pensando…" chegar à página
+  assert.equal(await status(), 'Espere a resposta terminar para trocar.');
   await esperar(nav, `document.getElementById('btn-quem').disabled === true`);
   await js(nav, `${item('gpt:gpt-9')}.click()`);
   await esperar(nav, `document.querySelector('.qr-msg').textContent === 'Espere a resposta terminar para trocar de modelo.'`);

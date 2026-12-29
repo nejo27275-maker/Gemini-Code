@@ -443,6 +443,24 @@ test('site (v0.107.0): todos os modelos de resposta de cada chave para escolher,
   for (const l of linhas) semChave(l, 'log');
 });
 
+test('site (v0.109.0): o catálogo das IAs sem chave sai sem chave nenhuma, e um defeito dele é só um aviso', async (t) => {
+  config.saveConfig({ apiKey: GEMINI, iaChaves: { claude: FALSAS.claude } });
+  const pedidos = [];
+  let fora = true;
+  const api = await subir(t, { fetchIas: async (u, o) => { pedidos.push(o.headers); return fora ? new Response('{}', { status: 503 }) : new Response(JSON.stringify(require('./fixtures/catalogo-das-ias.json'))); } });
+  let r = await api('/api/modelos/catalogo');
+  assert.equal(r.status, 502);
+  assert.match(r.j.erro, /não deu para ler o catálogo/);
+  fora = false;
+  r = await api('/api/modelos/catalogo');
+  assert.equal(r.status, 200);
+  assert.ok(r.j.grupos.some((g) => g.id === 'xai') && !r.j.grupos.some((g) => g.id === 'claude' || g.id === 'gemini'), 'quem tem chave não se repete');
+  semChave(r.bruto, 'catalogo');
+  assert.ok(pedidos.length === 3 && pedidos.every((h) => Object.keys(h).length === 0), 'nenhum cabeçalho: nem a chave de quem tem');
+  r = await api('/api/modelos/escolher', { modo: 'normal', valor: 'xai:grok-4.7' });
+  assert.deepEqual([r.status, /falta a chave do Grok/.test(r.j.erro)], [409, true]);
+});
+
 test('site (v0.107.0): a lista com erro diz por quê sem a chave, há um limite de leituras, e no meio de uma resposta ninguém troca de modelo', async (t) => {
   config.saveConfig({ iaChaves: { claude: FALSAS.claude } });
   let soltar = null;

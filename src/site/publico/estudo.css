@@ -1,15 +1,6 @@
 /* o modo de estudo do gemini-code (v0.87.0) — calmo e legível: letra grande no cartão, um botão claro para cada passo
  * (virar, errei, difícil, acertei) e cores só onde dizem algo (certo, errado, foco, pausa). */
 :root {
-  --fundo: #f5f7fb;
-  --superficie: #ffffff;
-  --superficie-2: #eef2f7;
-  --borda: #d6dde8;
-  --texto: #0f172a;
-  --texto-2: #475569;
-  --acento: #047857;
-  --acento-texto: #ffffff;
-  --perigo: #b91c1c;
   --certo-fundo: #dcfce7;
   --certo-texto: #14532d;
   --certo-borda: #16a34a;
@@ -19,24 +10,12 @@
   --dificil-borda: #d97706;
   --quase-fundo: #fef3c7;
   --quase-texto: #78350f;
-  --aviso-fundo: #fff7d6;
-  --aviso-borda: #f2c94c;
-  --sombra: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 18px rgba(15, 23, 42, 0.08);
-  --f-foco: #065f46;
-  --f-pausa: #1e40af;
-  --f-longa: #5b21b6;
+  --f-foco: #174bb5;
+  --f-pausa: #166534;
+  --f-longa: #155e75;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #0b1220;
-    --superficie: #111a2b;
-    --superficie-2: #1a2438;
-    --borda: #2b3850;
-    --texto: #e8eef7;
-    --texto-2: #a8b5c8;
-    --acento: #34d399;
-    --acento-texto: #052e1f;
-    --perigo: #f87171;
     --certo-fundo: #064e3b;
     --certo-texto: #d1fae5;
     --certo-borda: #34d399;
@@ -46,12 +25,9 @@
     --dificil-borda: #fbbf24;
     --quase-fundo: #451a03;
     --quase-texto: #fde68a;
-    --aviso-fundo: #2c2408;
-    --aviso-borda: #a16207;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
-    --f-foco: #065f46;
-    --f-pausa: #1e3a8a;
-    --f-longa: #4c1d95;
+    --f-foco: #1e3a8a;
+    --f-pausa: #14532d;
+    --f-longa: #164e63;
   }
 }
 
@@ -186,7 +162,7 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 }
 .flashcard:focus { outline: none; }
 .flashcard:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
-.flash-rotulo { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
+.flash-rotulo { margin: 0; font-size: 13px; font-weight: 700; color: var(--texto-2); }
 .flash-baralho { margin: 0; font-size: 13px; color: var(--texto-2); overflow-wrap: anywhere; }
 .rev-frente { margin: 6px 0; font-size: clamp(20px, 5vw, 28px); line-height: 1.3; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
 .rev-verso-caixa { border-top: 1px dashed var(--borda); padding-top: 10px; margin-top: 6px; }
@@ -200,7 +176,7 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 .nota.acertei { border-color: var(--certo-borda); }
 /* v0.92.0: responder antes de virar. A nota sugerida ganha um anel E a palavra "sugerida" (nunca só a cor) */
 .nota.sugerida { box-shadow: 0 0 0 3px var(--acento); }
-.nota-sugerida { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto); }
+.nota-sugerida { font-size: 13px; font-weight: 700; color: var(--texto); }
 .rev-resposta { display: flex; flex-direction: column; gap: 4px; }
 .rev-resposta-rotulo { font-size: 13px; color: var(--texto-2); }
 .rev-resposta-linha { display: flex; gap: 8px; }
@@ -224,7 +200,7 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 .rev-veredito.diferente { background: var(--errado-fundo); border-color: var(--errado-borda); color: var(--errado-texto); }
 
 /* ---- o quiz */
-.quiz-titulo { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: var(--texto-2); text-transform: uppercase; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.quiz-titulo { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: var(--texto-2); overflow-wrap: anywhere; }
 .quiz-pergunta { margin: 0 0 12px; font-size: 19px; font-weight: 700; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; }
 .quiz-opcoes { display: flex; flex-direction: column; gap: 8px; }
 .opcao {
@@ -260,7 +236,7 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 .foco-palco[data-fase="pausa"] { --cor: var(--f-pausa); }
 .foco-palco[data-fase="longa"] { --cor: var(--f-longa); }
 .foco-palco.parado { filter: saturate(0.6); }
-.foco-fase { margin: 0; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.foco-fase { margin: 0; font-size: 15px; font-weight: 700; }
 .foco-tempo { margin: 4px 0; font-size: clamp(64px, 22vw, 150px); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .foco-barra { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); overflow: hidden; margin: 8px 0; }
 .foco-barra-trecho { height: 100%; width: 0; background: #ffffff; border-radius: 999px; }

@@ -49,12 +49,18 @@
   const fontes = Object.create(null); // o nome do módulo -> a função com o código dele
   const daPagina = Object.create(null); // o nome do arquivo do celular -> () => o núcleo que a página carregou
   const prontos = Object.create(null);
+  // v0.110.0: o que um pacote troca do Node só para os módulos dele (o começo do nome -> { fs, process... }): o vídeo com
+  // IA "grava" num disco de mentira, na memória. Para todos os outros, o "fs" e o "process" continuam recusando
+  const daFamilia = Object.create(null);
+  const familiaDe = (nome) => { const i = nome.indexOf('/'); const f = i > 0 ? nome.slice(0, i + 1) : ''; return f && tem(daFamilia, f) ? daFamilia[f] : null; };
 
   /**
    * Registra os módulos de um pacote (`novas`: nome -> função) e os núcleos que vêm da página (`pagina`: nome -> função
-   * que devolve o núcleo). Um nome que já existe não é trocado (o primeiro fica).
+   * que devolve o núcleo). Um nome que já existe não é trocado (o primeiro fica). `familia` ("extras/") e `nativos`:
+   * v0.110.0, o que só os módulos com esse começo de nome recebem no lugar do que recusa.
    */
-  function registrar(novas, { pagina = {} } = {}) {
+  function registrar(novas, { pagina = {}, familia = '', nativos = null } = {}) {
+    if (/^[a-z0-9-]+\/$/.test(familia) && nativos && !tem(daFamilia, familia)) daFamilia[familia] = nativos;
     for (const [nome, f] of Object.entries(novas || {})) if (typeof f === 'function' && !tem(fontes, nome)) fontes[nome] = f;
     for (const [nome, f] of Object.entries(pagina || {})) if (typeof f === 'function' && !tem(daPagina, nome)) daPagina[nome] = f;
   }
@@ -88,8 +94,9 @@
   }
 
   /** O módulo pelo nome (o "exports" dele): roda na primeira vez. */
-  function carregar(pedido) {
+  function carregar(pedido, familia = null) {
     const nome = pedido.startsWith('node:') ? pedido.slice(5) : pedido;
+    if (familia && tem(familia, nome)) return familia[nome];
     if (tem(EXTRAS, nome)) return EXTRAS[nome];
     if (tem(NATIVOS, nome)) return NATIVOS[nome];
     if (tem(daPagina, nome)) {
@@ -101,8 +108,9 @@
     if (!tem(fontes, nome)) throw naWeb(nome);
     const modulo = { exports: {} };
     prontos[nome] = modulo;
+    const minha = familiaDe(nome);
     try {
-      fontes[nome].call(modulo.exports, modulo, modulo.exports, (pedido) => carregar(resolver(nome, String(pedido))), PROCESSO, GLOBAIS.Buffer, GLOBAIS.setImmediate);
+      fontes[nome].call(modulo.exports, modulo, modulo.exports, (pedido) => carregar(resolver(nome, String(pedido)), minha), minha && minha.process ? minha.process : PROCESSO, GLOBAIS.Buffer, GLOBAIS.setImmediate);
     } catch (e) {
       delete prontos[nome]; // um módulo que falhou ao abrir não fica pela metade para o próximo pedido
       throw e;
@@ -110,5 +118,5 @@
     return modulo.exports;
   }
 
-  window.GeminiModulos = Object.freeze({ registrar, registrarGlobais, carregar });
+  window.GeminiModulos = Object.freeze({ registrar, registrarGlobais, carregar: (nome) => carregar(nome) });
 })();

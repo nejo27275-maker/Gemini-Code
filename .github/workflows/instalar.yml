@@ -1,0 +1,107 @@
+name: Instalar com um comando
+
+# v0.110.0: o instalar.sh e o instalar.ps1 de verdade, em máquinas limpas do GitHub: baixam do próprio GitHub, deixam o
+# comando pronto, abrem o site, atualizam e explicam o erro. Nenhuma chave da pessoa entra aqui.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: [instalar.sh, instalar.ps1, install.sh, src/atualizar.js, package.json, .github/workflows/instalar.yml]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GEMINI_CODE_RAMO: ${{ github.head_ref || github.ref_name }}
+
+jobs:
+  unix:
+    name: Instalar (${{ matrix.nome }})
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: Linux, so: ubuntu-latest }
+          - { nome: Mac, so: macos-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sem Node nenhum, com um comando
+        run: |
+          # o PATH só com o do sistema: o Node que já vem na máquina do GitHub fica de fora
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          if [ -x /usr/bin/node ]; then sudo mv /usr/bin/node /usr/bin/node.fora; fi
+          inicio=$(date +%s)
+          cat instalar.sh | bash -s -- --sim
+          echo "Levou $(( $(date +%s) - inicio )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Um terminal novo acha o comando
+        run: |
+          sh -c '. "$HOME/.profile" 2>/dev/null; PATH="$PATH:$HOME/.local/bin"; gemini-code --version'
+          grep -c '# gemini-code' "$HOME/.profile"
+      - name: O site abre e responde
+        run: |
+          "$HOME/.local/bin/gemini-code" site --porta 8123 >site.log 2>&1 & echo $! >pid
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8123/chat -o chat.html && break; sleep 1; done
+          kill "$(cat pid)" || true
+          grep -q 'Gemini' chat.html || { cat site.log; exit 1; }
+      - name: De novo atualiza, sem apagar o que é da pessoa
+        run: |
+          echo minha > "$HOME/gemini-code/minha-nota.txt"
+          bash instalar.sh --sim
+          grep -q minha "$HOME/gemini-code/minha-nota.txt"
+      - name: O erro é explicado
+        run: |
+          mkdir -p "$HOME/ocupada" && echo x > "$HOME/ocupada/x"
+          if GEMINI_CODE_PASTA="$HOME/ocupada" bash instalar.sh --sim 2>erro.txt; then echo 'devia ter parado'; exit 1; fi
+          cat erro.txt; grep -q 'O que fazer:' erro.txt; test -f "$HOME/ocupada/x"
+
+  windows:
+    name: Instalar (Windows, ${{ matrix.casca }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        casca: [powershell, pwsh]
+    env:
+      GEMINI_CODE_SIM: '1'
+      GEMINI_CODE_CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Com um comando
+        run: |
+          $t = Get-Date
+          ${{ matrix.casca }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw instalar.ps1 | Invoke-Expression"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "Levou $([int]((Get-Date) - $t).TotalSeconds) s" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Um terminal novo acha o comando
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + $env:Path
+          gemini-code --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: O site abre e responde
+        run: |
+          $p = Start-Process -PassThru -FilePath node -ArgumentList "$env:USERPROFILE\gemini-code\bin\gemini-code.js","site","--porta","8123"
+          $ok = $false
+          foreach ($i in 1..30) { try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8123/chat; if ($r.Content -match 'Gemini') { $ok = $true; break } } catch { Start-Sleep 1 } }
+          Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if (-not $ok) { throw 'o site nao respondeu' }
+      - name: De novo atualiza, sem apagar o que e da pessoa
+        run: |
+          'minha' | Out-File "$env:USERPROFILE\gemini-code\minha-nota.txt"
+          ${{ matrix.casca }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw instalar.ps1 | Invoke-Expression"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Quiet minha "$env:USERPROFILE\gemini-code\minha-nota.txt")) { throw 'sumiu' }
+      - name: O erro e explicado
+        run: |
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\ocupada" | Out-Null; 'x' | Out-File "$env:USERPROFILE\ocupada\x"
+          $env:GEMINI_CODE_PASTA = "$env:USERPROFILE\ocupada"
+          $s = ${{ matrix.casca }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw instalar.ps1 | Invoke-Expression" 2>&1 | Out-String
+          $s
+          if ($LASTEXITCODE -eq 0) { throw 'devia ter parado' }
+          if ($s -notmatch 'O que fazer:') { throw 'sem explicacao' }
+          $global:LASTEXITCODE = 0; exit 0

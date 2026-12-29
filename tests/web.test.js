@@ -1165,12 +1165,14 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script defer src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'aprendizado.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aliados.html', 'aovivo.html', 'aparelho.html', 'aprendizado.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'minha-voz.html', 'musica.html', 'oficina.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
   const aprender = ['aprender-nucleo.js', 'web-aprender.js']; // v0.107.0: aprender sozinha (o núcleo e o lado do navegador)
-  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'model3d-web.js', ...aprender];
+  // v0.108.0: o modelo 3D sem tag (vem quando a IA chama o model3d)
+  // v0.110.0: as ferramentas grandes (web-extras.js) e os aliados (o código do celular deles também vem sem tag, só quando usa)
+  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'web-extras.js', ...aprender, 'web-aliados.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
@@ -1180,6 +1182,10 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.107.0: "O que eu aprendi" estuda com quem responde no chat; o widget do app para Android também responde com ela
     'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...aprender],
     'widget.html': ['modulos-web.js', 'ias-web.js', ...aprender],
+    // v0.110.0: os aliados, a Oficina (sem o motor da IA) e Minha voz
+    'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', 'web-aliados.js'],
+    'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'],
+    'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
@@ -1188,6 +1194,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
     // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
     const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES : nome === 'aparelho.html' ? wc.CSP_APARELHO : nome === 'aprendizado.html' ? wc.CSP_APRENDIZADO
+      : nome === 'aliados.html' ? wc.CSP_WIDGET : nome === 'oficina.html' ? wc.CSP_OFICINA : nome === 'minha-voz.html' ? wc.CSP_VOZ_CLONADA
       : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
     const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
@@ -1204,12 +1211,13 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
     assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
-    assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html', 'aprendizado.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz, nas chaves e no estudo de "O que eu aprendi"`);
+    assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html', 'aprendizado.html', 'aliados.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz, nas chaves, nos aliados e no estudo de "O que eu aprendi"`);
     assert.equal(scripts.includes('web-aprender.js'), ['index.html', 'chat.html', 'voz.html', 'aprendizado.html'].includes(nome), `${nome}: aprender sozinha só no chat, no modo voz e na página dela`);
     assert.equal(scripts.includes('ferramentas-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: as ferramentas do site só no chat e no modo voz`);
-    assert.equal(scripts.includes('model3d-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: o modelo 3D só no chat e no modo voz`);
+    assert.ok(!scripts.includes('model3d-web.js'), `${nome}: o modelo 3D não vai numa tag (v0.108.0: vem quando a IA chama)`);
     assert.equal(scripts.includes('arquivos-web.js'), nome === 'arquivos.html', `${nome}: a reversa e os segredos só na página Arquivos`);
-    assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
+    assert.ok(!scripts.includes('extras-web.js'), `${nome}: as ferramentas grandes não vão numa tag (vêm quando a IA chama)`);
+    assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html', 'aliados.html', 'oficina.html', 'minha-voz.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -1544,8 +1552,8 @@ test('v0.107.0: na versão web, o que é só dela já vem à mostra na página (
 test('o service worker da versão web: depois de guardar a versão inteira, tudo abre da cópia do aparelho, sem pedir nada à rede', async () => {
   const codigo = ARQUIVOS_WEB['sw.js'];
   const lista = JSON.parse(/const ARQUIVOS = (\{.*\});/.exec(codigo)[1]);
-  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
-  assert.deepEqual(Object.keys(lista), esperados, 'todo arquivo do site (o sw.js não se guarda)');
+  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js' && n !== '404.html').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
+  assert.deepEqual(Object.keys(lista), esperados, 'todo arquivo do site (o sw.js e a página de endereço errado não se guardam)');
   assert.ok(Object.values(lista).every((h) => /^[0-9a-f]{32}$/.test(h)));
   for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web', '/previa', '/web-api.js', '/treino-web.js', '/biblia-web.js', '/modulos-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js', '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css']) assert.ok(esperados.includes(e), e);
   const nav = navegadorDeTeste();
@@ -1767,7 +1775,7 @@ test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o r
   // quem mede o pedido é o chat (web-api.js, a mesma conta do site e do terminal): com um anexo ou o contexto de outra
   // página, não é uma conversa simples
   const pub = path.join(__dirname, '..', 'src', 'web', 'publico');
-  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
+  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = rapido \? 'simples' : R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
   assert.match(fs.readFileSync(path.join(pub, 'web-base.js'), 'utf8'), /const PRAZO_MELHORAR_MS = 6000;/);
 });
 
@@ -1782,6 +1790,52 @@ test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa
   assert.equal(r2.codigo, 0, 'o site sai mesmo sem o rastreador');
   assert.match(r2.linhas[0].texto, /Sem o rastreador do modo VTuber \(sem internet\)/);
   assert.ok(fs.existsSync(path.join(HOME, 'sem-vtuber', 'vtuber.html')));
+});
+
+test('Live 1.0: RMS distingue silêncio de voz sem guardar o áudio', () => {
+  const AV = require('../src/site/publico/aovivo-nucleo');
+  assert.equal(AV.nivelRms(new Float32Array(0)), 0);
+  assert.equal(AV.nivelRms(new Float32Array(4)), 0);
+  assert.equal(AV.nivelRms(new Float32Array([0.5, -0.5, 0.5, -0.5])), 0.5);
+  assert.equal(AV.nivelRms(null), 0);
+});
+
+test('Live 1.0: a medição monotônica da primeira resposta é numérica, não negativa e rejeita relógio inválido', () => {
+  const AV = require('../src/site/publico/aovivo-nucleo');
+  assert.equal(AV.latenciaEmMs(100, 850.25), 750.3);
+  assert.equal(AV.latenciaEmMs(10, 10), 0);
+  assert.equal(AV.latenciaEmMs(11, 10), null);
+  assert.equal(AV.latenciaEmMs(NaN, 20), null);
+  assert.equal(AV.latenciaEmMs(1, Infinity), null);
+});
+
+test('Live 1.0: confirmação por sessão cobre cobrança e privacidade do Free Tier', () => {
+  const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(publico, 'aovivo.html'), 'utf8');
+  const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
+  assert.match(html, /id="modelo"/);
+  assert.match(html, /id="confirmar-free-tier"/);
+  assert.match(html, /sem faturamento vinculado/);
+  assert.match(html, /podem ser usados pelo Google para melhorar produtos/);
+  assert.match(html, /Não mostre senhas, dados pessoais ou conteúdo confidencial/);
+  assert.match(pagina, /if \(!elConfirmarFreeTier\.checked\)/);
+  assert.match(pagina, /elConfirmarFreeTier\.checked = false/, 'a confirmação não fica reaproveitada entre sessões');
+  assert.match(pagina, /cobrança depende do nível real do projeto/);
+});
+
+test('Live 1.0: captura não bloqueia a interface, gravação é explícita e o setup tem prazo', () => {
+  const publico = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const pagina = fs.readFileSync(path.join(publico, 'aovivo.js'), 'utf8');
+  const motor = fs.readFileSync(path.join(__dirname, '..', 'src', 'web', 'publico', 'web-base.js'), 'utf8');
+  assert.match(pagina, /createScriptProcessor\(2048, 1, 1\)/, 'blocos menores reduzem a espera no envio de áudio');
+  assert.match(pagina, /tela\.toBlob\(/, 'a codificação do quadro é assíncrona');
+  assert.match(pagina, /quadroPendente/, 'não acumula codificações de quadros');
+  assert.doesNotMatch(pagina, /tela\.toDataURL\(/, 'não codifica JPEG de forma síncrona');
+  assert.match(pagina, /new window\.MediaRecorder\(fluxoGravacao/, 'a gravação só é criada pelo botão');
+  assert.match(pagina, /microfone\.stream\.getAudioTracks\(\)/, 'inclui o microfone já autorizado no vídeo gravado');
+  assert.match(pagina, /window\.GeminiApp[\s\S]*Gravação enviada ao app/, 'usa o caminho de Downloads do app Android');
+  assert.match(motor, /setTimeout\(\(\) => ctrl\.abort\(\), 15000\)/, 'a descoberta/token não pode ficar pendurada indefinidamente');
+  assert.match(motor, /signal: ctrl\.signal/, 'o prazo cancela a requisição de rede');
 });
 
 test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, as mensagens da Live API e o token na URL (nunca a chave)', () => {
@@ -1802,13 +1856,20 @@ test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, a
   assert.equal(AV.bytesDeBase64('não é base64!').length, 0);
   assert.equal(AV.bytesDeBase64({}).length, 0);
   // o modelo ao vivo da chave (bidiGenerateContent), o estável e o maior primeiro
-  assert.equal(AV.escolherModeloAoVivo([
+  const catalogoLive = [
     { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/gemini-3.1-flash-live-preview', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/gemini-3.8-live', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-live-misterioso', supportedGenerationMethods: ['bidiGenerateContent'] },
     { name: 'models/evil/../x', supportedGenerationMethods: ['bidiGenerateContent'] },
-  ]), 'gemini-4-live');
+  ];
+  assert.equal(AV.escolherModeloAoVivo(catalogoLive), 'gemini-4-live', 'prefere o modelo elegível ao Free Tier e não presume custo de nomes desconhecidos');
+  assert.equal(AV.escolherModeloAoVivo(catalogoLive, { permitirPago: true }), 'gemini-4-live', 'mesmo com permissão, o elegível ao Free Tier tem prioridade');
+  assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }]), '', 'não ativa modelo pago sem permissão');
+  assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] }], { permitirPago: true }), 'gemini-live-1');
+  assert.deepEqual(AV.modelosAoVivo(catalogoLive).desconhecidos.map((m) => m.nome), ['gemini-live-misterioso']);
   assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }]), '');
   assert.equal(AV.escolherModeloAoVivo('x'), '');
   // a URL só com o token (de uso único), na versão da API em que ele foi feito

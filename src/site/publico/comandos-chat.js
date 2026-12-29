@@ -46,6 +46,7 @@ Comandos disponíveis no chat:
   /passo [on|off]    aprovação passo a passo: mostra uma prévia e pergunta s/n/t antes de cada write_file/edit_file
   /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
   /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
+  /rapido [on|off]        resposta rápida: a IA pensa menos antes de escrever e começa mais depressa (o Ultra vale mais)
   /melhorar [on|off]      deixa mais claro o pedido de criar algo antes de ir para a IA (o seu original vai junto e vale)
   /estudo [nível] [matéria]  modo de estudo: a IA vira um tutor (passo a passo, no seu nível, sem entregar a resposta
                      de cara; cartões, quiz e plano até a prova); /estudo off desliga, /estudo niveis lista os níveis

@@ -10,8 +10,8 @@ const W = require('./webCommands');
 const PUBLICO_WEB = path.join(__dirname, 'web', 'publico');
 const PUBLICO_SITE = path.join(__dirname, 'site', 'publico');
 const PONTE = 'app-ponte.js';
-// o app não usa o service worker (as páginas já estão nele) nem o manifesto (é um app de verdade)
-const SO_DO_NAVEGADOR = Object.freeze(['sw.js', 'manifest.webmanifest']);
+// o app não usa o service worker (as páginas já estão nele), o manifesto (é um app de verdade) nem a página de endereço errado
+const SO_DO_NAVEGADOR = Object.freeze(['404.html', 'sw.js', 'manifest.webmanifest']);
 const TIPOS = Object.freeze({
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
 });

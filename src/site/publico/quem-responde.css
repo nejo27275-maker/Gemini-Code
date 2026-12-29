@@ -56,6 +56,20 @@
 .qr-acao:disabled { opacity: 0.6; cursor: default; }
 .qr-ver { margin-top: 6px; width: 100%; min-height: 38px; }
 
+/* v0.109.0: as IAs sem chave: dá para ver tudo; o que falta aparece embaixo do modelo tocado */
+.qr-atalhos { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; flex: none; }
+.qr-atalhos::-webkit-scrollbar { display: none; }
+.qr-atalho { flex: none; min-height: 32px; padding: 4px 12px; border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie); font-size: 13px; }
+.qr-atalho:hover { background: var(--superficie-2); }
+.qr-sem-chave { padding-right: 12px; border-style: dashed; }
+.qr-sem-chave .qr-nome { font-weight: 500; }
+.qr-marca-chave { border-color: var(--acento); color: var(--acento); }
+.qr-li-aberta { content-visibility: visible; }
+.qr-falta { margin: 4px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--superficie-2); font-size: 13.5px; }
+.qr-falta p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.qr-falta-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr-forte { min-height: 40px; border-color: var(--acento); color: var(--acento); font-weight: 600; }
+
 .qr-pe { display: grid; justify-items: start; gap: 10px; margin-top: 18px; padding: 12px 0 4px; border-top: 1px solid var(--borda); font-size: 13px; }
 .qr-mais { margin: 0; color: var(--texto-2); }
 .qr-mais .qr-acao { display: block; margin-top: 8px; }

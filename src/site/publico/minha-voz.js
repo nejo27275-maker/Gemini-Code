@@ -31,8 +31,23 @@
     $('passo-gravar').hidden = !e.temChave || e.clonada;
     $('passo-falar').hidden = !e.clonada;
     $('marca').textContent = e.aviso || '';
+    $('btn-tirar-chave').hidden = !(e.web && e.temChave && !e.clonada);
     if (e.clonada) $('voz-info').textContent = `Voz copiada em ${new Date(e.criadaEm).toLocaleString('pt-BR')}. Ela fica guardada neste aparelho e na sua conta da ElevenLabs.`;
   }
+
+  // v0.110.0: na versão web, a chave da ElevenLabs entra por aqui (no aparelho, ela vem do cofre de segredos)
+  $('form-chave').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await pedir('/api/voz/chave', { chave: $('chave').value });
+      $('chave').value = '';
+      status('Chave guardada.');
+      await atualizar();
+    } catch (x) { status(x.message); }
+  });
+  $('btn-tirar-chave').addEventListener('click', async () => {
+    try { await pedir('/api/voz/chave', { tirar: true }); status('A chave saiu deste navegador.'); await atualizar(); } catch (x) { status(x.message); }
+  });
 
   $('btn-frase').addEventListener('click', async () => {
     try {

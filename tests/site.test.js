@@ -676,11 +676,12 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
   const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8');
   const lista = JSON.parse(`[${/const ARQUIVOS = \[([\s\S]*?)\];/.exec(sw)[1].replace(/'/g, '"')}]`);
   const faltam = [];
+  const soDaWeb = ['/estudo-gamer', '/missao-saber']; // v0.110.0: os apps de estudo só são publicados na versão web (o link só aparece lá)
   for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.html'))) {
     const html = fs.readFileSync(path.join(pub, nome), 'utf8');
     const usados = [...html.matchAll(/(?:src|href)="(\/[^"#?]*)"/g)].map((m) => m[1]);
     assert.ok(usados.length >= 3, `${nome}: achei só ${usados.length} arquivos`);
-    for (const u of usados) if (!lista.includes(u)) faltam.push(`${nome}: ${u}`);
+    for (const u of usados) if (!lista.includes(u) && !soDaWeb.includes(u)) faltam.push(`${nome}: ${u}`);
   }
   for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.js'))) {
     const js = fs.readFileSync(path.join(pub, nome), 'utf8');
@@ -714,9 +715,25 @@ test('v0.105.1: funções do menu lateral começam recolhidas e não escondem as
   assert.match(css, /\.lateral-funcoes-titulo\s*\{[^}]*cursor:\s*pointer/s, 'o controle é acionável em PC e celular');
 });
 
+test('v0.109.0: o topo do chat é o do app 0.107.0 (modo, quem responde e tamanho), e o menu fica com o título em cima', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(pub, 'chat.html'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'chat.css'), 'utf8');
+  const topo = html.slice(html.indexOf('<header class="topo">'), html.indexOf('</header>'));
+  const menu = html.slice(html.indexOf('<details id="menu-funcoes"'), html.indexOf('</details>'));
+  for (const id of ['btn-ultra', 'btn-ate', 'btn-modo-voz', 'btn-nova', 'sel-modo', 'btn-quem', 'quem-nome', 'sel-resposta']) {
+    assert.ok(topo.includes(`id="${id}"`), `${id} no topo`);
+    assert.ok(!menu.includes(`id="${id}"`), `${id} num lugar só`);
+  }
+  for (const v of ['curta', 'normal', 'completa']) assert.ok(topo.includes(`<option value="${v}"`), v);
+  assert.match(css, /@media \(max-width: 420px\) \{[^\n]*\.logo \{ display: none; \}/, 'no celular estreito o nome cabe inteiro');
+  assert.match(css, /\.lateral-funcoes-links \{ grid-template-columns: repeat\(2/, 'as duas colunas são da lista');
+  assert.doesNotMatch(css, /\.lateral-rodape \{ grid-template-columns/, 'e não do menu inteiro (o título ficava do lado)');
+});
+
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'aprendizado.js': 'aprendizado.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'aprendizado.js': 'aprendizado.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html', 'aliados.js': 'aliados.html', 'oficina.js': 'oficina.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {
@@ -852,9 +869,11 @@ test('v0.105.0: os modos do chat — medicina (com a triagem de emergência ante
   for (const ruim of [null, 5, { toString: 1 }, ['dor no peito']]) assert.deepEqual(Mo.sinaisDeAlerta(ruim), []);
   assert.match(Mo.textoDoAlerta(Mo.sinaisDeAlerta('dor no peito')), /^Atenção, isto pode ser uma emergência: dor ou aperto no peito .*SAMU 192/);
   assert.equal(Mo.textoDoAlerta([]), '');
-  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber']);
+  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber', 'ciencia']);
   for (const ruim of ['', 'toString', '__proto__', 'constructor', 'MEDICINA', 5, null]) assert.equal(Mo.modoValido(ruim), '', String(ruim));
   assert.match(Mo.instrucao('medicina'), /^MODO MEDICINA:.*NÃO é médico.*192/);
+  assert.match(Mo.instrucao('ciencia'), /^MODO CIÊNCIA.*Os números.*Na prática.*Dá para sair/s);
+  assert.equal(require('../src/modoCiencia').INSTRUCAO_MODO_CIENCIA, Mo.instrucao('ciencia'), 'o terminal e o site usam o mesmo texto');
   assert.match(Mo.instrucao('cyber'), /^MODO CYBER:.*DEFENSIVA.*Recuse ajudar a invadir/);
   const inicio = Date.now();
   Mo.sinaisDeAlerta('dor '.repeat(200000));

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#2e1065">
+<meta name="theme-color" content="#0e1226">
 <title>Gemini Code — Estúdio de música</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-musica-192.png">
 <link rel="apple-touch-icon" href="/icone-musica-192.png">
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/musica.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -99,7 +100,7 @@
         </div>
         <p class="explica pequeno">Toque num quadrado para pôr uma nota (e ouvir); toque de novo para tirar. As linhas claras são as notas do tom.</p>
         <div class="grade-rolagem">
-          <div id="grade" class="grade" role="grid" aria-label="Notas da faixa"></div>
+          <div id="grade" class="grade" role="group" aria-label="Notas da faixa"></div>
         </div>
         <canvas id="visual" class="visual" width="600" height="80" aria-hidden="true"></canvas>
       </div>

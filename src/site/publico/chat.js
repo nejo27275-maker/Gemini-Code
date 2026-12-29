@@ -111,6 +111,10 @@
     return e;
   }
   const anunciar = (texto) => { elStatus.textContent = texto; };
+  // v0.108.1: um aviso sobre o que a pessoa tentou fazer no meio da resposta fica à vista por alguns segundos: o
+  // andamento ("Melhorando…", "Pensando…") que chega nesse tempo não passa por cima dele
+  let avisoAte = 0;
+  const avisarNoMeio = (texto) => { avisoAte = performance.now() + 4000; anunciar(texto); };
 
   // rolagem: acompanha o fim só se a pessoa já estiver lá embaixo (lendo algo mais acima, não puxa a tela)
   // v0.107.0: só deixa de acompanhar quem rola PARA CIMA. O evento de rolagem chega depois: se nesse meio-tempo a
@@ -683,7 +687,12 @@
     const balaoDoTurno = () => { const b = msgAgente(); doTurno.push(b.li); if (chaveDoTurno) b.li.dataset.resposta = chaveDoTurno; return b; };
     let atual = balaoDoTurno();
     const segmento = () => { if (!atual) atual = balaoDoTurno(); return atual; };
-    anunciar(pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…');
+    // v0.108.0: o último estado anunciado nesta resposta: o mesmo estado de novo (o "Pensando…" do servidor logo depois
+    // do daqui) não é anunciado outra vez, e assim não apaga um aviso que veio no meio (como o de esperar para trocar de IA)
+    let estadoAnunciado = pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…';
+    anunciar(estadoAnunciado);
+    // o resto que a resposta anuncia ("Usando: …", "Pronto: …") troca o estado: o próximo "Pensando…" volta a aparecer
+    const anunciarNoFluxo = (t) => { estadoAnunciado = ''; anunciar(t); };
     let final = '';
     let interrompida = false;
     let erro = '';
@@ -700,7 +709,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : rapido ? { rapido: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -716,7 +725,8 @@
         } else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
-          if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
+          const novoEstado = typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…';
+          if (!parando && novoEstado !== estadoAnunciado) { estadoAnunciado = novoEstado; if (performance.now() >= avisoAte) anunciar(novoEstado); }
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
           rolar();
@@ -727,10 +737,10 @@
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
           if (fala) fala.soltar();
-          if (!parando) anunciar(`Usando: ${ev.nome}`);
+          if (!parando) anunciarNoFluxo(`Usando: ${ev.nome}`);
         } else if (ev.tipo === 'alerta') {
           elLista.insertBefore(criar('li', 'msg msg-alerta', ev.texto), segmento().li);
-          anunciar(ev.texto);
+          anunciarNoFluxo(ev.texto);
         } else if (ev.tipo === 'pergunta') {
           if (parando) continue;
           // o que o agente escreveu até aqui fica acima do pedido; o que vier depois, numa mensagem abaixo
@@ -738,6 +748,7 @@
           if (fala) fala.calar(); // a pergunta na tela espera a pessoa: o que faltava dizer fica por escrito
           esperou = true;
           cartaoPergunta(ev);
+          avisarFora('Preciso da sua resposta');
         } else if (ev.tipo === 'pergunta-expirou') {
           const f = pendentes.get(ev.id);
           if (f) f('Sem resposta em 2 minutos: contou como "não".');
@@ -753,7 +764,7 @@
           if (f) f('O pedido da chave expirou: contou como "agora não".');
         } else if (ev.tipo === 'midia') {
           segmento().midia(ev);
-          anunciar(`Pronto: ${ev.nome}`);
+          anunciarNoFluxo(`Pronto: ${ev.nome}`);
         } else if (ev.tipo === 'abrir') {
           // v0.55.0: o botão para abrir o WhatsApp, o discador...: fica acima do texto que ainda está chegando
           const cartao = G.cartaoAbrir(ev);
@@ -762,7 +773,7 @@
             li.append(cartao);
             elLista.insertBefore(li, segmento().li);
             rolar();
-            anunciar(`${ev.rotulo}: toque no botão.`);
+            anunciarNoFluxo(`${ev.rotulo}: toque no botão.`);
           }
         } else if (ev.tipo === 'estudo') {
           // v0.87.0: os cartões que o tutor fez (guardar no modo de estudo é escolha da pessoa): acima do texto que chega
@@ -770,7 +781,7 @@
           if (li) {
             elLista.insertBefore(li, segmento().li);
             rolar();
-            anunciar(li.dataset.anuncio);
+            anunciarNoFluxo(li.dataset.anuncio);
           }
         } else if (ev.tipo === 'conselho') {
           // v0.89.0: o andamento do conselho (quem já opinou, com a nota; o relator). v0.90.0: no fim, as mudanças e as
@@ -792,10 +803,10 @@
         } else if (ev.tipo === 'fontes') {
           // v0.105.0: as fontes da pesquisa no Google, embaixo da resposta (só links https, o texto pelo textContent)
           const caixa = G.caixaDeFontes(ev);
-          if (caixa) { segmento().anexar(caixa); anunciar('Resposta com fontes da internet.'); }
+          if (caixa) { segmento().anexar(caixa); anunciarNoFluxo('Resposta com fontes da internet.'); }
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
-          if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
+          if (!parando) anunciarNoFluxo(`Continuando sozinho (${ev.n})…`);
         } else if (ev.tipo === 'resposta') {
           final = ev.texto || '';
           interrompida = Boolean(ev.interrompido);
@@ -846,6 +857,7 @@
     if (fila.length && !segue) esvaziarFila();
     if (segue) { proximaDaFila(); return; }
     anunciar(fechou ? AVISO_ENCERRADA : erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
+    if (!interrompida) avisarFora(erro ? 'A resposta deu erro' : 'A resposta está pronta');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
   }
 
@@ -945,6 +957,48 @@
     mostrarQuem();
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
+  // v0.110.0: a resposta rápida (o botão do PR #31): a IA pensa menos antes de escrever; fica lembrada neste aparelho. O
+  // Ultra vale mais
+  let rapido = false;
+  const elRapido = $('btn-rapido');
+  function marcarRapido(ligado, { lembrar = true } = {}) {
+    rapido = Boolean(ligado);
+    elRapido.setAttribute('aria-pressed', String(rapido));
+    $('rapido-nome').textContent = `Resposta rápida: ${rapido ? 'sim' : 'não'}`;
+    if (lembrar) { try { localStorage.setItem('gc-rapido', rapido ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  function trocarRapido(ligado) {
+    marcarRapido(ligado);
+    anunciar(rapido ? `Resposta rápida ligada: a IA pensa menos e começa a escrever mais depressa.${ultra ? ' Com o Ultra ligado, ela só vale quando você desligar o Ultra.' : ''}` : 'Resposta rápida desligada: a IA pensa na medida de cada pedido.');
+  }
+  elRapido.addEventListener('click', () => trocarRapido(!rapido));
+  // v0.110.0: avisar quando a resposta terminar. Com a página fora da vista, o título da aba diz que ela está pronta; a
+  // notificação do aparelho só com o botão ligado e a permissão do navegador, e sem nada da conversa nela
+  const elAvisar = $('btn-avisar');
+  let avisarNoFim = false;
+  function marcarAvisar(ligado) {
+    avisarNoFim = Boolean(ligado) && G.deixouNotificar();
+    elAvisar.setAttribute('aria-pressed', String(avisarNoFim));
+    $('avisar-nome').textContent = `Avisar ao terminar: ${avisarNoFim ? 'sim' : 'não'}`;
+  }
+  elAvisar.hidden = !G.podeNotificar();
+  try { marcarAvisar(localStorage.getItem('gc-avisar') === '1'); } catch { marcarAvisar(false); }
+  elAvisar.addEventListener('click', async () => {
+    const quer = !avisarNoFim;
+    const deixou = quer ? await G.pedirNotificacao() : false;
+    marcarAvisar(quer);
+    try { localStorage.setItem('gc-avisar', avisarNoFim ? '1' : '0'); } catch { /* sem armazenamento */ }
+    anunciar(avisarNoFim ? 'Aviso ligado: quando a resposta terminar e o chat não estiver à vista, o aparelho avisa.'
+      : quer && !deixou ? 'O navegador não deixou notificar. Permita as notificações deste site no cadeado, ao lado do endereço, e toque de novo.' : 'Aviso desligado.');
+  });
+  let avisoNoTitulo = false;
+  function avisarFora(texto) {
+    if (!document.hidden) return;
+    avisoNoTitulo = true;
+    document.title = `✓ ${texto} — Gemini Code`;
+    if (avisarNoFim) G.notificar('Gemini Code', `${texto}.`, { tag: 'gc-resposta' });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && avisoNoTitulo) { avisoNoTitulo = false; atualizarTitulo(); } });
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
   function marcarMelhorar(ligado, { lembrar = true } = {}) {
@@ -962,7 +1016,7 @@
   // O nível e a matéria são os mesmos da página /estudo, e os cartões que a IA fizer podem ser guardados lá.
   // ---------------------------------------------------------------------------
   function placeholderPadrao() {
-    return estudo ? 'Pergunte o que você quer aprender…' : 'Escreva ou fale uma mensagem…';
+    return estudo ? 'Pergunte o que você quer aprender…' : 'Escreva ou fale…';
   }
   /** O que a página /estudo guardou neste navegador ({ estado, estragado }; conferido pelo núcleo). */
   function lerEstudo() {
@@ -1730,7 +1784,7 @@
     const nome = elSelAliado.value || null;
     const voltar = () => { elSelAliado.value = aliadoAtual || ''; };
     if (nome === aliadoAtual) return;
-    if (ocupado) { anunciar('Espere a resposta terminar para trocar.'); voltar(); return; }
+    if (ocupado) { avisarNoMeio('Espere a resposta terminar para trocar.'); voltar(); return; }
     if (elLista.childElementCount && !window.confirm(`Trocar para ${nome ? `o aliado "${nome}"` : 'o agente geral'} começa uma conversa nova. Trocar?`)) { voltar(); return; }
     let d;
     try {
@@ -1756,7 +1810,12 @@
   // a janela diz por que a escolha não vale (nunca um modelo que não é o que responde).
   const quem = window.GeminiQuemResponde.criar({
     api, anunciar, ultraLigado: () => ultra, ligarUltra: (sim) => trocarUltra(sim), ocupado: () => ocupado, aoMudar: () => mostrarQuem(),
-    abrirChaves: () => { pararDeFalar(); location.href = G.enderecoCom('/chaves', token); },
+    abrirChaves: (desejo) => {
+      pararDeFalar();
+      // v0.109.0: a página Chaves já abre naquela IA e, com a chave guardada, escolhe o modelo tocado
+      try { if (desejo) sessionStorage.setItem('gc-modelo-desejado', JSON.stringify(desejo)); else sessionStorage.removeItem('gc-modelo-desejado'); } catch { /* sem sessionStorage: a pessoa escolhe lá */ }
+      location.href = G.enderecoCom('/chaves', token);
+    },
   });
   function mostrarQuem() {
     const e = quem.estado();
@@ -1852,6 +1911,7 @@
     try { lembrado = sessionStorage.getItem('gc-ate-terminar'); } catch { /* sem armazenamento */ }
     marcarAte(lembrado === null ? d.ateTerminarPadrao === true : lembrado === '1', { lembrar: false });
     try { marcarUltra(sessionStorage.getItem('gc-ultra') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
+    try { marcarRapido(localStorage.getItem('gc-rapido') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
     let melhorarLembrado = null;
     try { melhorarLembrado = localStorage.getItem('gc-melhorar'); } catch { /* sem armazenamento */ }
     marcarMelhorar(melhorarLembrado === null ? d.melhorarPadrao !== false : melhorarLembrado === '1', { lembrar: false });
@@ -1991,6 +2051,7 @@
     guardarRascunho(true);
   }
   let esperaDoRascunho = 0;
+  let lendoRascunho = 1; // o guardado que ainda não voltou para a caixa (começa em 1: o da abertura da página)
   // o rascunho nunca guarda uma chave colada (v0.105.0): com uma, ele é apagado
   const temSegredo = (t) => Boolean(window.GeminiSegredos && t && window.GeminiSegredos.acharSegredos(t).length);
   /** O rascunho desta conversa: o que está na fila e na caixa (se a página fechar agora, os dois voltam para a caixa). */
@@ -1998,6 +2059,9 @@
     clearTimeout(esperaDoRascunho);
     const gravar = () => {
       const t = [...fila, elTexto.value].filter((x) => x.trim()).join('\n\n');
+      // v0.110.0: a caixa vazia porque o rascunho ainda não voltou não é a pessoa apagando o texto: trocar de app logo
+      // depois de abrir a página gravava esse vazio por cima do que ela tinha escrito
+      if (!t && lendoRascunho) return;
       G.rascunhos.guardar(conversaAtual ? conversaAtual.id : '', temSegredo(t) ? '' : t);
     };
     if (agora === true) gravar(); else esperaDoRascunho = setTimeout(gravar, 400);
@@ -2012,12 +2076,15 @@
   }
   async function voltarRascunho() {
     const id = conversaAtual ? conversaAtual.id : '';
+    lendoRascunho = 1;
     const t = await G.rascunhos.ler(id) || rascunhoDeAntes();
+    if (id === (conversaAtual ? conversaAtual.id : '')) lendoRascunho = 0;
     if (t && !elTexto.value && !fila.length && id === (conversaAtual ? conversaAtual.id : '')) { elTexto.value = t; ajustarAltura(); }
   }
-  elTexto.addEventListener('input', () => { ajustarAltura(); guardarRascunho(); G.esquentar({ ultra }); });
+  elTexto.addEventListener('input', () => { lendoRascunho = 0; ajustarAltura(); guardarRascunho(); G.esquentar({ ultra }); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardarRascunho(true); });
   window.addEventListener('pagehide', () => guardarRascunho(true));
+  document.addEventListener('gc-saindo', () => guardarRascunho(true));
 
   // a fila: até MAX_FILA mensagens escritas enquanto a IA responde
   const MAX_FILA = 5;
@@ -2178,6 +2245,7 @@
     '/local': () => quem.abrir('normal', elQuem), '/cloud': () => quem.abrir('normal', elQuem), '/auto': () => quem.abrir('normal', elQuem),
     '/codeia': () => quem.abrir('normal', elQuem, 'code-ia'),
     '/ultra': (r) => trocarUltra(ligadoDepois(r, ultra)),
+    '/rapido': (r) => trocarRapido(ligadoDepois(r, rapido)),
     '/ate-terminar': (r) => { if (ligadoDepois(r, ateTerminar) !== ateTerminar) elAte.click(); },
     '/melhorar': (r) => { if (ligadoDepois(r, melhorar) !== melhorar) elMelhorar.click(); },
     '/nova': () => comecarNova(), '/clear': () => comecarNova(),
@@ -2447,6 +2515,7 @@
   let conversasVistas = [];
 
   function atualizarTitulo() {
+    if (avisoNoTitulo) return; // "A resposta está pronta" fica até a pessoa voltar
     document.title = conversaAtual && conversaAtual.titulo ? `${conversaAtual.titulo} — Gemini Code` : 'Gemini Code — chat';
   }
   function alternarLateral(abrir) {
@@ -2482,7 +2551,6 @@
   };
   if (!noCelular()) lateralDoComputador();
   elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
-  if (G.abertura && G.abertura.painel === 'conversas') mostrarLista();
   // v0.79.0: girar o tablet ou mudar o tamanho da janela com a gaveta aberta não deixa a conversa inerte nem o fundo escuro
   CELULAR.addEventListener('change', () => {
     elPrincipal.inert = false;
@@ -2553,10 +2621,12 @@
   }
   let esperaDaBusca = null;
   elBusca.addEventListener('input', () => { clearTimeout(esperaDaBusca); esperaDaBusca = setTimeout(carregarConversas, 250); });
+  // só daqui para baixo: a lista usa o pedidoDaLista, que ainda não existia lá em cima (o atalho abria a gaveta vazia)
+  if (G.abertura && G.abertura.painel === 'conversas') mostrarLista();
 
   async function abrirConversa(id) {
     if (conversaAtual && conversaAtual.id === id) { if (noCelular()) alternarLateral(false); return; }
-    if (ocupado || esperando) { anunciar('Espere a resposta terminar para trocar de conversa.'); return; }
+    if (ocupado || esperando) { avisarNoMeio('Espere a resposta terminar para trocar de conversa.'); return; }
     let d;
     try {
       const r = await api('/api/conversas/abrir', { id });

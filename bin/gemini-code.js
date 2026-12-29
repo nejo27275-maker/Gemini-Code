@@ -321,7 +321,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
-  gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber; v0.105.0); --conversas abre na lista das conversas
+  gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber, ciencia); --conversas abre na lista das conversas
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code widget [--nova|--ver|--abrir]    O widget do Android: você pergunta na tela inicial e a resposta aparece ali
   gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
@@ -329,7 +329,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code video recuperar v1_...           Baixa de novo um vídeo com IA já feito (e cobrado) que não chegou ao arquivo
   gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
   gemini-code tv diagnostico | otimizar        Melhorador de TV: animações, cache e apps em segundo plano (pergunta)
-  gemini-code criar site|app NOME | servir PASTA   Site ou app (PWA, instala no celular) prontos para personalizar
+  gemini-code criar site|app|apk NOME | servir PASTA   Site, app (PWA) ou projeto Android (APK) prontos para personalizar
 
   gemini-code sandbox                          Mostra se a sandbox do run_shell funciona aqui e o que ela libera
   gemini-code sandbox testar "comando"         Roda um comando na sandbox (para ver o que funciona lá dentro)
@@ -480,6 +480,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   let modoPlano = false;
   let ateTerminar = loadConfig().modoAteTerminar === true; // v0.52.0
   let ultra = false; // v0.73.0: o modo Ultra (src/ultra.js)
+  let rapido = false; // v0.110.0: /rapido
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): começa como a config diz (ligado por padrão)
   let melhorarPedidos = require('../src/melhorarPedido').ligado(loadConfig());
   // v0.87.0: o modo de estudo (src/estudo/terminal.js): { nivel, materia } ligado, null desligado; vale só neste chat
@@ -706,6 +707,14 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.log(chalk.dim(ultra
         ? 'Modo Ultra LIGADO: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota).\n'
         : 'Modo Ultra desligado.\n'));
+      return ask();
+    }
+    if (cmd === '/rapido' || cmd.startsWith('/rapido ')) {
+      // v0.110.0: a resposta rápida (o botão do PR #31): cada pedido pensa como um simples; o Ultra vale mais
+      const arg = cmd.slice('/rapido'.length).trim().toLowerCase();
+      if (arg && arg !== 'on' && arg !== 'off') { console.log(chalk.dim('Uso: /rapido [on|off]\n')); return ask(); }
+      rapido = arg ? arg === 'on' : !rapido;
+      console.log(chalk.dim(rapido ? 'Resposta rápida LIGADA: a IA pensa menos antes de escrever (o Ultra, quando ligado, vale mais).\n' : 'Resposta rápida desligada: a IA pensa na medida de cada pedido.\n'));
       return ask();
     }
     if (cmd === '/workflows' || cmd.startsWith('/workflows ')) {
@@ -1100,6 +1109,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     const autoGit = loadConfig().autoGit !== false;
     if (autoGit) snapshots.tirar({ rotulo: `antes: ${linhaParaRegistro}` });
     let guardouParcial = false;
+    const comecouEm = Date.now(); // v0.110.0: uma resposta demorada avisa quando termina
     try {
       // Com agente pessoal: instruções, memória, trechos do conhecimento, ferramentas e modelo dele; o modo
       // plano só restringe (interseção das ferramentas). O modelo do agente, se definido, vale sobre o /model.
@@ -1149,7 +1159,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         ...(turno ? turno.opcoes : restricao),
         ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
         ...(ultra ? { modoPensamento: 'alto' } : {}),
-        ...(nivelDoTurno ? { nivel: nivelDoTurno } : {}),
+        ...(rapido && !ultra ? { nivel: 'simples' } : nivelDoTurno ? { nivel: nivelDoTurno } : {}),
         ...(notas ? { aprendido: { fixo: notas.fixo, junto: notas.junto } } : {}),
         onText: (pedaco) => {
           if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
@@ -1202,6 +1212,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.error(chalk.red('Erro: ' + err.message));
       if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
     }
+    if (process.stdout.isTTY && !(respostaEmAndamento && respostaEmAndamento.signal.aborted) && require('../src/ui/sino').tocar(Date.now() - comecouEm, loadConfig())) process.stdout.write('\u0007');
     respostaEmAndamento = null;
     if (modoPlano) console.log(chalk.dim('(modo plano: nada foi alterado. /aprovar executa, /plano off cancela)\n'));
     const rw = rewind.finalizarTurno();
@@ -1500,7 +1511,7 @@ async function main() {
       // pela versão chat (/chat: uma conversa comum, por texto). Mesmo servidor e mesma segurança (src/site/).
       // v0.53.0: um site só — o chat tem tudo (voz, aliados, foto e vídeo) e a esfera é um botão; --voz abre direto nela
       // v0.59.0: --design abre no criador de design; o servidor sobe por src/siteComando.js (o mesmo do "design" e do app)
-      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design | --conversas | --modo medicina|cyber|...] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; --conversas: na lista das conversas; --modo: o chat já no modo; porta 0 = qualquer uma livre)';
+      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design | --conversas | --modo medicina|cyber|ciencia] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; --conversas: na lista das conversas; --modo: o chat já no modo; porta 0 = qualquer uma livre)';
       const flags = { _: [] };
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
@@ -1990,6 +2001,7 @@ async function main() {
         ramo: flags.ramo,
         forcar: flags.forcar,
         confirmar: async (pergunta) => /^s(im)?$/i.test(String(await ask(pergunta)).trim()),
+        instalar: at.instalarDependencias,
       });
       // v0.107.0: o que um ícone ligou (src/pc/app.js) não tem terminal para fechar: aberto de novo, ele já vem na versão nova
       const doIcone = r.ok && r.mudou ? S.siteAnotado() : null;
@@ -2439,10 +2451,11 @@ async function main() {
       }
       const criador = require('../src/criador');
       try {
-        if ((sub === 'site' || sub === 'app') && flags._[0]) {
+        if (['site', 'app', 'apk'].includes(sub) && flags._[0]) {
           const r = criador.criar({ tipo: sub, nome: flags._[0], titulo: flags.titulo, descricao: flags.descricao });
-          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
-          console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
+          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : sub === 'apk' ? 'Projeto Android' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
+          if (sub === 'apk') console.log(chalk.dim(`Para virar APK: cd ${flags._[0]} && gradle --no-daemon :app:assembleDebug (JDK 17, Android SDK 35 e Gradle 8.9 ou mais novo). O APK sai em app/build/outputs/apk/debug/app-debug.apk`));
+          else console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
         } else if (sub === 'servir' && flags._[0]) {
           const porta = Number(flags.porta || 8080);
           if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error('porta inválida.');
@@ -2459,6 +2472,7 @@ async function main() {
           console.log([
             'Uso: gemini-code criar site NOME [--titulo "Minha Padaria"] [--descricao "..."]   site responsivo, sem IA',
             '     gemini-code criar app NOME [--titulo "Meus Gastos"]                         app PWA (instala no celular, funciona offline)',
+            '     gemini-code criar apk NOME [--titulo "Meu App"]                            projeto Android de verdade (o APK sai com o Gradle ou no GitHub)',
             '     gemini-code criar servir PASTA [--porta 8080] [--abrir]                      vê o site/app em http://127.0.0.1',
           ].join('\n'));
         }

@@ -385,7 +385,7 @@ test('a área de trabalho no Linux: a pasta que a pessoa usa; se for a própria 
   assert.equal(mesa(null), path.join(casa, 'Desktop'));
   assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/"\n'), null, 'a área de trabalho desligada aponta para a própria conta');
   assert.equal(mesa('#XDG_DESKTOP_DIR="$HOME/nada"\n'), path.join(casa, 'Desktop'), 'uma linha comentada não vale');
-  if (!WINDOWS) { // lá uma pasta não pode ter aspas no nome
+  if (!WINDOWS) { // no Windows, um nome não pode ter aspas
     fs.mkdirSync(path.join(casa, 'a"b'));
     assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/a\\"b"\n'), path.join(casa, 'a"b'));
   }

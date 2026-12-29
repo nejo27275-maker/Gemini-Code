@@ -408,6 +408,9 @@ test('Mac: teclas, janelas e a permissão que falta, em palavras', async () => {
   assert.throws(() => mac.clicar(1.5, 2), /número inválido/);
   const semPermissao = sistemaFalso('darwin', { responder: () => ({ erro: '16:28: execution error: System Events got an error: osascript is not allowed assistive access. (-1719)' }) });
   await assert.rejects(semPermissao.c.fazer('teclas', [], 'enter'), /o macOS não deixou\. Em Ajustes do Sistema › Privacidade e Segurança, ligue o Terminal/);
+  // o mesmo número, outro motivo: a janela já tinha fechado (e não falta permissão nenhuma)
+  const fechou = sistemaFalso('darwin', { responder: () => ({ erro: "44:120: execution error: System Events got an error: Can’t get window 2 of process \"Google Chrome\". Invalid index. (-1719)" }) });
+  await assert.rejects(fechou.c.fazer('fechar', '5:2'), /essa janela já não está aberta/);
   const outro = sistemaFalso('darwin', { responder: () => ({ erro: '0:0: execution error: Error: Error: o app não aceitou fechar (-2700)' }) });
   await assert.rejects(outro.c.fazer('fechar', '5:1', { app: true }), { message: 'o app não aceitou fechar' });
 });

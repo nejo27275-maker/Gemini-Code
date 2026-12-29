@@ -148,6 +148,45 @@ test('atualizar --ramo: passa para outro ramo (clone de um ramo só); o ramo que
   assert.deepEqual({ ok: true, mudou: false, ramo: 'main' }, (({ ok, mudou, ramo }) => ({ ok, mudou, ramo }))(await at.atualizar({ raiz: c.instalacao })));
 });
 
+test('v0.110.0: a versão nova que não abre volta sozinha para a de antes, sem perder o que foi mexido à mão; a que pede um Node mais novo nem entra', { skip: pular }, async () => {
+  const c = montar();
+  const bin = (texto) => { fs.mkdirSync(path.join(c.autor, 'bin'), { recursive: true }); fs.writeFileSync(path.join(c.autor, 'bin', 'gemini-code.js'), texto); };
+  bin('console.log("gemini-code v1.0.1");\n');
+  c.publicar('1.0.1');
+  assert.equal((await at.atualizar({ raiz: c.instalacao })).depois, '1.0.1');
+  fs.writeFileSync(path.join(c.instalacao, 'minha-nota.txt'), 'minha');
+  // quebrada: não abre
+  bin('require("./sumiu");\n');
+  c.publicar('1.0.2');
+  let r = await at.atualizar({ raiz: c.instalacao });
+  assert.equal(r.motivo, 'nao-abriu');
+  assert.match(r.texto, /não abriu neste aparelho \(.*Cannot find module.*Voltei para a v1\.0\.1/);
+  assert.equal(versaoEm(c.instalacao), '1.0.1');
+  assert.equal(await at.abreDeVerdade(c.instalacao), '', 'a de antes continua abrindo');
+  assert.equal(fs.readFileSync(path.join(c.instalacao, 'minha-nota.txt'), 'utf8'), 'minha');
+  assert.equal(git(c.instalacao, 'rev-parse', '--abbrev-ref', 'HEAD'), RAMO);
+  // trocando de ramo também
+  git(c.autor, 'push', '--quiet', 'origin', 'HEAD:refs/heads/outro');
+  r = await at.atualizar({ raiz: c.instalacao, ramo: 'outro' });
+  assert.equal(r.motivo, 'nao-abriu');
+  assert.deepEqual([git(c.instalacao, 'rev-parse', '--abbrev-ref', 'HEAD'), versaoEm(c.instalacao)], [RAMO, '1.0.1']);
+  // consertada: entra, e as dependências novas são instaladas (ou, sem o npm, a pessoa é avisada)
+  bin('console.log("gemini-code v1.0.3");\n');
+  c.publicar('1.0.3', { extra: { dependencies: { ws: '^8.0.0' } } });
+  const pedidos = [];
+  r = await at.atualizar({ raiz: c.instalacao, instalar: async (raiz) => { pedidos.push(raiz); return true; } });
+  assert.deepEqual([r.ok, r.depois, r.avisos, pedidos], [true, '1.0.3', [], [c.instalacao]]);
+  // uma que pede um Node mais novo
+  const pacote = path.join(c.autor, 'package.json');
+  fs.writeFileSync(pacote, JSON.stringify({ name: 'gemini-code', version: '2.0.0', engines: { node: '>=30' } }));
+  git(c.autor, 'commit', '--quiet', '-am', 'v2'); git(c.autor, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RAMO}`);
+  r = await at.atualizar({ raiz: c.instalacao, versaoDoNode: '24.1.0' });
+  assert.equal(r.motivo, 'node-antigo');
+  assert.match(r.texto, /precisa do Node 30, e o daqui é o 24\.1\.0\. Nada foi alterado/);
+  assert.equal(versaoEm(c.instalacao), '1.0.3');
+  assert.deepEqual(['{"engines":{"node":">=22"}}', '{"engines":{"node":"22"}}', '{}', 'x', ''].map(at.nodePedido), [22, 0, 0, 0, 0]);
+});
+
 test('atualizar: nomes de ramo que virariam opção do git são recusados; pasta sem git e sem rede explicam o que fazer', { skip: pular }, async () => {
   for (const ruim of ['--upload-pack=touch x', '-x', 'a..b', 'a b', 'ramo:outro', '+forcado', 'x/', 'x.lock', '', 'a'.repeat(121)]) {
     assert.equal(at.ramoValido(ruim), false, JSON.stringify(ruim));

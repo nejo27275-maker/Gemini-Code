@@ -1,7 +1,80 @@
-## 0.107.0 — a IA que aprende com você, o app com o widget que responde, o computador inteiro com voz, a escrita, a resposta mais rápida e todos os modelos para escolher
+## 0.110.0 — todas as funções já criadas, agora também no site
 
-Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
-dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
+**O que só existia no celular, em branches paradas ou no terminal, agora abre no site** (a página **Todas as funções** lista
+79 na versão web; eram 53)
+
+- **Aliados** (menu do chat): uma IA com um papel só dela, com as instruções, a memória e os arquivos que você der. Vêm 12
+  prontos (professor, treinador, secretária, xadrez...), a IA cria outros pela sua descrição, e `@nome` no chat chama um deles.
+- **Oficina** (menu do chat), 11 ferramentas que não gastam IA e não mandam os seus arquivos para lugar nenhum: É golpe?, senha
+  forte (e se já vazou), cofre de arquivos com senha (o mesmo formato do celular), ajustar foto, vídeo com fotos, holograma,
+  prancheta de futebol, agenda, telefone (WhatsApp, SMS, e-mail e ligação: quem envia é você), projeto pronto em ZIP e
+  dúvidas de código sem internet.
+- **No chat, mais 8 ferramentas:** o treinador de futebol, a academia, o estúdio de música (compor, efeitos e o instrumental da
+  Lyria), o vídeo com IA (Gemini Omni), o telefone, o verificador de golpe, a apresentação de slides e o documento para
+  imprimir. O vídeo e o instrumental são pagos pela sua chave: o preço aparece antes, a cada pedido, e só vai com o seu sim.
+- **Minha voz:** a cópia da sua própria voz (ElevenLabs, com a sua chave), com a frase sorteada lida na hora. Sem a frase e o
+  código certos, nada é enviado.
+- **Estudo Gamer e Missão Saber:** os dois apps de estudo em forma de jogo, em `/estudo-gamer` e `/missao-saber`. O tutor deles,
+  que só funcionava dentro do claude.ai, agora usa a sua chave do Gemini.
+- **O botão Rápido** (a IA pensa menos antes de escrever) e **criar APK pelo chat**, que tinham ficado para trás, voltaram.
+- **Modo ciência** no chat (era só o `gemini-code ciencia`): os números, uma comparação do dia a dia e se dá para evitar.
+- **Acentos quebrados** ("OlÃ¡") aparecem certos na conversa; dentro de um código, ficam como vieram.
+- **O que continua só no aparelho,** porque um site não alcança: comandos e arquivos, TV e adb, câmeras da casa, antivírus, os
+  conectores MCP e o que roda com tudo fechado. Com a página Aparelho ligada, a IA do site chega neles com o seu "s".
+- **O que não voltou, por segurança:** o laboratório de ataque simulado (tirado na revisão de segurança) e copiar a voz de outra
+  pessoa.
+
+**Um visual só, em azul, no celular, no computador e na web** (`src/site/publico/sistema.css`)
+
+- **As 27 páginas usam a mesma letra, os mesmos botões, campos, cartões e abas.** Antes, cada uma trazia as suas cores: a
+  música e as automações eram roxas, o treino e o estudo verdes, a Bíblia marrom. Verde, amarelo e vermelho agora só dizem
+  algo (deu certo, atenção, erro).
+- **No chat:** as escolhas do topo têm o nome em cima e o valor embaixo; no computador, o topo virou uma linha só; no
+  celular de 320 px, "Gemini Code" e "Na medida" aparecem inteiros. No menu, o nome de cada função aparece inteiro.
+- **Toque e leitura:** botões de 44 px no dedo, texto de 16 px, contraste conferido no claro e no escuro, o mesmo contorno
+  de foco em tudo. O "Meu dia" e o xadrez passavam da borda em 320 px; o design mostrava "M." no lugar do nome.
+- **A escrita, sem código cru:** `\frac{1}{2}` e `\boxed{42}` sem os cifrões viram conta; a conta armada ganhou o risco;
+  `<details>` e `<div align>` somem e fica o que está dentro; `H~2~O`, `x^2^` e `==marcado==` saem desenhados.
+- **Os apps de estudo** não esperam mais por fontes de outro site para abrir.
+
+**Consertos**
+
+- **Avisar ao terminar** (menu do chat, começa desligado): com o chat em outra aba ou o celular em outro app, uma notificação
+  diz que a resposta está pronta, sem mostrar a conversa. O título da aba diz sempre. No Chrome do Android, nenhuma
+  notificação do site aparecia (nem a dos lembretes): lá ela só sai pelo service worker, e agora sai.
+- **No terminal,** uma resposta de 10 segundos ou mais toca o sino quando termina (no Termux, o celular vibra):
+  `avisarAoTerminar` na config muda os segundos; 0 desliga.
+- **A trava dos arquivos protegidos ficou 3 vezes mais rápida** (1,46 ms → 0,49 ms por arquivo, medido no mesmo computador),
+  com o mesmo resultado. Era ela que fazia a engenharia reversa estourar o tempo com a máquina ocupada.
+- **O texto pela metade não some mais** se você trocar de app enquanto a página abre: ela gravava a caixa ainda vazia por cima
+  do que você tinha escrito.
+- **Com as animações do aparelho desligadas,** cada mudança na tela vale na hora.
+- **O topo do chat numa janela média** (1200 px, com os aliados) cortava o nome das escolhas; agora cada uma aparece inteira.
+- **Comando em segundo plano com segredos:** a última linha da saída podia faltar logo depois de ele terminar.
+- **No Mac,** fechar uma janela que já tinha fechado dizia que faltava permissão; agora diz que ela já não está aberta.
+- **Marcar a prova sem o ano:** em dezembro, `--prova 10/02` agora é o fevereiro que vem; antes dizia que já tinha passado.
+- **`<br>` no título de uma tabela** quebra a linha, também quando a IA manda a marca já escapada (`&lt;br&gt;`).
+
+**Instalar com um comando, e atualizar sem medo**
+
+- **Uma linha instala tudo:** `instalar.sh` no Termux, no Linux e no Mac; `instalar.ps1` no Windows. Se faltar o Node 22 ou
+  o Git, ele diz e pergunta antes. No Linux e no Mac, o Node vem do nodejs.org, conferido pelo SHA-256, numa pasta só dele.
+- **Cada erro diz o que houve e o que fazer.** Rodar de novo atualiza e não apaga nada seu; um download cortado no meio não
+  instala pela metade.
+- **`gemini-code atualizar` confere a versão nova antes de ficar com ela:** se ela não abrir no seu aparelho, volta sozinho
+  para a de antes. Se ela precisar de um Node mais novo, avisa e não muda nada. Se as dependências mudaram, instala.
+- **Testado em máquinas limpas do GitHub** (Windows, Mac e Linux) a cada mudança: `.github/workflows/instalar.yml`.
+
+**README e guia novos**
+
+- O README diz em uma tela o que é, como instalar e como fica. `docs/GUIA.md` tem um exemplo de cada função principal, e os
+  marcados rodam de verdade na suíte. O texto antigo está inteiro em `docs/HISTORICO.md`.
+
+**Voz ao vivo 1.0**
+
+- **Só com modelos que o Google põe no plano grátis,** e você confirma antes de cada conversa que o projeto da chave não tem
+  cobrança. O modelo usado e o tempo até a primeira resposta aparecem na tela.
+- **Gravar a câmera ou a tela com o microfone,** só com o toque no botão e com o aviso à vista; o vídeo fica no aparelho.
 
 **A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
 
@@ -17,22 +90,6 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 - **Os limites:** só anota com a prova do que você escreveu ou do comando que deu certo; página, arquivo e e-mail não
   ensinam nada; senha e documento nunca entram; uma anotação não muda permissão nem regra de segurança. O modelo não é
   treinado de novo, e isto não é uma AGI. Quanto ela melhora com você, ninguém mediu ainda: os testes usam uma IA de mentira.
-
-**O app do Android (APK) e o widget que pergunta e responde** (`app/android`, guia no `LEIA-ME.md` de lá)
-
-- **O chat, as conversas e os modos dentro do app.** As conversas guardadas (procurar, fixar, renomear, apagar), os modos
-  Normal, Medicina e Cyber, o Ultra, o conselho, o estudo, a voz, a voz ao vivo, o xadrez, a música, o treino, a Bíblia, o
-  editor de vídeo e as outras páginas funcionam com a sua chave, sem o Termux. Antes o app só abria o site do Termux.
-- **O widget "Gemini Code" na tela inicial:** escreva ou fale, e a resposta aparece ali mesmo; a próxima pergunta continua a
-  conversa, o **+** começa outra e a **seta** abre a mesma conversa no app.
-  - Sem chave, ele mostra "Colar a chave", e a pergunta que ficou esperando é respondida sozinha quando você volta.
-  - Sem internet, com a chave recusada ou com a senha do app ligada, ele diz o que houve e o que fazer.
-  - Uma chave ou senha escrita na pergunta não vai para a IA nem fica na tela.
-- **O gemini-code do Termux continua valendo,** como opção (*Funções › App e widget*): aí o app mostra o site do Termux e o
-  widget responde com as ferramentas do aparelho.
-- Os ícones, os atalhos de segurar o ícone, o widget de botões e a Gemini Câmera continuam os mesmos.
-- **Testado num Android 13 emulado,** com um Gemini de mentira; num celular de verdade, ainda não. O login do Google (Meu
-  dia) não funciona por dentro do app, porque o Google bloqueia: a página explica onde funciona.
 
 **O computador inteiro na mão da IA, com voz: Windows, Mac e Linux** (guia: `docs/CONTROLE.md`)
 
@@ -58,6 +115,136 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 - **Testado em máquinas de verdade** do GitHub (Windows Server 2025, macOS 15, Ubuntu com X11 e com Wayland) a cada versão:
   a suíte inteira, janelas, cliques, teclado, print, gravação e a voz, comparando o som que sai com o que o microfone ouve.
   Elas não têm brilho, Wi-Fi, Bluetooth nem bateria: isso ninguém testou ainda num computador de verdade.
+
+**Consertado**
+
+- **O atalho "Conversas guardadas"** abria a lista vazia; agora ela já vem carregada.
+- **No modo Rápido,** a versão web fazia um pedido a mais à IA antes de responder. Agora faz um só.
+- **No Linux, a lista de janelas** falhava inteira quando uma janela fechava bem na hora da leitura; agora ela lê de novo.
+- **No Mac, o ícone** podia abrir também o Safari enquanto o sistema conferia um Chrome recém-instalado.
+- **A página Plugins** dizia "só no aparelho" para 8 funções que já rodam no site (saúde, compras, desafios, telefone, modelo 3D, áudio, olhar por dentro de um arquivo e procurar segredos). Agora o Abrir leva a cada uma.
+- **Um endereço errado do site** mostrava uma página em inglês da hospedagem; agora mostra uma nossa, com o caminho de volta.
+- **Botões baixos demais para o dedo** (o modo, quem responde, o tamanho da resposta, os do modo voz) ficaram mais altos no celular.
+- **O modo VTuber num aparelho sem gráficos 3D (WebGL)** mostrava "Pronto" e o personagem não se mexia. Agora ele diz o que
+  falta antes de pedir a câmera, e troca para o processador quando a placa de vídeo falha.
+- **O print de um site com 3D saía em branco** no computador sem placa de vídeo.
+- **No modo solo,** as IAs que entraram nesta versão também ficam bloqueadas, como o Gemini.
+- **"Criar site": a prévia podia ficar em branco** num aparelho lento ou com a rede falhando. Agora ela abre de novo sozinha.
+- **O navegador do agente podia clicar no botão errado:** o número de cada botão mudava a cada leitura da página. Agora ele é
+  do botão enquanto a página for a mesma.
+- **No Windows, editar dois arquivos vizinhos de uma vez** podia tomar os dois por um só.
+- **Parar uma câmera IP** no Windows deixava o ffmpeg rodando, com a câmera presa.
+
+## 0.109.0 — o design do app 0.107.0 no site, com as funções dele e as que já estavam no ar
+
+- **O topo do chat é o do app:** o modo (Normal, Medicina, Cyber), quem responde e o tamanho da resposta numa linha só. No
+  celular sai o quadradinho do logo, para o nome caber inteiro.
+- **"Quem responde" é a janela do app:** os modelos de verdade das suas chaves, uma escolha para o Normal e outra para o
+  Ultra. Ela entra no lugar da lista de IAs que ficava no menu ☰.
+- **Ela mostra os modelos de todas as IAs, com chave ou sem:** Claude, GPT, Grok, DeepSeek, Mistral, Meta, Qwen e as
+  outras, no Normal e no Ultra. No app 0.107.0 só apareciam as IAs com chave guardada.
+  - Cada empresa aparece com todos os modelos dela, e a conta soma todas ("85 modelos: 2 prontos, 83 pedem a chave").
+  - Um modelo sem chave vem marcado com "precisa da chave". Um toque diz de quem é a chave e onde pegar, e leva para a
+    página Chaves já naquela IA; com a chave guardada, o modelo tocado passa a responder sozinho, no modo em que você tocou.
+  - Com a chave do OpenRouter, os modelos das outras empresas já respondem por ela.
+  - Uma fila com o nome de cada IA leva direto aos modelos dela, e a busca procura em todas.
+  - Os nomes são lidos na hora do catálogo público do OpenRouter (ou do da Vercel, se ele falhar), sem chave e sem nada da
+    pessoa no pedido. Com a chave, a lista é a da própria empresa.
+- **O tamanho da resposta** (Curta, Na medida, Completa) fica guardado neste aparelho, e não só até fechar a aba.
+- **As funções do app 0.107.0 passam a valer no site** (a lista completa está logo abaixo, em "0.107.0 do app").
+- **Continua tudo o que entrou da 0.107.0 à 0.108.1 do site:** o pedido mais leve, a pesquisa recusada que não se repete, a
+  voz da IA em WAV, o modelo 3D baixado só quando precisa, o Ultra que o modo não desliga e o aviso "Espere a resposta
+  terminar", que não some na hora.
+- **O menu "Funções" no celular:** o título fica em cima e os itens em duas colunas. No app 0.107.0 o título ocupava a
+  primeira coluna e espremia a lista.
+- Só com a chave de outra IA, sem a do Gemini, a ferramenta de voz não é oferecida, porque a voz é do Gemini.
+
+## 0.108.1 — o visual de antes no chat, com tudo o que entrou depois
+
+- **O topo do chat voltou a ser o da 0.106.0:** o logo aparece de novo no celular, e a segunda linha tem só o modo (Normal, Medicina, Cyber). A caixa da IA aparece ali só quando há mais de uma para escolher, como antes.
+- **Nada saiu, só mudou de lugar:** "Quem responde" (a janela com a busca, da 0.107.2) e "Tamanho da resposta" (Resumida, Na medida, Completa, da 0.107.0) ficam no menu ☰, em **Funções**, com a escolha de agora à direita.
+- **A janela "Quem responde" mostra o Gemini:** ela dizia "0 IAs disponíveis" para quem só usa o Gemini.
+- **Ultra com Medicina ou Cyber:** trocar o modo não desliga mais o Ultra (como na 0.106.0, em que o botão é independente).
+- **O aviso "Espere a resposta terminar" não some na hora:** com o Melhorar o pedido ligado, o "Pensando…" que vinha logo depois ainda apagava o aviso. Agora ele fica à vista por 4 segundos.
+- O app instalado baixa o visual novo na hora (cache `0.108.1`).
+
+## 0.108.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem, a pesquisa recusada não se repete, o chat abre mais leve e a voz da IA em WAV
+
+- **O pedido de cada mensagem ficou mais leve:** a declaração do modelo 3D (a maior das ferramentas do site, ~4.400
+  letras, metade do que ia junto) só vai quando a conversa fala dele (3D, GLB, STL, OBJ, impressão, peça, modelo,
+  Blender, Godot...; numa fala da pessoa, nas últimas da conversa ou numa chamada a ele que já está lá). O contexto que
+  a página põe junto (a Bíblia aberta, o estudo) não conta como assunto. As outras ferramentas (compras, desafios,
+  tarefas, subagente, skills; a saúde no modo medicina) são pequenas e continuam indo sempre. São mais de 3.000 letras
+  a menos em quase todo pedido.
+- **A IA sabe o que tem em cada pedido:** antes o sistema do chat dizia "você tem uma ferramenta só" e "não tem
+  internet nem acesso ao aparelho" mesmo com as ferramentas do site, com a pesquisa no Google ligada e com o aparelho
+  ligado, e a IA podia recusar o que conseguia fazer. Agora: "a ferramenta criar_imagem" (sem o "só"); com a pesquisa,
+  o sistema diz que ela está ligada e pede para dizer de quando é a informação, sem escrever links de memória (e volta
+  ao de sempre quando a chave recusa a pesquisa); com o aparelho ligado, sai a frase de que não tem acesso a ele.
+- **A pesquisa recusada não se repete:** na chave grátis dos modelos novos a pesquisa no Google não vem, e cada
+  pergunta com "hoje", "preço" ou "notícia" gastava um pedido recusado (e mais um da cota) antes da resposta, com o
+  mesmo aviso toda vez. Agora a recusa fica lembrada por um dia, cifrada no cofre do navegador; "pesquise" (ou "no
+  google", "na internet") com todas as letras tenta mesmo assim, e guardar uma chave nova esquece a recusa.
+- **O chat abre mais leve:** o modelo 3D (`model3d-web.js`, ~100 KB) saiu das tags do chat, do início e do modo voz:
+  a página só baixa quando a IA chama o model3d (uma tag do próprio site, uma vez só, mesmo com duas chamadas juntas; se
+  não baixar, a IA recebe o erro e a próxima chamada tenta de novo). O service worker continua guardando o arquivo, então
+  ele abre sem internet. A declaração do model3d vem pronta no `ferramentas-web.js` (`tools/model3dDeclaracao.js`, a
+  mesma do celular). O chat carrega 1.258 KB em vez de 1.348 KB (400 KB compactados em vez de 430 KB).
+- **A voz da IA em WAV direto no site (a ferramenta `audio`):** antes só pelo aparelho (o espeak do celular). Agora a
+  IA grava a fala com o modelo de voz do Gemini que a chave tem (o melhor primeiro: o mais novo, o completo antes do
+  lite), com uma das 30 vozes prontas do Google e um estilo curto ("alegre e devagar"); nunca imita a voz de alguém. O
+  WAV aparece na conversa com o player e o Baixar, guardado cifrado como os áudios da pessoa (`fala:<id>`), e sai junto
+  quando a conversa é apagada. O Google devolve o WAV pronto ou o PCM cru, que ganha o cabeçalho aqui. Cota acabada
+  (429) ou chave recusada voltam como erro para a IA explicar; o modelo que a chave não tem passa para o próximo. A
+  ferramenta só vai no pedido quando a conversa fala de áudio, voz, narração ou WAV, e tem um atalho em "Todas as
+  funções".
+- **O seletor de tamanho da resposta (v0.107.0) vale também na versão web:** o chat já mandava a escolha (Resumida, Na
+  medida ou Completa), mas o site da Vercel ignorava. Agora a instrução vai no pedido da web como no servidor do
+  celular, com o mesmo texto, que mora no `modos-nucleo.js` (`instrucaoDoTamanho`); o design, que responde em JSON, fica
+  de fora. Só a página que manda a escolha (o chat) ganha a instrução: o bichinho (que fala em frases curtas), o estudo
+  e os clientes antigos ficam como estavam, e o teste dos modos, do bichinho e do estudo voltaram a passar sem mudança.
+- **O aviso de esperar para trocar de IA não some mais:** o chat anunciava "Pensando…" ao enviar e de novo quando o
+  servidor dizia o mesmo; esse segundo "Pensando…" podia chegar depois do aviso "Espere a resposta terminar para trocar
+  de IA" e apagá-lo (o teste da caixa da IA falhava às vezes no CI por isso). Agora o mesmo estado não é anunciado duas
+  vezes seguidas; o que a resposta anuncia no meio ("Usando: …", "Pronto: …") faz o próximo "Pensando…" voltar.
+- Com a main da v0.107.1/0.107.2: o teste da caixa da IA espera a caixa visível com uma opção só, e o menu visual da IA
+  usa o `MutationObserver` pelo `window` (o lint recusava o nome solto).
+
+## 0.107.2 — seletores funcionais e sem rótulos
+
+- Os três controles do topo agora mostram somente os seletores, sem as letrinhas de rótulo, com tamanho adequado para toque.
+- O primeiro seletor controla Normal/Ultra (e mantém os modos Medicina e Cyber); o segundo seleciona a IA; o terceiro controla Resumida/Na medida/Completa.
+- O seletor de IA permanece interativo mesmo com uma única opção disponível, para que o nome da IA continue visível e o menu abra.
+- O botão Ultra antigo fica oculto na interface; sua função continua ligada ao primeiro seletor.
+
+## 0.107.1 — manter o seletor da IA visível
+
+- O seletor central da IA agora aparece mesmo quando só há uma opção disponível (por exemplo, Gemini), identificando corretamente quem responde. Fica desativado quando não há outra IA para escolher; quando existem várias, continua permitindo a troca.
+- Ordem dos controles no chat: **Normal · IA (Gemini) · Na medida**.
+
+## 0.107.0 — seletor de tamanho da resposta no chat
+
+- **Resumida / Na medida / Completa:** o seletor voltou à linha de opções do chat, funciona no celular e na web, e lembra a escolha nesta aba. A opção é enviada junto de cada mensagem e o servidor aplica uma instrução de extensão ao prompt; não é apenas um controle visual. Clientes antigos e valores desconhecidos usam **Na medida**. O modo não remove avisos importantes nem etapas necessárias.
+## 0.107.0 do app (no site desde a 0.109.0) — o app com o widget que responde, a escrita, a resposta mais rápida e todos os modelos para escolher
+
+Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
+dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
+
+**O app do Android (APK) e o widget que pergunta e responde** (`app/android`, guia no `LEIA-ME.md` de lá)
+
+- **O chat, as conversas e os modos dentro do app.** As conversas guardadas (procurar, fixar, renomear, apagar), os modos
+  Normal, Medicina e Cyber, o Ultra, o conselho, o estudo, a voz, a voz ao vivo, o xadrez, a música, o treino, a Bíblia, o
+  editor de vídeo e as outras páginas funcionam com a sua chave, sem o Termux. Antes o app só abria o site do Termux.
+- **O widget "Gemini Code" na tela inicial:** escreva ou fale, e a resposta aparece ali mesmo; a próxima pergunta continua a
+  conversa, o **+** começa outra e a **seta** abre a mesma conversa no app.
+  - Sem chave, ele mostra "Colar a chave", e a pergunta que ficou esperando é respondida sozinha quando você volta.
+  - Sem internet, com a chave recusada ou com a senha do app ligada, ele diz o que houve e o que fazer.
+  - Uma chave ou senha escrita na pergunta não vai para a IA nem fica na tela.
+- **O gemini-code do Termux continua valendo,** como opção (*Funções › App e widget*): aí o app mostra o site do Termux e o
+  widget responde com as ferramentas do aparelho.
+- Os ícones, os atalhos de segurar o ícone, o widget de botões e a Gemini Câmera continuam os mesmos.
+- **Testado num Android 13 emulado,** com um Gemini de mentira; num celular de verdade, ainda não. O login do Google (Meu
+  dia) não funciona por dentro do app, porque o Google bloqueia: a página explica onde funciona.
 
 **Todos os modelos de resposta, para o Normal e para o Ultra** (guia: `docs/IAS.md`)
 
@@ -127,7 +314,7 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
   |---|---|---|
   | Do toque em Enviar à primeira palavra, na 1ª mensagem | 1,0 s | 0,55 s |
   | Nas mensagens seguintes | 0,7 s | 0,53 s |
-  | O chat pronto para usar, na 1ª visita | 5,2 s | 1,5 s |
+  | O chat pronto para usar, na 1ª visita | 5,2 s | 1,4 s |
   | O chat pronto para usar, nas outras | 4,3 s | 0,05 s |
   | Pedidos à IA numa pergunta comum | 2 | 1 |
 
@@ -139,17 +326,8 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 
 **Consertado na versão publicada**
 
-- **O modo VTuber num aparelho sem gráficos 3D (WebGL)** mostrava "Pronto" e o personagem não se mexia. Agora ele diz o que
-  falta antes de pedir a câmera, e troca para o processador quando a placa de vídeo falha.
-- **O print de um site com 3D saía em branco** no computador sem placa de vídeo.
-- **No modo solo,** as IAs que entraram nesta versão também ficam bloqueadas, como o Gemini.
 - Com outra IA escolhida na versão web, uma conversa com foto ia para ela **sem a foto**, e ela respondia como se não
   houvesse nenhuma.
-- **"Criar site": a prévia podia ficar em branco** num aparelho lento ou com a rede falhando. Agora ela abre de novo sozinha.
-- **O navegador do agente podia clicar no botão errado:** o número de cada botão mudava a cada leitura da página. Agora ele é
-  do botão enquanto a página for a mesma.
-- **No Windows, editar dois arquivos vizinhos de uma vez** podia tomar os dois por um só.
-- **Parar uma câmera IP** no Windows deixava o ffmpeg rodando, com a câmera presa.
 - A lista que abre com "/" mostrava "/conselhoIDEIA" e "/custo[zerar]", sem o espaço.
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
