@@ -58,14 +58,16 @@ async function daMoeda(buscar, [codigo, nome], agora) {
 // ---------------------------------------------------------------------------
 // as séries do Banco Central
 // ---------------------------------------------------------------------------
+/** A página de uma série para gente ler: o gráfico dela no próprio Banco Central, com o nome completo. */
+const paginaDaSerie = (n) => `https://www3.bcb.gov.br/sgspub/consultarvalores/consultarValoresSeries.do?method=consultarGraficoPorId&hdOidSeriesSelecionadas=${n}`;
 const doMes = (data) => { const m = /^\d\d\/(\d\d)\/(\d{4})$/.exec(data); return m && MESES[Number(m[1]) - 1] ? `${MESES[Number(m[1]) - 1]} de ${m[2]}` : data; };
 const INDICES = Object.freeze([
   { re: /\bselic\b|juros? b[áa]sic|taxa b[áa]sica|\bcopom\b/iu, series: [432], nome: 'Taxa Selic', uri: 'https://www.bcb.gov.br/controleinflacao/historicotaxasjuros', diz: ([s]) => `Meta da taxa Selic (os juros básicos), definida pelo Copom: ${porCento(s.valor)} ao ano.` },
-  { re: /\bcdi\b/iu, series: [4389], nome: 'CDI', uri: `${SERIES}/dados/serie/bcdata.sgs.4389/dados/ultimos/10?formato=json`, diz: ([s]) => `CDI: ${porCento(s.valor)} ao ano (taxa do dia ${s.data}).` },
+  { re: /\bcdi\b/iu, series: [4389], nome: 'CDI', uri: paginaDaSerie(4389), diz: ([s]) => `CDI: ${porCento(s.valor)} ao ano (taxa do dia ${s.data}).` },
   { re: /infla[çc][ãa]o|\bipca\b/iu, series: [433, 13522], nome: 'Inflação (IPCA)', uri: 'https://www.ibge.gov.br/explica/inflacao.php', diz: ([mes, ano]) => [mes && `IPCA de ${doMes(mes.data)}: ${porCento(mes.valor)}.`, ano && `Acumulado em 12 meses até ${doMes(ano.data)}: ${porCento(ano.valor)}.`].filter(Boolean).join(' ') },
-  { re: /\binpc\b/iu, series: [188], nome: 'INPC', uri: `${SERIES}/dados/serie/bcdata.sgs.188/dados/ultimos/12?formato=json`, diz: ([s]) => `INPC de ${doMes(s.data)}: ${porCento(s.valor)}.` },
-  { re: /poupan[çc]a/iu, series: [195], nome: 'Rendimento da poupança', uri: `${SERIES}/dados/serie/bcdata.sgs.195/dados/ultimos/10?formato=json`, diz: ([s]) => `Um depósito feito em ${s.data} rende ${porCento(s.valor, 4)} em um mês (depósitos a partir de 04/05/2012).` },
-  { re: /sal[áa]rio[ -]m[íi]nimo/iu, series: [1619], nome: 'Salário mínimo', uri: `${SERIES}/dados/serie/bcdata.sgs.1619/dados/ultimos/12?formato=json`, diz: ([s]) => `Salário mínimo nacional em ${doMes(s.data)}: ${dinheiro(s.valor)}.` },
+  { re: /\binpc\b/iu, series: [188], nome: 'INPC', uri: paginaDaSerie(188), diz: ([s]) => `INPC de ${doMes(s.data)}: ${porCento(s.valor)}.` },
+  { re: /poupan[çc]a/iu, series: [195], nome: 'Rendimento da poupança', uri: paginaDaSerie(195), diz: ([s]) => `Um depósito feito em ${s.data} rende ${porCento(s.valor, 4)} em um mês (depósitos a partir de 04/05/2012).` },
+  { re: /sal[áa]rio[ -]m[íi]nimo/iu, series: [1619], nome: 'Salário mínimo', uri: paginaDaSerie(1619), diz: ([s]) => `Salário mínimo nacional em ${doMes(s.data)}: ${dinheiro(s.valor)}.` },
   { re: /desemprego|desocupa[çc][ãa]o/iu, series: [24369], nome: 'Taxa de desemprego', uri: 'https://www.ibge.gov.br/explica/desemprego.php', diz: ([s]) => `Taxa de desocupação (PNAD Contínua, do IBGE), trimestre encerrado em ${doMes(s.data)}: ${porCento(s.valor, 1)}.` },
 ]);
 const indicesDe = (texto) => { const t = comoTexto(texto).slice(0, 200); return INDICES.filter((i) => i.re.test(t)).slice(0, 4); };
@@ -103,14 +105,20 @@ async function nasCriptos(buscar, moedas) {
   }).filter(Boolean);
 }
 
-/** Tudo o que a busca pede e tem número: moedas, índices e criptomoedas (juntos, quando ela cita mais de um). */
+/**
+ * Tudo o que a busca pede e tem número: moedas, índices e criptomoedas (juntos, quando ela cita mais de um). Um que falha não
+ * leva os outros. @returns {Promise<{ itens: object[], falhas: string[] }>}
+ */
 async function nosNumeros(buscar, { consulta, ingles = '' }, agora) {
+  const falhas = [];
+  const tentar = async (nome, fn) => { try { return await fn(); } catch (e) { falhas.push(`${nome}: ${linha(e && e.message, 120) || 'não respondeu'}`); return null; } };
   const de = (fn) => { const a = fn(consulta); return a.length ? a : fn(ingles); };
   const criptos = de(criptosDe);
-  const moedas = de(moedasDe);
-  const indices = de(indicesDe);
-  const partes = await Promise.all([...moedas.map((m) => daMoeda(buscar, m, agora)), ...indices.map((i) => doIndice(buscar, i, agora)), ...(criptos.length ? [nasCriptos(buscar, criptos)] : [])]);
-  return partes.flat().filter(Boolean);
+  const partes = await Promise.all([
+    ...de(moedasDe).map((m) => tentar('Banco Central', () => daMoeda(buscar, m, agora))), ...de(indicesDe).map((i) => tentar('Banco Central', () => doIndice(buscar, i, agora))),
+    ...(criptos.length ? [tentar('Mercado Bitcoin', () => nasCriptos(buscar, criptos))] : []),
+  ]);
+  return { itens: partes.flat().filter(Boolean), falhas: [...new Set(falhas)] };
 }
 const temNumero = (texto) => Boolean(moedasDe(texto).length || indicesDe(texto).length || criptosDe(texto).length);
 /** A busca é só o nome de um número ou de vários ("dólar e euro", "taxa selic")? */
@@ -120,4 +128,4 @@ function soNumeros(texto) {
   return temNumero(texto) && !t.replace(/[?!.,;/+-]/g, ' ').split(/\s+/).some((p) => p && !/^(?:e|ou|o|a|os|as|do|da|de|taxa|rendimento|comercial)$/i.test(p));
 }
 
-module.exports = { PTAX, SERIES, CRIPTO, INDICES, moedasDe, criptosDe, indicesDe, temNumero, soNumeros, nosNumeros, daSerie };
+module.exports = { PTAX, SERIES, CRIPTO, INDICES, moedasDe, criptosDe, indicesDe, temNumero, soNumeros, nosNumeros, daSerie, paginaDaSerie };

@@ -324,7 +324,7 @@ function primeiraVisita(nome, html) {
   // segura o desenho (defer, como os outros)
   if (nome === 'widget.html') return h; // (só existe no app do Android, com os arquivos dentro dele)
   const espera = / data-visita[ >]/.test(h) ? '' : 'defer ';
-  return trocarUmaVez(h, '<link rel="manifest"', `<script id="inicio" ${espera}src="/web-inicio.js"></script>\n<link rel="manifest"`, nome);
+  return trocarUmaVez(h, '<link rel="manifest"', `<script id="gc-inicio" ${espera}src="/web-inicio.js"></script>\n<link rel="manifest"`, nome);
 }
 /** O chat sem a chave: o pedido dela no lugar das sugestões, só os atalhos que funcionam sem ela, e quem responde. */
 function primeiraVisitaDoChat(nome, html) {

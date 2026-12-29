@@ -8,42 +8,21 @@
 
 const { WIKIS } = require('./saber');
 const { comoTexto, cortado, linha, objeto, lista, semAcento, semEntidades, deHtml, LINK, dois, dataDe, comBusca, json } = require('./texto');
+const { pedacos, palavrasDe, pontos } = require('./palavras');
 
 const AGENCIA = 'https://agenciabrasil.ebc.com.br';
 const IBGE = 'https://servicodados.ibge.gov.br';
 const HACKER = 'https://hn.algolia.com';
 
 // ---------------------------------------------------------------------------
-// as palavras da busca e o quanto uma notícia fala delas
+// escolher as notícias
 // ---------------------------------------------------------------------------
-const VAZIAS = new Set(('a o as os um uma uns umas de da do das dos em no na nos nas ao aos por para pra pelo pela com sem sobre que quem qual quais como onde quando e ou se mais muito '
-  + 'hoje ontem agora amanha semana mes ano dia dias ultima ultimas ultimo ultimos principal principais novidade novidades noticia noticias manchete manchetes aconteceu acontecendo acontece '
-  + 'esta estao foi sao ser tem teve brasil brasileiro brasileira brasileiros pais mundo mundial news latest today world the of in on for and to is are about what happened').split(' '));
-/** As palavras que dizem o assunto ("quais as últimas notícias sobre juros?" -> ['juros']). */
-const palavrasDe = (t) => [...new Set(semAcento(t).split(/[^a-z0-9]+/).filter((p) => p.length >= 2 && !VAZIAS.has(p)))].slice(0, 8);
-// "eleição" acha "eleições", "juro" acha "juros"; uma sigla de duas ou três letras (STF, PIB) tem que ser ela mesma
-const raiz = (p) => (p.length >= 8 ? p.slice(0, -3) : p.length === 7 ? p.slice(0, -2) : p.length >= 5 ? p.slice(0, -1) : p);
-/** Quanto uma notícia fala do assunto (0: não fala o bastante). No título vale mais. */
-function pontos(palavras, titulo, resumo) {
-  const noTitulo = semAcento(titulo).split(/[^a-z0-9]+/);
-  const noResumo = semAcento(resumo).split(/[^a-z0-9]+/);
-  let achadas = 0;
-  let total = 0;
-  for (const p of palavras) {
-    const r = raiz(p);
-    const bate = p.length <= 3 ? (x) => x === p : (x) => x.startsWith(r);
-    const quanto = noTitulo.some(bate) ? 2 : noResumo.some(bate) ? 1 : 0;
-    if (quanto) achadas++;
-    total += quanto;
-  }
-  return achadas >= Math.ceil(palavras.length / 2) ? total : 0;
-}
-/** As que falam do assunto, as que mais falam primeiro (sem assunto, as mais novas). */
+/** As que falam do assunto, as que mais falam primeiro (sem assunto, as mais novas). `doCanal`: vem do canal que a busca pediu. */
 function escolher(itens, palavras, quantos) {
   const vistos = new Set();
-  return itens.map((x) => ({ x, n: palavras.length ? pontos(palavras, x.titulo, x.trecho) : 1 }))
+  return itens.map((x) => ({ x, n: (palavras.length ? pontos(palavras, x.titulo, x.trecho) : 1) + (x.doCanal ? 1 : 0) }))
     .filter(({ x, n }) => { const igual = semAcento(x.titulo).replace(/[^a-z0-9]+/g, ' ').slice(0, 80); if (!n || !x.titulo || vistos.has(igual)) return false; vistos.add(igual); return true; })
-    .sort((a, b) => b.n - a.n || (b.x.em || 0) - (a.x.em || 0)).slice(0, quantos).map(({ x: { em, ...x } }) => x);
+    .sort((a, b) => b.n - a.n || (b.x.em || 0) - (a.x.em || 0)).slice(0, quantos).map(({ x: { em, doCanal, ...x } }) => x);
 }
 
 // ---------------------------------------------------------------------------
@@ -57,6 +36,17 @@ function daMarca(xml, nome) {
   const t = xml.slice(abre + nome.length + 2, fecha).trim();
   return t.startsWith('<![CDATA[') && t.endsWith(']]>') ? t.slice(9, -3) : semEntidades(t);
 }
+/** O resumo de uma notícia, sem a lista "Notícias relacionadas" que vem no meio dele. */
+function resumoDe(html) {
+  let fora = false;
+  const linhas = deHtml(html, 1400).split('\n').map((l) => l.trim()).filter((l) => {
+    if (/^not[íi]cias? relacionadas?:?$/i.test(l)) { fora = true; return false; }
+    if (fora && (!l || l[0] === '-')) return false;
+    fora = false;
+    return Boolean(l);
+  });
+  return cortado(linhas.join(' '), 420);
+}
 /** Um canal de RSS -> [{ titulo, uri, site, quando?, trecho, em }] */
 function lerRss(xml, site) {
   return comoTexto(xml).split('<item>').slice(1, 41).map((cru) => {
@@ -64,28 +54,35 @@ function lerRss(xml, site) {
     const uri = daMarca(item, 'link').trim();
     const ms = Date.parse(daMarca(item, 'pubDate'));
     const em = Number.isFinite(ms) ? ms : 0;
-    return { titulo: linha(daMarca(item, 'title'), 220), uri: LINK.test(uri) ? uri : '', site, ...(em ? { quando: dataDe(em) } : {}), trecho: deHtml(daMarca(item, 'description'), 420).replace(/\s*\n\s*/g, ' '), em };
+    return { titulo: linha(daMarca(item, 'title'), 220), uri: LINK.test(uri) ? uri : '', site, ...(em ? { quando: dataDe(em) } : {}), trecho: resumoDe(daMarca(item, 'description')), em };
   }).filter((x) => x.titulo && x.uri);
 }
-// o canal de cada assunto (o de "ultimasnoticias" vai sempre)
+// o canal de cada assunto: [canal, o que leva a ele, a palavra que é ele mesmo ("notícias de economia")]
 const CANAIS = Object.freeze([
-  ['economia', /juro|selic|inflac|dolar|banco|impost|tribut|bolsa|\bpib\b|econom|empreg|salario|preco|petrobras|comerci|industri|\bpix\b|credito|gasolina|combust|aposentad|\binss\b/],
-  ['esportes', /futebol|\bjogos?\b|campeonat|brasileirao|\bcopa\b|libertadores|selecao|flamengo|palmeiras|corinthians|vasco|fluminense|botafogo|gremio|cruzeiro|volei|basquete|olimp|formula|atlet|esport|corrida|surfe/],
-  ['internacional', /guerra|\beua\b|estados unidos|trump|china|russia|ucrania|israel|gaza|\bira\b|argentina|venezuela|cuba|\bonu\b|europa|internaciona|mundo|mundia|world/],
-  ['politica', /president|\blula\b|congresso|senad|camara|deputad|ministr|governo|eleic|politic|partido|votac/],
-  ['justica', /\bstf\b|\bstj\b|\btse\b|supremo|justica|julgament|tribunal|policia|pris[ao]|preso|crime/],
-  ['saude', /saude|vacin|dengue|covid|\bsus\b|hospita|doenca|medic|gripe|virus|cancer/],
-  ['educacao', /educac|escol|\benem\b|universidad|professor|alun|estudant|\bsisu\b|prouni|\bfies\b|ensino|vestibular/],
-  ['direitos-humanos', /direitos humanos|indigen|quilombol|racis|lgbt|crianc/],
+  ['economia', /juro|selic|inflac|dolar|banco|impost|tribut|bolsa|\bpib\b|econom|empreg|salario|preco|petrobras|comerci|industri|\bpix\b|credito|gasolina|combust|aposentad|\binss\b/, /^economi/],
+  ['esportes', /futebol|\bjogos?\b|campeonat|brasileirao|\bcopa\b|libertadores|selecao|flamengo|palmeiras|corinthians|vasco|fluminense|botafogo|gremio|cruzeiro|volei|basquete|olimp|formula|atlet|esport|corrida|surfe/, /^esport/],
+  ['internacional', /guerra|\beua\b|estados unidos|trump|china|russia|ucrania|israel|gaza|\bira\b|argentina|venezuela|cuba|\bonu\b|europa|internaciona|mundo|mundia|world/, /^(?:internaciona|mundo$|mundia|world$)/],
+  ['politica', /president|\blula\b|congresso|senad|camara|deputad|ministr|governo|eleic|politic|partido|votac/, /^politica$/],
+  ['justica', /\bstf\b|\bstj\b|\btse\b|supremo|justica|julgament|tribunal|policia|pris[ao]|preso|crime/, /^justica$/],
+  ['saude', /saude|vacin|dengue|covid|\bsus\b|hospita|doenca|medic|gripe|virus|cancer/, /^saude$/],
+  ['educacao', /educac|escol|\benem\b|universidad|professor|alun|estudant|\bsisu\b|prouni|\bfies\b|ensino|vestibular/, /^educacao$/],
+  ['direitos-humanos', /direitos humanos|indigen|quilombol|racis|lgbt|crianc/, /^(?:direitos|humanos)$/],
 ]);
 const canaisDe = (consulta) => { const t = semAcento(consulta); return CANAIS.filter(([, re]) => re.test(t)).map(([c]) => c).slice(0, 2); };
+/** Os canais que a busca pediu pelo nome ("notícias do mundo", "esportes hoje"), com a palavra que os diz. */
+const pedidosDe = (consulta) => { const t = pedacos(consulta); return CANAIS.filter(([, , nome]) => t.some((p) => nome.test(p))).slice(0, 2); };
 
 async function naAgenciaBrasil(buscar, { consulta, quantos = 6, prazoMs }) {
-  const canais = ['ultimasnoticias', ...canaisDe(consulta)];
+  // pedido pelo nome, o canal já é o assunto: as dele vêm todas, e as últimas de tudo não entram na frente
+  const pedidos = pedidosDe(consulta);
+  const palavras = palavrasDe(consulta).filter((p) => !pedidos.some(([, , nome]) => nome.test(p)));
+  const canais = [...new Set([...(pedidos.length ? pedidos.map(([c]) => c) : ['ultimasnoticias']), ...canaisDe(consulta)])];
   const erros = [];
-  const partes = await Promise.all(canais.map(async (c) => { try { return lerRss(await buscar(`${AGENCIA}/rss/${c}/feed.xml`, { prazoMs }), 'Agência Brasil'); } catch (e) { erros.push(e); return []; } }));
+  const partes = await Promise.all(canais.map(async (c) => {
+    try { return lerRss(await buscar(`${AGENCIA}/rss/${c}/feed.xml`, { prazoMs }), 'Agência Brasil').map((x) => ({ ...x, doCanal: pedidos.some(([p]) => p === c) })); } catch (e) { erros.push(e); return []; }
+  }));
   if (erros.length === canais.length) throw erros[0];
-  return escolher(partes.flat(), palavrasDe(consulta), quantos);
+  return escolher(partes.flat(), palavras, quantos);
 }
 
 // ---------------------------------------------------------------------------
@@ -163,4 +160,4 @@ const E_DO_MUNDO = /\bmundo\b|mundia|internaciona|world|global/;
 /** Precisa olhar o mundo? Sem assunto, com um assunto de fora do país, ou quando a IA mandou a busca em inglês. */
 const olharOMundo = (consulta, ingles) => { const t = semAcento(consulta); return !palavrasDe(consulta).length || Boolean(ingles) || E_DO_MUNDO.test(t) || canaisDe(t).includes('internacional'); };
 
-module.exports = { AGENCIA, IBGE, HACKER, CANAIS_DE_NOTICIA: CANAIS.map(([c]) => c), palavrasDe, pontos, escolher, lerRss, canaisDe, naAgenciaBrasil, assuntoDoIbge, noIbge, lerAcontecimentos, noMundo, noHackerNews, olharOMundo };
+module.exports = { AGENCIA, IBGE, HACKER, CANAIS_DE_NOTICIA: CANAIS.map(([c]) => c), escolher, lerRss, canaisDe, naAgenciaBrasil, assuntoDoIbge, noIbge, lerAcontecimentos, noMundo, noHackerNews, olharOMundo };

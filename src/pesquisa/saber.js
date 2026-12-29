@@ -1,9 +1,10 @@
 // src/pesquisa/saber.js (v0.112.0) — as fontes de conhecimento da busca (src/pesquisa.js): a Wikipédia, o Stack Overflow
-// (código) e o endereço de um CEP (ViaCEP). Cada uma devolve [{ titulo, uri, site, quando?, trecho }].
+// (código, em inglês e em português) e o endereço de um CEP (ViaCEP). Cada uma devolve [{ titulo, uri, site, quando?, trecho }].
 'use strict';
 
 const { WIKIS } = require('../site/publico/aprender-nucleo');
-const { comoTexto, linha, paragrafos, objeto, lista, semEntidades, deHtml, comBusca, json } = require('./texto');
+const { comoTexto, linha, paragrafos, objeto, lista, numero, semEntidades, deHtml, comBusca, json } = require('./texto');
+const { palavrasDe, pontos } = require('./palavras');
 
 const STACK = 'https://api.stackexchange.com';
 const CEP = 'https://viacep.com.br';
@@ -27,26 +28,38 @@ async function naWikipedia(buscar, { consulta, idioma = 'pt', quantos = 3 }) {
   }).filter(Boolean);
 }
 
-/** O Stack Overflow: as perguntas mais parecidas e a melhor resposta de cada uma. */
-async function noStackOverflow(buscar, { consulta, quantos = 3 }) {
-  const j = await json(buscar, comBusca(STACK, '/2.3/search/advanced', { site: 'stackoverflow', q: consulta, answers: '1', order: 'desc', sort: 'relevance', pagesize: String(quantos) }));
-  const perguntas = lista(objeto(j) ? j.items : null).filter((x) => Number.isSafeInteger(x.question_id) && x.question_id > 0).slice(0, quantos);
+const votosDe = (x) => numero(x.score, -1e6, 1e7) || 0;
+/**
+ * O Stack Overflow: as perguntas que mais falam do assunto e a melhor resposta de cada uma. Só pela ordem do serviço vinha na
+ * frente uma pergunta parecida e sem votos: aqui contam a ordem dele, as palavras do título e os votos.
+ */
+async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos = 3 }) {
+  const site = emPortugues ? 'pt.stackoverflow' : 'stackoverflow';
+  const j = await json(buscar, comBusca(STACK, '/2.3/search/advanced', { site, q: consulta, answers: '1', order: 'desc', sort: 'relevance', pagesize: '12' }));
+  const palavras = palavrasDe(consulta);
+  const noTitulo = (titulo) => palavras.filter((p) => pontos([p], titulo, '') > 0).length;
+  const perguntas = lista(objeto(j) ? j.items : null).filter((x) => Number.isSafeInteger(x.question_id) && x.question_id > 0)
+    .map((x, i) => ({ id: x.question_id, titulo: linha(semEntidades(comoTexto(x.title)), 160), i, votos: votosDe(x) }))
+    .filter((x) => x.titulo && x.votos >= 0)
+    .map((x) => ({ ...x, vale: Math.log2(1 + x.votos) + noTitulo(x.titulo) - x.i / 2 }))
+    .sort((a, b) => b.vale - a.vale || a.i - b.i).slice(0, quantos);
   if (!perguntas.length) return [];
-  const ids = perguntas.map((x) => x.question_id);
-  const r = await json(buscar, comBusca(STACK, `/2.3/questions/${ids.join(';')}/answers`, { site: 'stackoverflow', order: 'desc', sort: 'votes', filter: 'withbody', pagesize: '12' }));
+  const r = await json(buscar, comBusca(STACK, `/2.3/questions/${perguntas.map((x) => x.id).join(';')}/answers`, { site, order: 'desc', sort: 'votes', filter: 'withbody', pagesize: '30' }));
   const respostas = lista(objeto(r) ? r.items : null);
   return perguntas.map((p) => {
-    const dela = respostas.filter((x) => x.question_id === p.question_id);
-    const melhor = dela.find((x) => x.is_accepted === true) || dela[0];
-    const texto = melhor ? deHtml(melhor.body, 1500) : '';
+    const dela = respostas.filter((x) => x.question_id === p.id).sort((a, b) => votosDe(b) - votosDe(a));
+    // a aceita resolveu o caso de quem perguntou; quando outra tem muito mais votos, é a que resolve hoje
+    const aceita = dela.find((x) => x.is_accepted === true);
+    const melhor = aceita && votosDe(dela[0]) < votosDe(aceita) + 10 ? aceita : dela[0];
+    const texto = melhor && votosDe(melhor) >= 0 ? deHtml(melhor.body, 1500) : '';
     if (!texto) return null;
-    const quando = Number(melhor.last_activity_date || melhor.creation_date);
+    const quando = numero(melhor.last_activity_date, 1, 1e11) || numero(melhor.creation_date, 1, 1e11);
     return {
-      titulo: linha(semEntidades(comoTexto(p.title)), 160), uri: `https://stackoverflow.com/q/${p.question_id}`, site: 'Stack Overflow',
-      ...(quando > 0 && quando < 1e11 ? { quando: `${new Date(quando * 1000).getUTCFullYear()}` } : {}),
-      trecho: `${melhor.is_accepted === true ? 'Resposta aceita' : 'Resposta mais votada'}${Number.isSafeInteger(melhor.score) ? ` (${melhor.score} votos)` : ''}:\n${texto}`,
+      titulo: p.titulo, uri: `https://${emPortugues ? 'pt.' : ''}stackoverflow.com/q/${p.id}`, site: emPortugues ? 'Stack Overflow em português' : 'Stack Overflow',
+      ...(quando ? { quando: `${new Date(quando * 1000).getUTCFullYear()}` } : {}),
+      trecho: `${melhor === aceita ? 'Resposta aceita' : 'Resposta mais votada'} (${votosDe(melhor)} ${votosDe(melhor) === 1 ? 'voto' : 'votos'}):\n${texto}`,
     };
-  }).filter((x) => x && x.titulo);
+  }).filter(Boolean);
 }
 
 /** O CEP dentro de uma busca ("qual o endereço do CEP 01001-000?"): só com a palavra CEP junto, ou quando a busca é só ele. */

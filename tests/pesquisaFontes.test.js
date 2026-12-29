@@ -9,6 +9,7 @@ const N = require('../src/pesquisa/noticias');
 const M = require('../src/pesquisa/numeros');
 const C = require('../src/pesquisa/clima');
 const V = require('../src/pesquisa/versoes');
+const W = require('../src/pesquisa/palavras');
 
 const AGORA = Date.UTC(2026, 11, 29, 15, 0, 0);
 beforeEach(() => V._esquecer());
@@ -49,9 +50,9 @@ test('a Wikipédia: o começo de cada artigo, na ordem da busca, com o pedaço q
 
 test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blocos', async () => {
   const { buscar, pedidos } = rede(
-    ['/search/advanced', { items: [{ question_id: 11, title: 'Fetch &amp; timeout', link: 'https://mau.exemplo' }, { question_id: 12, title: 'Sem resposta boa' }] }],
+    ['/search/advanced', { items: [{ question_id: 11, title: 'Fetch &amp; timeout', link: 'https://mau.exemplo' }, { question_id: 12, title: 'Sem resposta boa' }, { question_id: 13, title: 'Pergunta mal avaliada', score: -3 }] }],
     ['/questions/11;12/answers', { items: [
-      { question_id: 11, is_accepted: false, score: 90, body: '<p>outra</p>', creation_date: 1500000000 },
+      { question_id: 11, is_accepted: false, score: 45, body: '<p>outra</p>', creation_date: 1500000000 },
       { question_id: 11, is_accepted: true, score: 41, body: '<p>Use <code>AbortSignal.timeout</code>:</p><pre class="lang-js"><code>if (a &lt; b) fetch(url)\n</code></pre>', last_activity_date: 1700000000 },
     ] }]);
   const itens = await S.noStackOverflow(buscar, { consulta: 'fetch timeout' });
@@ -59,6 +60,37 @@ test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blo
   assert.deepStrictEqual([itens[0].titulo, itens[0].uri, itens[0].quando], ['Fetch & timeout', 'https://stackoverflow.com/q/11', '2023']);
   assert.strictEqual(itens[0].trecho, 'Resposta aceita (41 votos):\nUse `AbortSignal.timeout`:\n\n```\nif (a < b) fetch(url)\n\n```');
   assert.ok(pedidos.every((u) => u.startsWith('https://api.stackexchange.com/2.3/')));
+});
+
+test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto', async () => {
+  // o que o serviço mandou de verdade: a primeira era de 2013, sobre outra biblioteca e sem votos
+  const { buscar, pedidos } = rede(
+    ['/search/advanced', { items: [
+      { question_id: 1, title: 'Mobile Client browser aborting an ajax call after certain timeout', score: 0 }, { question_id: 2, title: 'do any browsers support setting a timeout on an XmlHttpRequest that is in progress?', score: 1 },
+      { question_id: 3, title: 'Outra coisa', score: 4 }, { question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 5, title: 'How to abort a fetch request?', score: 210 }] }],
+    ['/answers', (url) => {
+      assert.match(url, /\/questions\/4;5;1\/answers\?/, 'as votadas que falam do assunto primeiro; a primeira do serviço continua entre elas');
+      return { items: [
+        { question_id: 4, is_accepted: true, score: 80, body: '<p>Promise.race</p>', creation_date: 1500000000 }, { question_id: 4, is_accepted: false, score: 400, body: '<p>AbortSignal.timeout</p>', creation_date: 1700000000 },
+        { question_id: 5, is_accepted: false, score: 1, body: '<p>AbortController</p>' }, { question_id: 1, is_accepted: false, score: -2, body: '<p>ruim</p>' }] };
+    }]);
+  const itens = await S.noStackOverflow(buscar, { consulta: 'javascript fetch abort after timeout' });
+  assert.deepStrictEqual(itens.map((x) => [x.titulo, x.trecho]), [
+    ['Fetch API request timeout?', 'Resposta mais votada (400 votos):\nAbortSignal.timeout'], ['How to abort a fetch request?', 'Resposta mais votada (1 voto):\nAbortController'],
+  ], 'a que tem muito mais votos passa a aceita; uma resposta negativa não entra');
+  assert.strictEqual(pedidos.length, 2);
+});
+
+test('uma busca de código sem o texto em inglês também pergunta ao Stack Overflow em português', async () => {
+  const { buscar, pedidos } = rede(
+    ['site=pt.stackoverflow&q=', { items: [{ question_id: 7, title: 'Como cancelar um fetch?', score: 12 }] }], ['/questions/7/answers?site=pt.stackoverflow', { items: [{ question_id: 7, is_accepted: true, score: 9, body: '<p>Com o AbortController.</p>' }] }],
+    ['site=stackoverflow&q=', { items: [] }],
+    ['en.wikipedia.org', { query: { search: [], pages: [{ title: 'Constrained Application Protocol', index: 1, extract: 'An Internet application protocol for constrained devices.' }] } }]);
+  const r = await P.pesquisarAberto({ consulta: 'cancelar um fetch', tipo: 'codigo' }, { buscar, agora: AGORA });
+  assert.deepStrictEqual(r.itens.map((x) => [x.titulo, x.uri, x.site]), [['Como cancelar um fetch?', 'https://pt.stackoverflow.com/q/7', 'Stack Overflow em português']], 'e um artigo que só passou perto fica de fora');
+  pedidos.length = 0;
+  await P.pesquisarAberto({ consulta: 'cancelar um fetch', ingles: 'abort fetch', tipo: 'codigo' }, { buscar, agora: AGORA }).catch(() => {});
+  assert.ok(!pedidos.some((u) => u.includes('pt.stackoverflow')), 'com o texto em inglês, basta o de sempre');
 });
 
 test('o CEP: o endereço dele, só quando a busca é mesmo de um CEP', async () => {
@@ -89,18 +121,33 @@ test('a Agência Brasil: as notícias do assunto, a mais certa primeiro, sem o H
     ['Copom mantém taxa em 13,75%', DA_AGENCIA('economia/2'), '28/12/2026', 'O Banco Central decidiu os juros do mês.'],
   ]);
   assert.deepStrictEqual(pedidos.map((u) => /rss\/([a-z-]+)\//.exec(u)[1]), ['ultimasnoticias', 'economia']);
+  // pedido pelo nome, o canal é o assunto: vêm as dele, e as últimas de tudo não entram na frente
+  pedidos.length = 0;
+  assert.deepStrictEqual((await N.naAgenciaBrasil(buscar, { consulta: 'notícias de economia' })).map((x) => x.titulo), ['Juro do cartão cai & surpreende', 'Copom mantém taxa em 13,75%']);
+  assert.deepStrictEqual((await N.naAgenciaBrasil(buscar, { consulta: 'economia e juros' })).map((x) => x.titulo), ['Juro do cartão cai & surpreende', 'Copom mantém taxa em 13,75%']);
+  assert.ok(pedidos.every((u) => u.includes('/rss/economia/')));
+  for (const [consulta, canais] of [['notícias do mundo', ['internacional']], ['o que está acontecendo no mundo', ['internacional']], ['esportes hoje', ['esportes']], ['política e justiça', ['politica', 'justica']], ['notícias de hoje', ['ultimasnoticias']], ['guerra na Ucrânia', ['ultimasnoticias', 'internacional']]]) {
+    const r = rede(['/rss/', RSS(['X', DA_AGENCIA('x/1'), 'x'])]);
+    await N.naAgenciaBrasil(r.buscar, { consulta });
+    assert.deepStrictEqual(r.pedidos.map((u) => /rss\/([a-z-]+)\//.exec(u)[1]), canais, consulta);
+  }
   // sem assunto, as mais novas; um canal fora do ar não derruba o outro
   assert.deepStrictEqual((await N.naAgenciaBrasil(buscar, { consulta: 'notícias de hoje no Brasil' })).map((x) => x.quando), ['29/12/2026', '28/12/2026']);
   assert.strictEqual((await N.naAgenciaBrasil(rede(['/rss/ultimasnoticias/', RSS(['Vacina nova', DA_AGENCIA('saude/1'), 'x'])]).buscar, { consulta: 'vacina' })).length, 1);
   await assert.rejects(() => N.naAgenciaBrasil(rede().buscar, { consulta: 'vacina' }), /sem conexão/);
 });
 
+test('o resumo de uma notícia vem sem a lista das relacionadas', async () => {
+  const { buscar } = rede(['/rss/ultimasnoticias/', RSS(['Calor no fim do ano', DA_AGENCIA('saude/9'), '&lt;p&gt;O calor afeta os idosos.&lt;/p&gt;&lt;h3&gt;Notícias relacionadas:&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;&lt;a href=&quot;/a&quot;&gt;País terá 953 municípios em alerta&lt;/a&gt;&lt;/li&gt;&lt;li&gt;Outra&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Beber água é o primeiro cuidado.&lt;/p&gt;', 'Tue, 29 Dec 2026 12:00:00 -0300'])]);
+  assert.strictEqual((await N.naAgenciaBrasil(buscar, { consulta: 'notícias' }))[0].trecho, 'O calor afeta os idosos. Beber água é o primeiro cuidado.');
+});
+
 test('as palavras do assunto: plural e singular se acham, uma sigla tem que ser ela mesma', () => {
-  assert.deepStrictEqual(N.palavrasDe('Quais as últimas notícias sobre a eleição no Brasil hoje?'), ['eleicao']);
-  assert.ok(N.pontos(['eleicao'], 'Eleições de outubro', '') > 0);
-  assert.ok(N.pontos(['juros'], 'O juro caiu', '') > N.pontos(['juros'], 'Economia', 'o juro caiu'));
-  assert.strictEqual(N.pontos(['pib'], 'Pibic abre vagas', ''), 0);
-  assert.strictEqual(N.pontos(['greve', 'onibus', 'recife'], 'Greve dos professores', ''), 0, 'uma palavra de três não basta');
+  assert.deepStrictEqual(W.palavrasDe('Quais as últimas notícias sobre a eleição no Brasil hoje?'), ['eleicao']);
+  assert.ok(W.pontos(['eleicao'], 'Eleições de outubro', '') > 0);
+  assert.ok(W.pontos(['juros'], 'O juro caiu', '') > W.pontos(['juros'], 'Economia', 'o juro caiu'));
+  assert.strictEqual(W.pontos(['pib'], 'Pibic abre vagas', ''), 0);
+  assert.strictEqual(W.pontos(['greve', 'onibus', 'recife'], 'Greve dos professores', ''), 0, 'uma palavra de três não basta');
   assert.deepStrictEqual(N.canaisDe('jogo do Flamengo'), ['esportes']);
   assert.deepStrictEqual(N.canaisDe('receita de bolo'), []);
   assert.strictEqual(N.assuntoDoIbge('qual a população de Recife?'), 'população');
@@ -167,15 +214,19 @@ test('a cotação: a mais nova do Banco Central, com o dia útil anterior', asyn
     { cotacaoCompra: 5.3, cotacaoVenda: 5.36, dataHoraCotacao: '2026-12-29 10:04:30.5', tipoBoletim: 'Abertura' },
     { cotacaoCompra: 0, cotacaoVenda: 9999, dataHoraCotacao: '2026-12-29 12:00:00', tipoBoletim: 'estragada' },
   ] }]);
-  const [x] = await M.nosNumeros(buscar, { consulta: 'cotação do dólar hoje' }, AGORA);
+  const { itens: [x] } = await M.nosNumeros(buscar, { consulta: 'cotação do dólar hoje' }, AGORA);
   assert.strictEqual(x.titulo, 'Cotação oficial (PTAX): dólar');
   assert.strictEqual(x.quando, '29/12/2026 às 11:04');
   assert.match(x.trecho, /^1 USD = R\$ 5,4000 \(compra\) e R\$ 5,4600 \(venda\), boletim "Intermediário"\. No dia útil anterior \(28\/12\/2026\), a venda era R\$ 5,2000: alta de 5,00%\./);
   assert.match(pedidos[0], /^https:\/\/olinda\.bcb\.gov\.br\/olinda\/servico\/PTAX\/versao\/v1\/odata\/CotacaoMoedaPeriodo\(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao\)\?%40moeda='USD'&%40dataInicial='12-17-2026'&%40dataFinalCotacao='12-29-2026'&%24top=100&%24format=json$/);
   const siglas = (t) => M.moedasDe(t).map((m) => m[0]);
   assert.deepStrictEqual([siglas('dólar canadense'), siglas('dólar e euro'), siglas('peixe')], [['CAD'], ['USD', 'EUR'], []]);
-  assert.strictEqual((await M.nosNumeros(buscar, { consulta: 'dólar, euro e libra' }, AGORA)).length, 3);
-  assert.deepStrictEqual(await M.nosNumeros(buscar, { consulta: 'peixe' }, AGORA), []);
+  assert.strictEqual((await M.nosNumeros(buscar, { consulta: 'dólar, euro e libra' }, AGORA)).itens.length, 3);
+  assert.deepStrictEqual(await M.nosNumeros(buscar, { consulta: 'peixe' }, AGORA), { itens: [], falhas: [] });
+  // uma que falha não leva a outra: o dólar chega, e a resposta diz quem não respondeu
+  const semEuro = rede(["moeda='EUR'", new Error('respondeu com erro (HTTP 503)')], ['olinda.bcb.gov.br', await buscar('https://olinda.bcb.gov.br/x')]);
+  const r = await P.pesquisarAberto({ consulta: 'dólar e euro', tipo: 'cotacao' }, { buscar: semEuro.buscar, agora: AGORA });
+  assert.deepStrictEqual([r.itens.length, r.certa, r.falhas], [1, true, ['Banco Central: respondeu com erro (HTTP 503)']]);
 });
 
 test('os juros, a inflação e os outros índices: o valor mais novo de cada série, em qualquer ordem que ela venha', async () => {
@@ -184,7 +235,7 @@ test('os juros, a inflação e os outros índices: o valor mais novo de cada sé
     1619: [['01/12/2026', '1621.00']], 195: [['28/12/2026', '0.6714']], 24369: [['01/11/2026', '5.0']], 188: [['01/11/2026', '-0.41']],
   };
   const { buscar } = rede(['api.bcb.gov.br', (u) => SERIES[/sgs\.(\d+)\//.exec(u)[1]].map(([data, valor]) => ({ data, valor }))]);
-  const de = async (consulta) => (await M.nosNumeros(buscar, { consulta }, AGORA)).map((x) => x.trecho);
+  const de = async (consulta) => (await M.nosNumeros(buscar, { consulta }, AGORA)).itens.map((x) => x.trecho);
   assert.deepStrictEqual(await de('quanto está a selic e o cdi?'), ['Meta da taxa Selic (os juros básicos), definida pelo Copom: 13,75% ao ano.', 'CDI: 13,65% ao ano (taxa do dia 24/12/2026).']);
   assert.deepStrictEqual(await de('inflação'), ['IPCA de novembro de 2026: 0,36%. Acumulado em 12 meses até novembro de 2026: 4,82%.']);
   assert.deepStrictEqual(await de('salário mínimo'), ['Salário mínimo nacional em dezembro de 2026: R$ 1.621,00.']);
@@ -192,12 +243,12 @@ test('os juros, a inflação e os outros índices: o valor mais novo de cada sé
   assert.match((await de('poupança'))[0], /feito em 28\/12\/2026 rende 0,6714% em um mês/);
   // só uma das duas séries da inflação respondeu: vale a que veio
   const meia = rede(['api.bcb.gov.br', (u) => (/sgs\.433\//.test(u) ? [{ data: '01/11/2026', valor: '0.36' }] : [])]);
-  assert.strictEqual((await M.nosNumeros(meia.buscar, { consulta: 'ipca' }, AGORA))[0].trecho, 'IPCA de novembro de 2026: 0,36%.');
+  assert.strictEqual((await M.nosNumeros(meia.buscar, { consulta: 'ipca' }, AGORA)).itens[0].trecho, 'IPCA de novembro de 2026: 0,36%.');
 });
 
 test('as criptomoedas: o preço em reais, com a variação do dia', async () => {
   const { buscar, pedidos } = rede(['api.mercadobitcoin.net', [{ pair: 'BTC-BRL', high: '279999.00000000', low: '270500.00000000', last: '272352.00000000', open: '276687.00000000', date: AGORA / 1000 }, { pair: 'DOGE-BRL', last: '0.81230000' }]]);
-  const itens = await M.nosNumeros(buscar, { consulta: 'bitcoin e dogecoin' }, AGORA);
+  const { itens } = await M.nosNumeros(buscar, { consulta: 'bitcoin e dogecoin' }, AGORA);
   assert.match(itens[0].trecho, /^1 BTC = R\$ 272\.352,00 \(última negociação nesta corretora\)\. Nas últimas 24 horas: queda de 1,57%, entre R\$ 270\.500,00 e R\$ 279\.999,00\./);
   assert.match(itens[1].trecho, /^1 DOGE = R\$ 0,8123 \(/);
   assert.strictEqual(pedidos.length, 1);
@@ -285,6 +336,21 @@ test('a versão de um programa: a mais nova, as que têm suporte e até quando',
   assert.match((await V.nasVersoes(buscar, { consulta: 'versão atual do kernel linux' }, AGORA)).itens[0].trecho, /^A mais nova: 6\.18\.44 \(20\/12\/2026\)\./);
   assert.match((await V.nasVersoes(buscar, { consulta: 'node 99' }, AGORA)).itens[0].trecho, /A linha 99 não está na lista deles\./);
   assert.strictEqual(pedidos.filter((u) => u.endsWith('/products/')).length, 1, 'a lista dos produtos é lida uma vez só');
+});
+
+test('o suporte pago ou estendido não passa pelo suporte de todos', async () => {
+  // o formato de verdade (29/12/2026): o Node 20 perdeu o suporte em abril, e o serviço ainda o dá como mantido (o pago continua)
+  const linhas = [
+    { name: '27', label: '27', releaseDate: '2026-11-04', isLts: false, isEol: false, eolFrom: '2027-06-01', isEoes: null, eoesFrom: null, isMaintained: true, latest: { name: '27.1.0', date: '2026-12-20' } },
+    { name: '26', label: '26 (LTS)', releaseDate: '2026-05-05', isLts: true, isEol: false, eolFrom: '2029-04-30', isEoes: null, eoesFrom: null, isMaintained: true, latest: { name: '26.15.1', date: '2026-12-17' } },
+    { name: '20', label: '20 (LTS)', releaseDate: '2023-04-18', isLts: true, isEol: true, eolFrom: '2026-04-30', isEoes: false, eoesFrom: null, isMaintained: true, latest: { name: '20.20.2', date: '2026-03-24' } },
+    { name: '18', label: '18 (LTS)', releaseDate: '2022-04-19', isLts: true, isEol: true, eolFrom: '2025-04-30', isEoes: false, eoesFrom: '2030-04-02', isMaintained: true, latest: { name: '18.20.8', date: '2025-03-27' } }];
+  const { buscar } = rede(['/api/v1/products/nodejs/', { result: { label: 'Node.js', releases: linhas } }], ['/api/v1/products/', PRODUTOS]);
+  assert.strictEqual((await V.nasVersoes(buscar, { consulta: 'versão do node' }, AGORA)).itens[0].trecho, 'A mais nova: 27.1.0 (20/12/2026).\nA de suporte longo (LTS) mais nova: 26.15.1 (17/12/2026).\n'
+    + 'Com suporte hoje:\n- 27: 27.1.0, de 20/12/2026; suporte até 01/06/2027\n- 26 (LTS): 26.15.1, de 17/12/2026; suporte até 30/04/2029\nSem o suporte normal, só com o pago ou estendido: 20 (LTS), 18 (LTS).');
+  const de = async (n) => /A que você perguntou: (.+)\n/.exec((await V.nasVersoes(buscar, { consulta: `suporte do node ${n}` }, AGORA)).itens[0].trecho)[1];
+  assert.strictEqual(await de(20), '20 (LTS): 20.20.2, de 24/03/2026; sem suporte desde 30/04/2026 (daí em diante, só o suporte pago ou estendido).');
+  assert.strictEqual(await de(18), '18 (LTS): 18.20.8, de 27/03/2025; sem suporte desde 30/04/2025 (daí em diante, só o suporte pago ou estendido, até 02/04/2030).');
 });
 
 test('a versão de um pacote: a de hoje, como instalar e o aviso de um pacote abandonado', async () => {

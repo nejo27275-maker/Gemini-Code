@@ -368,8 +368,12 @@ function criarSessao(nav) {
     await nav.enviar('Emulation.setTouchEmulationEnabled', tela.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await nav.enviar('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: tema }, { name: 'prefers-reduced-motion', value: menosMovimento ? 'reduce' : 'no-preference' }] });
   };
+  // v0.112.0: a cor no meio de uma transição não é a que a pessoa lê: espera acabarem as animações que têm fim. (Num Mac
+  // lento do CI, 300 ms depois do toque, a transição de 0,12 s de um botão ainda estava no começo: o texto já era o do
+  // botão ligado, e o fundo ainda o do desligado.)
+  const assentar = () => esperar('document.getAnimations().every((a) => a.playState !== "running" || !a.effect || a.effect.getTiming().iterations === Infinity)', 5000).catch(() => {});
   /** Os problemas da página agora, mais os erros do console desde a última conferência. */
-  const problemas = async () => [...nav.tirarErros(), ...(await js(`(${auditar.toString()})()`))];
+  const problemas = async () => { await assentar(); return [...nav.tirarErros(), ...(await js(`(${auditar.toString()})()`))]; };
   const tecla = async (key, code, vk, extra = {}) => {
     await nav.enviar('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, ...extra });
     await nav.enviar('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });

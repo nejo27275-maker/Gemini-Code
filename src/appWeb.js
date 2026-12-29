@@ -43,7 +43,7 @@ const ler = (pasta, nome) => fs.readFileSync(path.join(pasta, nome), 'utf8');
 
 /** A página com a ponte antes do primeiro script (o web-inicio.js, que roda antes do desenho, não a usa). */
 function comPonte(nome, html) {
-  const i = html.search(/<script(?! id="inicio")/);
+  const i = html.search(/<script(?! id="gc-inicio")/);
   if (i < 0) throw new Error(`app: ${nome} não tem script`);
   if (html.includes(`/${PONTE}`)) throw new Error(`app: ${nome} já carrega a ponte`);
   return `${html.slice(0, i)}<script src="/${PONTE}"></script>\n${html.slice(i)}`;

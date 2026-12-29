@@ -15,6 +15,7 @@
 'use strict';
 
 const { linha, paragrafos, cortado, objeto, lista, semAcento, hoje } = require('./pesquisa/texto');
+const { palavrasDe, pontos } = require('./pesquisa/palavras');
 const S = require('./pesquisa/saber');
 const N = require('./pesquisa/noticias');
 const M = require('./pesquisa/numeros');
@@ -77,12 +78,19 @@ async function pesquisarAberto({ consulta, ingles = '', tipo = 'geral' }, { busc
   let itens = await de('ViaCEP', () => S.noCep(buscar, { consulta }));
   if (itens.length) return pronto(itens, true);
   if (tipo === 'tempo') itens = await de('Open-Meteo', () => C.noTempo(buscar, { consulta }));
-  else if (tipo === 'cotacao') itens = await de('Banco Central', () => M.nosNumeros(buscar, { consulta, ingles }, agora));
-  else if (tipo === 'versao') { const r = await V.nasVersoes(buscar, { consulta, ingles }, agora); falhas.push(...r.falhas); itens = r.itens; }
+  else if (tipo === 'cotacao' || tipo === 'versao') {
+    const r = await (tipo === 'cotacao' ? M.nosNumeros : V.nasVersoes)(buscar, { consulta, ingles }, agora);
+    falhas.push(...r.falhas);
+    itens = r.itens;
+  }
   if (itens.length) return pronto(itens, true);
 
   if (tipo === 'codigo') {
-    itens = (await Promise.all([de('Stack Overflow', () => S.noStackOverflow(buscar, { consulta: ingles || consulta })), wiki('en', 1)])).flat();
+    // (sem o texto em inglês, também o Stack Overflow em português, que entende a busca como ela veio)
+    const palavras = palavrasDe(ingles || consulta);
+    itens = (await Promise.all([de('Stack Overflow', () => S.noStackOverflow(buscar, { consulta: ingles || consulta })),
+      ingles ? [] : de('Stack Overflow em português', () => S.noStackOverflow(buscar, { consulta, emPortugues: true, quantos: 2 })),
+      wiki('en', 1).then((artigos) => artigos.filter((x) => pontos(palavras, x.titulo, x.trecho) > 0))])).flat(); // (um artigo que só passou perto não ajuda no código)
   } else if (tipo === 'noticias') {
     itens = (await Promise.all([
       de('Agência Brasil', () => N.naAgenciaBrasil(buscar, { consulta })), de('IBGE', () => N.noIbge(buscar, { consulta })),
@@ -92,7 +100,7 @@ async function pesquisarAberto({ consulta, ingles = '', tipo = 'geral' }, { busc
   if (!itens.length) { // o assunto geral, e também o que a fonte certa não achou
     const extra = { consulta, prazoMs: PRAZO_DO_EXTRA_MS };
     const [pt, en, novas, doIbge] = await Promise.all([wiki('pt', 3), wiki('en', 2),
-      tipo === 'noticias' || tipo === 'codigo' || !N.palavrasDe(consulta).length ? [] : de('Agência Brasil', () => N.naAgenciaBrasil(buscar, { ...extra, quantos: 3 })),
+      tipo === 'noticias' || tipo === 'codigo' || !palavrasDe(consulta).length ? [] : de('Agência Brasil', () => N.naAgenciaBrasil(buscar, { ...extra, quantos: 3 })),
       tipo === 'noticias' ? [] : de('IBGE', () => N.noIbge(buscar, { ...extra, quantos: 2 }))]);
     itens = [...pt, ...(pt.length < 2 || ingles ? en : []), ...doIbge, ...novas];
   }

@@ -21,13 +21,14 @@ const CASOS = [
   ['desemprego', { consulta: 'taxa de desemprego' }, (x) => /PNAD/.test(x.trecho)],
   ['bitcoin', { consulta: 'quanto está o bitcoin' }, (x) => /1 BTC = R\$ [\d.]+,\d\d/.test(x.trecho)],
   ['CEP', { consulta: 'qual o endereço do CEP 01001-000?' }, (x) => /Praça da Sé/.test(x.trecho)],
-  ['versão de um programa', { consulta: 'qual a última versão do Node.js?' }, (x) => x.site === 'endoflife.date' && /A mais nova: \d+\.\d+/.test(x.trecho) && /LTS/.test(x.trecho)],
+  ['versão de um programa', { consulta: 'qual a última versão do Node.js?' }, (x) => x.site === 'endoflife.date' && /A mais nova: \d+\.\d+/.test(x.trecho) && /LTS/.test(x.trecho) && !/Com suporte hoje:[^]*\n- (?:14|16|18)\b[^]*/.test(x.trecho)],
   ['suporte de uma linha', { consulta: 'até quando o python 3.12 tem suporte?' }, (x) => /A que você perguntou: 3\.12.*suporte até/.test(x.trecho)],
   ['um sistema', { consulta: 'versão mais nova do ubuntu' }, (x) => /Ubuntu/.test(x.titulo)],
   ['pacote do npm', { consulta: 'npm react', tipo: 'versao' }, (x) => /npm install react@\d/.test(x.trecho)],
   ['pacote do Python', { consulta: 'pip django', tipo: 'versao' }, (x) => /pip install django==\d/.test(x.trecho)],
   ['pacote do Maven', { consulta: 'com.google.guava:guava', tipo: 'versao' }, (x) => /guava:\d/.test(x.trecho), 'avisa'],
-  ['código', { consulta: 'cancelar um fetch depois de um prazo', ingles: 'javascript fetch abort after timeout', tipo: 'codigo' }, de('Stack Overflow', 80)],
+  ['código', { consulta: 'cancelar um fetch depois de um prazo', ingles: 'javascript fetch abort after timeout', tipo: 'codigo' }, (x) => /^Stack Overflow/.test(x.site) && /AbortController|AbortSignal/.test(x.trecho)],
+  ['código, só em português', { consulta: 'como ler um arquivo linha por linha em python', tipo: 'codigo' }, de('Stack Overflow em português', 80)],
   ['assunto geral', { consulta: 'Santos Dumont' }, de('Wikipédia', 80)],
   ['notícias de hoje', { consulta: 'quais as notícias de hoje?' }, de('Agência Brasil')],
   ['notícias de um assunto', { consulta: 'notícias sobre economia e juros' }, de('Agência Brasil'), 'avisa'],
@@ -57,7 +58,7 @@ async function aceitaNavegador(nome, url) {
     const bom = r.itens.some(serve);
     if (!bom && !avisa) ruins++;
     console.log(`\n${bom ? 'ok   ' : avisa ? 'aviso' : 'FALHA'} ${nome}: "${args.consulta}" (${pedido.tipo}, ${Date.now() - comecou} ms)${r.falhas.length ? ` — ${r.falhas.join('; ')}` : ''}`);
-    for (const x of r.itens.slice(0, bom ? 5 : 10)) console.log(`  - ${x.titulo} [${x.site}${x.quando ? `, ${x.quando}` : ''}] ${x.uri}\n    ${x.trecho.slice(0, 520).replace(/\n/g, '\n    ')}`);
+    for (const x of r.itens.slice(0, 10)) console.log(`  - ${x.titulo} [${x.site}${x.quando ? `, ${x.quando}` : ''}] ${x.uri}\n    ${x.trecho.slice(0, 520).replace(/\n/g, '\n    ')}`);
     if (!bom) for (const [url, t] of crus) console.log(`  cru ${url.slice(0, 160)}\n    ${t.slice(0, 900).replace(/\s+/g, ' ')}`);
   }
 
@@ -73,11 +74,25 @@ async function aceitaNavegador(nome, url) {
     const [selic, cdi] = [(await serie(432, 1))[0], (await serie(4389, 1))[0]];
     conferir('o CDI fica logo abaixo da Selic', selic - cdi >= 0 && selic - cdi < 0.3, `${pct(selic)}% e ${pct(cdi)}%`);
     conferir('o IPCA do mês é o que o IBGE noticiou', (await doIbge('IPCA')).includes(`${pct(meses.at(-1))}%`), `${pct(meses.at(-1))}%`);
+    // o INPC não aparece no resumo das notícias: o número dele está nos dados do IBGE (a tabela 7063, o índice geral)
     const [inpc] = (await serie(188, 1)).slice(-1);
-    conferir('o INPC do mês é o que o IBGE noticiou', (await doIbge('INPC')).includes(`${pct(inpc)}%`), `${pct(inpc)}%`);
+    const doSidra = await json(buscar, `${P.ENDERECOS.ibge}/api/v3/agregados/7063/periodos/-1/variaveis/44?localidades=N1[all]&classificacao=315[7169]`);
+    const [mesDele, valorDele] = Object.entries(doSidra[0].resultados[0].series[0].serie)[0];
+    conferir('o INPC do mês é o dos dados do IBGE', Number(valorDele) === inpc, `${pct(inpc)}% no Banco Central, ${valorDele}% em ${mesDele} no IBGE (${doSidra[0].variavel})`);
     const [desemprego] = (await serie(24369, 1)).slice(-1);
     conferir('o desemprego é o que o IBGE noticiou', (await doIbge('desocupação')).includes(`${pct(desemprego, 1)}%`), `${pct(desemprego, 1)}%`);
   } catch (e) { conferir('as séries', false, e.message); }
+
+  console.log('\nO nome de cada série, no próprio Banco Central:');
+  for (const [n, nome] of [[432, /selic/i], [4389, /CDI/], [433, /IPCA/], [13522, /IPCA.*12|12.*IPCA/], [188, /INPC/], [195, /savings|poupan/i], [1619, /minimum wage|sal[áa]rio m[íi]nimo/i], [24369, /unemployment|desocupa/i]]) {
+    try {
+      const pagina = Buffer.from(await (await fetch(M.paginaDaSerie(n), { headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) gemini-code' }, signal: AbortSignal.timeout(20000) })).arrayBuffer()).toString('latin1');
+      const texto = pagina.replace(/<script[^]*?<\/script>|<style[^]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+      const onde = texto.search(new RegExp(`\\b${n}\\b`));
+      const trecho = onde < 0 ? texto.slice(0, 200) : texto.slice(onde, onde + 200);
+      console.log(`${nome.test(texto) ? 'ok   ' : 'aviso'} ${n}: ${trecho}`);
+    } catch (e) { console.log(`aviso ${n}: ${e.message}`); }
+  }
 
   console.log('\nOs canais da Agência Brasil e as páginas que a pessoa abre:');
   for (const c of ['ultimasnoticias', ...N.CANAIS_DE_NOTICIA]) {

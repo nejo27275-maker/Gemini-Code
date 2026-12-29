@@ -1206,7 +1206,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // a tela de quem chega ele roda antes do primeiro desenho (diz se é a primeira visita); nenhum outro segura a página
     const comInicio = ['index.html', 'chat.html', 'voz.html', 'estudo.html', 'musica.html', 'treino.html', 'bichinho.html', 'biblia.html', 'dia.html', 'automacoes.html', 'chaves.html'].includes(nome);
     assert.equal(/ data-visita[ >]/.test(html), comInicio, `${nome}: a tela de quem chega`);
-    assert.equal((html.match(/<script\b[^>]*>/) || [''])[0], `<script id="inicio" ${comInicio ? '' : 'defer '}src="/web-inicio.js">`, nome);
+    assert.equal((html.match(/<script\b[^>]*>/) || [''])[0], `<script id="gc-inicio" ${comInicio ? '' : 'defer '}src="/web-inicio.js">`, nome);
     assert.equal(scripts.length, html.split('<script').length - 2, `${nome}: nenhum outro script segura a página`);
     const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];
     // v0.112.0: no chat e no modo voz, o que só se usa depois de tocar em alguma coisa vem depois da página

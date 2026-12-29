@@ -177,22 +177,28 @@ async function noFimDeVida(buscar, { alvo, linhaDela }, agora) {
   const linhas = lista(r.releases).map((x) => {
     const u = objeto(x.latest) ? x.latest : {};
     return {
-      nome: linha(x.name, 40), rotulo: linha(x.label || x.name, 60), versao: linha(u.name, 40), saiu: daIso(u.date), nasceu: daIso(x.releaseDate), lts: x.isLts === true, viva: x.isMaintained === true || x.isEol === false, fim: daIso(x.eolFrom),
+      nome: linha(x.name, 40), rotulo: linha(x.label || x.name, 60), versao: linha(u.name, 40), saiu: daIso(u.date), nasceu: daIso(x.releaseDate), lts: x.isLts === true, fim: daIso(x.eolFrom),
+      // o suporte de todos (isEol) é uma coisa; o pago ou estendido, que continua depois dele, é outra (isMaintained junta os dois)
+      viva: typeof x.isEol === 'boolean' ? !x.isEol : x.isMaintained === true, soPago: x.isEol === true && x.isMaintained === true, fimPago: daIso(x.eoesFrom),
     };
   }).filter((x) => x.nome);
   if (!linhas.length) return null;
-  const escrever = (x) => `${x.rotulo}${x.lts && !/lts/i.test(x.rotulo) ? ' (LTS)' : ''}: ${x.versao ? `${x.versao}${x.saiu ? `, de ${x.saiu}` : ''}` : x.nasceu ? `lançada em ${x.nasceu}` : 'sem número'}${x.fim ? `; ${x.viva ? 'suporte até' : 'sem suporte desde'} ${x.fim}` : ''}`;
+  const escrever = (x) => `${x.rotulo}${x.lts && !/lts/i.test(x.rotulo) ? ' (LTS)' : ''}: ${x.versao ? `${x.versao}${x.saiu ? `, de ${x.saiu}` : ''}` : x.nasceu ? `lançada em ${x.nasceu}` : 'sem número'}${x.fim ? `; ${x.viva ? 'suporte até' : 'sem suporte desde'} ${x.fim}` : ''}${x.soPago ? ` (daí em diante, só o suporte pago ou estendido${x.fimPago ? `, até ${x.fimPago}` : ''})` : ''}`;
   // "python 3.10.4" é da linha 3.10; "ubuntu 24" é a 24.04
   const pedida = linhaDela ? linhas.find((x) => x.nome === linhaDela) || linhas.find((x) => linhaDela.startsWith(`${x.nome}.`)) || linhas.find((x) => /^[.-]/.test(x.nome.slice(linhaDela.length)) && x.nome.startsWith(linhaDela)) : null;
   const vivas = linhas.filter((x) => x.viva);
+  const pagas = linhas.filter((x) => x.soPago);
   const nova = linhas[0];
+  const lts = nova.lts ? null : vivas.find((x) => x.lts); // a de suporte longo, quando a mais nova não é uma
   const nome = linha(r.label, 80) || p.name;
   return {
     titulo: `Versões: ${nome}`, uri: `${FIM_DE_VIDA}/${p.name}`, site: 'endoflife.date', ...(nova.saiu ? { quando: nova.saiu } : {}),
     trecho: [
       `A mais nova: ${nova.versao || nova.rotulo}${nova.saiu || nova.nasceu ? ` (${nova.saiu || nova.nasceu})` : ''}.`,
+      ...(lts && lts.versao ? [`A de suporte longo (LTS) mais nova: ${lts.versao}${lts.saiu ? ` (${lts.saiu})` : ''}.`] : []),
       ...(pedida ? [`A que você perguntou: ${escrever(pedida)}.`] : linhaDela ? [`A linha ${linhaDela} não está na lista deles.`] : []),
       ...(vivas.length ? ['Com suporte hoje:', ...vivas.slice(0, 7).map((x) => `- ${escrever(x)}`)] : []),
+      ...(pagas.length ? [`Sem o suporte normal, só com o pago ou estendido: ${pagas.slice(0, 6).map((x) => x.rotulo).join(', ')}.`] : []),
     ].join('\n'),
   };
 }

@@ -27,7 +27,7 @@ const novaPasta = () => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-ap
 // As páginas
 // ---------------------------------------------------------------------------
 const paginas = App.arquivosDoApp();
-const scriptsDe = (html) => [...html.matchAll(/<script (?:id="inicio" )?(?:defer )?src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+const scriptsDe = (html) => [...html.matchAll(/<script (?:id="gc-inicio" )?(?:defer )?src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do app são as da versão web inteira, com a ponte antes de tudo e a página do widget', () => {
   const daWeb = Web.arquivosDaWeb();
