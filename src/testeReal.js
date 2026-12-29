@@ -386,7 +386,7 @@ async function testarAparelho(d, o, anotar) {
   else if (!ativas) anotar(resultado('pulado', 'Serviço de rotinas', 'desligado (você não tem rotinas ativas: tudo bem)'));
   else {
     anotar(resultado('aviso', 'Serviço de rotinas', `desligado, com ${nRotinas}: os lembretes, os avisos do "Meu dia" e as automações não tocam`,
-      'ligue com: gemini-code routines service (e, para ligar quando o celular liga: gemini-code routines boot)'));
+      'ligue com: gemini-code routines ligar (e, para ele ligar sozinho junto com o aparelho: gemini-code routines boot)'));
   }
 
   if (m) {

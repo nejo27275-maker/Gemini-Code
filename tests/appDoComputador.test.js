@@ -27,6 +27,7 @@ const { conferirModo, WINDOWS } = require('./sistemaDoTeste');
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 const novaPasta = (nome) => fs.mkdtempSync(path.join(HOME, `${nome}-`));
 const URL = 'http://127.0.0.1:8765/entrar?c=abc';
+const jeitos = async (c, o) => (await janela.jeitos(c, o)).map((j) => ({ ...j, args: j.args(URL) }));
 
 // ---------------------------------------------------------------------------
 // A janela
@@ -35,7 +36,7 @@ const URL = 'http://127.0.0.1:8765/entrar?c=abc';
 test('janela: o navegador padrão da pessoa vem antes; o Firefox não tem janela própria, e fica o primeiro dos outros', async () => {
   const abrir = async (padrao, tem = true) => {
     const { c, linhas } = sistemaFalso('linux', { env: { DISPLAY: ':9' }, tem, responder: (p) => (p.arquivo === 'xdg-settings' ? padrao : '') });
-    return { nomes: await janela.jeitos(c, URL), linhas };
+    return { nomes: await jeitos(c), linhas };
   };
   const brave = await abrir('brave-browser.desktop\n');
   assert.deepEqual(brave.nomes.map((j) => j.nome), ['Brave', 'Google Chrome', 'Microsoft Edge', 'Chromium', 'Vivaldi']);
@@ -45,6 +46,9 @@ test('janela: o navegador padrão da pessoa vem antes; o Firefox não tem janela
   assert.deepEqual((await abrir('firefox.desktop', ['xdg-settings'])).nomes, []);
   const caixa = await abrir('com.google.Chrome.desktop', ['xdg-settings', 'flatpak']);
   assert.deepEqual(caixa.nomes, [{ nome: 'o navegador do Flatpak', arquivo: '/usr/bin/flatpak', args: ['run', 'com.google.Chrome', `--app=${URL}`] }]);
+  // o Chrome e o Edge instalados pelo sistema usam este mesmo nome: com o Flatpak ao lado, sem conhecê-lo, vai o do sistema
+  const doSistema = sistemaFalso('linux', { tem: ['xdg-settings', 'flatpak', 'google-chrome'], responder: (p) => (p.arquivo === 'xdg-settings' ? 'com.google.Chrome.desktop' : p.linha === 'flatpak info com.google.Chrome' ? { codigo: 1, erro: 'error: com.google.Chrome/*unspecified*/*unspecified* not installed' } : '') });
+  assert.deepEqual((await jeitos(doSistema.c)).map((j) => j.nome), ['Google Chrome']);
   assert.deepEqual((await abrir('org.outro.Programa.desktop', ['xdg-settings', 'flatpak'])).nomes, [], 'um programa do Flatpak que não é navegador conhecido não é aberto');
   // sem o xdg-settings (ou se ele não sabe), pergunta ao xdg-mime
   const { c } = sistemaFalso('linux', { responder: (p) => (p.arquivo === 'xdg-mime' ? 'microsoft-edge.desktop' : { codigo: 1 }) });
@@ -57,28 +61,46 @@ test('janela no Windows: só nas pastas oficiais dos programas; o padrão, pelo 
   const achar = (nome, pastas) => pastas.map((d) => path.win32.join(d, nome)).find((p) => existe.includes(p)) || (nome === 'brave.exe' ? 'D:\\baixados\\brave.exe' : null);
   const responder = (p) => { assert.deepEqual([p.arquivo, p.args.slice(0, 1), p.args.slice(-2)], ['reg.exe', ['query'], ['/v', 'ProgId']]); return '\r\nHKEY_CURRENT_USER\\Software\\...\\UserChoice\r\n    ProgId    REG_SZ    MSEdgeHTM\r\n\r\n'; };
   const { c } = sistemaFalso('win32', { env, responder });
-  assert.deepEqual(await janela.jeitos(c, URL, { achar }), [
+  assert.deepEqual(await jeitos(c, { achar }), [
     { nome: 'Microsoft Edge', arquivo: existe[0], args: [`--app=${URL}`] },
     { nome: 'Google Chrome', arquivo: existe[1], args: [`--app=${URL}`] },
   ], 'o Brave achado fora das pastas oficiais não entra');
-  assert.deepEqual(await janela.jeitos(sistemaFalso('win32', { env: {}, responder }).c, URL, { achar }), [], 'sem as pastas do sistema, nenhum');
+  assert.deepEqual(await jeitos(sistemaFalso('win32', { env: {}, responder }).c, { achar }), [], 'sem as pastas do sistema, nenhum');
 });
 
-test('janela no Mac: pelo "open", nos aplicativos do sistema ou nos da pessoa', async () => {
-  const { c, linhas } = sistemaFalso('darwin', { responder: (p) => (p.arquivo === 'osascript' ? 'com.google.Chrome\n' : '') });
+/** Um endereço novo para cada tentativa, como o site dá. `chegou(n)`: a página do n-ésimo já abriu? null: o site não sabe dizer. */
+function enderecos(chegou = null) {
+  let n = 0;
+  return async () => { const eu = n += 1; return { url: `${URL}${eu}`, chegou: chegou && (async () => chegou(eu)) }; };
+}
+
+test('janela no Mac: pelo "open", nos aplicativos do sistema ou nos da pessoa; na primeira vez ele demora, e só um navegador abre', async () => {
+  const { c, linhas, feitos } = sistemaFalso('darwin', { responder: (p) => (p.arquivo === 'osascript' ? 'com.google.Chrome\n' : '') });
   const existe = (p) => p === '/Users/ze/Applications/Google Chrome.app' || p === '/Applications/Microsoft Edge.app';
-  const lista = await janela.jeitos(c, URL, { existe, casa: '/Users/ze' });
+  const o = { existe, casa: '/Users/ze' };
+  const lista = await jeitos(c, o);
   assert.deepEqual(lista.map((j) => j.nome), ['Google Chrome', 'Microsoft Edge']);
   assert.deepEqual(lista[0].args, ['-na', '/Users/ze/Applications/Google Chrome.app', '--args', `--app=${URL}`]);
-  assert.deepEqual(await janela.abrirJanela(c, URL, { existe, casa: '/Users/ze' }), { janela: 'Google Chrome' });
-  assert.ok(linhas().some((l) => l.startsWith('open -na ')));
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(), o), { janela: 'Google Chrome' });
+  const abriu = () => linhas().filter((l) => l.startsWith('open -na ')).map((l) => /\/([^/]+)\.app/.exec(l)[1]);
+  assert.deepEqual(abriu(), ['Google Chrome']);
+  // o Mac confere o aplicativo inteiro na primeira vez: o "open" estoura o prazo dele, mas a página chega
+  const { rodar } = c;
+  c.rodar = async (p, x) => { const r = await rodar(p, x); return p.arquivo === 'open' ? { ok: false, motivo: 'prazo', saida: '', erro: 'o "open" não respondeu' } : r; };
+  feitos.length = 0;
+  let olhadas = 0;
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(() => (olhadas += 1) > 4), o), { janela: 'Google Chrome' });
+  assert.deepEqual(abriu(), ['Google Chrome'], 'nenhum outro navegador');
+  c.rodar = async (p, x) => (p.arquivo === 'open' && p.args[1].includes('Google') ? { ok: false, motivo: 'falhou', saida: '', erro: 'LSOpenURLsWithRole() failed' } : rodar(p, x));
+  assert.deepEqual(await janela.abrirJanela(c, enderecos((n) => n === 2), o), { janela: 'Microsoft Edge' }, 'o Chrome não abriu mesmo');
+  c.rodar = rodar;
   // o Safari não tem janela sem abas por comando: a página abre nele, numa aba
   const abertos = [];
-  assert.deepEqual(await janela.abrirJanela(c, URL, { existe: () => false, casa: '/Users/ze', abrir: async (u) => { abertos.push(u); return true; } }), { aba: true });
-  assert.deepEqual(abertos, [URL]);
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(), { ...o, existe: () => false, abrir: async (u) => { abertos.push(u); return true; } }), { aba: true });
+  assert.deepEqual(abertos, [`${URL}1`]);
 });
 
-test('abrir a janela: se um navegador não abre, vai para o próximo; sem nenhum, uma aba; sem nada, null', async () => {
+test('abrir a janela: só vale quando a página chega; se um navegador falha, ou trava calado, vai o próximo, com um endereço novo', async () => {
   const { c } = sistemaFalso('linux', { env: { DISPLAY: ':9' }, tem: ['google-chrome', 'chromium'] });
   const chamados = [];
   const spawnFn = (saida) => (arquivo, args, o) => {
@@ -87,15 +109,39 @@ test('abrir a janela: se um navegador não abre, vai para o próximo; sem nenhum
     setImmediate(() => saida(arquivo, f));
     return f;
   };
-  const r = await janela.abrirJanela(c, URL, { esperaMs: 60, spawnFn: spawnFn((arquivo, f) => { if (arquivo.endsWith('chrome')) f.emit('exit', 1); }) });
-  assert.deepEqual(r, { janela: 'Chromium' }, 'o que segue vivo abriu');
-  assert.deepEqual(chamados.map((x) => x.arquivo), ['/usr/bin/google-chrome', '/usr/bin/chromium']);
-  for (const x of chamados) assert.deepEqual([x.args, x.detached, x.stdio, x.windowsHide], [[`--app=${URL}`], true, 'ignore', undefined], 'solto, e sem esconder a janela');
-  assert.deepEqual(await janela.abrirJanela(c, URL, { esperaMs: 5000, spawnFn: spawnFn((_, f) => f.emit('exit', 0)) }), { janela: 'Google Chrome' }, 'já aberto: ele recebe o pedido e sai com 0');
+  const chamou = () => chamados.splice(0).map((x) => [path.basename(x.arquivo), ...x.args]);
+  const DOIS = [['google-chrome', `--app=${URL}1`], ['chromium', `--app=${URL}2`]];
+  const doChrome = (f1) => spawnFn((arquivo, f) => { if (arquivo.endsWith('chrome')) f1(f); });
+
+  // um site que não sabe dizer se a página chegou: basta o navegador não sair logo com erro
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(), { esperaMs: 60, spawnFn: doChrome((f) => f.emit('exit', 1)) }), { janela: 'Chromium' }, 'o que segue vivo abriu');
+  for (const x of chamados) assert.deepEqual([x.detached, x.stdio, x.windowsHide], [true, 'ignore', undefined], 'solto, e sem esconder a janela');
+  assert.deepEqual(chamou(), DOIS);
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(), { esperaMs: 5000, spawnFn: spawnFn((_, f) => f.emit('exit', 0)) }), { janela: 'Google Chrome' }, 'já aberto: ele recebe o pedido e sai com 0');
+  chamou();
+
+  // o site conta: a página abriu
+  const sempre = () => true;
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(sempre), { spawnFn: spawnFn(() => {}) }), { janela: 'Google Chrome' });
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(sempre), { spawnFn: spawnFn((_, f) => f.emit('exit', 1)) }), { janela: 'Google Chrome' }, 'saiu com erro, mas a página abriu');
+  chamou();
+  const soNoSegundo = (n) => n === 2;
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(soNoSegundo), { prazoMs: 250, spawnFn: spawnFn(() => {}) }), { janela: 'Chromium' }, 'o Chrome travou calado: nem saiu, nem abriu a página');
+  assert.deepEqual(chamou(), DOIS);
+  const antes = Date.now();
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(soNoSegundo), { prazoMs: 20000, esperaMs: 60, spawnFn: doChrome((f) => setTimeout(() => f.emit('exit', 1), 300)) }), { janela: 'Chromium' }, 'o Chrome caiu depois de um tempo');
+  assert.ok(Date.now() - antes < 5000, 'sem esperar o prazo inteiro');
+  assert.deepEqual(chamou(), DOIS);
+  let chegando = 0;
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(() => (chegando += 1) > 3), { spawnFn: spawnFn((_, f) => f.emit('exit', 0)) }), { janela: 'Google Chrome' }, 'entregou ao que já estava aberto, e a página chegou logo depois');
+  chamou();
+
   const nenhum = { esperaMs: 60, spawnFn: spawnFn((_, f) => f.emit('error', new Error('x'))) };
-  assert.deepEqual(await janela.abrirJanela(c, URL, { ...nenhum, abrir: async () => true }), { aba: true });
-  assert.equal(await janela.abrirJanela(c, URL, { ...nenhum, abrir: async () => false }), null);
-  assert.equal(await janela.soltar({ arquivo: 'x', args: [] }, { spawnFn: () => { throw new Error('EACCES'); } }), false);
+  const abertos = [];
+  assert.deepEqual(await janela.abrirJanela(c, enderecos(() => false), { ...nenhum, abrir: async (u) => { abertos.push(u); return true; } }), { aba: true });
+  assert.deepEqual(abertos, [`${URL}3`]);
+  assert.equal(await janela.abrirJanela(c, enderecos(), { ...nenhum, abrir: async () => false }), null);
+  assert.equal(janela.soltar(c, { arquivo: 'x', args: [] }, { spawnFn: () => { throw new Error('EACCES'); } }).falhou, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -110,7 +156,7 @@ test('app: a pasta e o PATH anotados ao criar os ícones; o site do ícone acha 
   conferirModo(path.join(APP_DIR, 'app.json'), 0o600);
   assert.ok(PROTECTED_DIRS.includes(APP_DIR), 'uma pasta plantada no PATH trocaria os programas que a IA chama: o modelo não grava ali');
   assert.ok(require('../src/tools/protectedPaths').isProtected(path.join(APP_DIR, 'app.json')));
-  assert.deepEqual(app.anotado(), { path: [a, sumiu, b].join(path.delimiter), pasta: path.join(HOME, 'Meus projetos') }, 'uma pasta relativa nunca');
+  assert.deepEqual(app.anotado(), { path: [a, sumiu, b].join(path.delimiter), pasta: path.join(HOME, 'Meus projetos'), aoLigar: '' }, 'uma pasta relativa nunca');
   const deAgora = novaPasta('bin-c');
   const r = app.ambiente({ env: { PATH: [b, deAgora].join(path.delimiter), OUTRA: '1' } });
   assert.deepEqual([r.PATH, r.OUTRA, r.GEMINI_CODE_APP], [[a, b, deAgora].join(path.delimiter), '1', '1']);
@@ -118,12 +164,13 @@ test('app: a pasta e o PATH anotados ao criar os ícones; o site do ícone acha 
   // criar os ícones de novo sem --pasta não esquece a pasta escolhida
   app.anotar({ env });
   assert.equal(app.anotado().pasta, path.join(HOME, 'Meus projetos'));
-  fs.writeFileSync(path.join(APP_DIR, 'app.json'), '{"path":["x"],"pasta":7}');
-  assert.deepEqual(app.anotado(), { path: '', pasta: '' });
+  const NADA = { path: '', pasta: '', aoLigar: '' };
+  fs.writeFileSync(path.join(APP_DIR, 'app.json'), '{"path":["x"],"pasta":7,"aoLigar":"a\\u0000b"}');
+  assert.deepEqual(app.anotado(), NADA);
   fs.writeFileSync(path.join(APP_DIR, 'app.json'), 'estragado');
-  assert.deepEqual(app.anotado(), { path: '', pasta: '' });
+  assert.deepEqual(app.anotado(), NADA);
   fs.rmSync(path.join(APP_DIR, 'app.json'));
-  assert.deepEqual(app.anotado(), { path: '', pasta: '' });
+  assert.deepEqual(app.anotado(), NADA);
 });
 
 test('app: a pasta de trabalho é criada; nunca uma do próprio gemini-code, nem um arquivo', () => {
@@ -172,7 +219,7 @@ test('app abrir: com o site ligado só abre a janela; senão liga antes, na past
       ligarSite: async ({ pasta }) => { feito.push(['ligar', pasta]); ligado = true; },
       enderecoParaAbrir: async ({ porta, token, pagina }) => `http://127.0.0.1:${porta}${pagina}?${token.length}`,
       trazer: async () => false,
-      abrirJanela: async (_c, url) => { feito.push(['janela', url]); return abriu; },
+      abrirJanela: async (_c, endereco) => { const { url, chegou } = await endereco(); assert.equal(chegou, null, 'este endereço não é de uso único'); feito.push(['janela', url]); return abriu; },
     };
   };
   assert.deepEqual(await app.abrirApp({ pagina: '/design', c, deps: montar({ ligadoAntes: true }) }), { ligou: false, janela: 'Google Chrome' });
@@ -231,7 +278,15 @@ test('app abrir e desligar de verdade: o segundo processo liga, abre e desliga; 
   const c = computadorFalso().c;
   t.after(() => { const a = siteAnotado(); if (a && a.semTerminal) try { process.kill(a.pid); } catch { /* já saiu */ } });
   const abertos = [];
-  const r = await app.abrirApp({ c, deps: { abrirJanela: async (_c, url) => { abertos.push(url); return { janela: 'x' }; } } });
+  const abrirJanela = async (_c, endereco) => {
+    const { url, chegou } = await endereco();
+    abertos.push(url);
+    assert.equal(await chegou(), false);
+    assert.equal((await fetch(url, { redirect: 'manual' })).status, 302);
+    assert.equal(await chegou(), true, 'o site conta que a página abriu');
+    return { janela: 'x' };
+  };
+  const r = await app.abrirApp({ c, deps: { abrirJanela } });
   assert.equal(r.ligou, true);
   assert.match(abertos[0], /^http:\/\/127\.0\.0\.1:\d+\/entrar\?c=[\w-]{32}$/);
   assert.equal((await app.abrirApp({ c, deps: { abrirJanela: async () => ({ janela: 'x' }) } })).ligou, false, 'o segundo clique usa o mesmo');
@@ -330,8 +385,10 @@ test('a área de trabalho no Linux: a pasta que a pessoa usa; se for a própria 
   assert.equal(mesa(null), path.join(casa, 'Desktop'));
   assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/"\n'), null, 'a área de trabalho desligada aponta para a própria conta');
   assert.equal(mesa('#XDG_DESKTOP_DIR="$HOME/nada"\n'), path.join(casa, 'Desktop'), 'uma linha comentada não vale');
-  fs.mkdirSync(path.join(casa, 'a"b'));
-  if (!WINDOWS) assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/a\\"b"\n'), path.join(casa, 'a"b'));
+  if (!WINDOWS) { // lá uma pasta não pode ter aspas no nome
+    fs.mkdirSync(path.join(casa, 'a"b'));
+    assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/a\\"b"\n'), path.join(casa, 'a"b'));
+  }
   const outra = novaPasta('config');
   fs.writeFileSync(path.join(outra, 'user-dirs.dirs'), `XDG_DESKTOP_DIR="${casa.replace(/\\/g, '\\\\')}"\n`);
   assert.equal(atalhos.mesaDoLinux({ env: { XDG_CONFIG_HOME: outra }, casa }), null);
@@ -536,6 +593,8 @@ test('atualizar com o Gemini Code aberto pelo ícone: ele é desligado, para abr
   assert.match(texto(), /Se o site estiver aberto, feche \(Ctrl\+C\)/);
   assert.match(texto({ doIcone: '' }), /estava aberto pelo ícone, e eu desliguei: abra de novo por ele/);
   assert.match(texto({ doIcone: 'há uma resposta em andamento' }), /continua na versão antiga \(há uma resposta em andamento\).*gemini-code app desligar/);
+  assert.doesNotMatch(texto(), /routines/);
+  assert.match(texto({ servico: true }), /Os lembretes e as automações ainda rodam na versão antiga. Para trocar: gemini-code routines reiniciar/);
 });
 
 test('no Mac, quem precisa da permissão é quem abriu o gemini-code: o Terminal, ou o próprio ícone', () => {

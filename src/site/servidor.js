@@ -773,6 +773,8 @@ function criarServidorSite({
   automacoes = null,
   servicoRotinas = servicoDeRotinasPadrao,
   ligarServico = () => require('../servicoRotinas').ligarEmSegundoPlano(),
+  ligaJunto = () => require('../servicoRotinas').ligaJunto(),
+  ligarJunto = (quer) => require('../servicoRotinas').ligarJunto(quer),
   conversas = null,
   treinos = null,
   google = null,
@@ -837,6 +839,8 @@ function criarServidorSite({
   // o serviço de rotinas está ligado? (uma ativa sem ele nunca roda) — conferido no máximo a cada 15 s
   let servicoVisto = { em: 0, valor: null };
   let ligouServicoEm = 0; // v0.64.0: o botão "Ligar agora" (no máximo um pedido a cada 10 s)
+  let mudandoJunto = false; // v0.107.0: "Ligar junto com o computador" (ou com o celular), um pedido por vez
+  const comoLiga = () => { try { return ligaJunto(); } catch { return null; } };
   async function servicoLigado() {
     // ligado vale 15 s; desligado só 2 s (logo depois do "Ligar agora", a página precisa ver o serviço chegar)
     if (Date.now() - servicoVisto.em < (servicoVisto.valor === true ? 15000 : 2000)) return servicoVisto.valor;
@@ -1171,6 +1175,8 @@ function criarServidorSite({
       res.on('finish', () => setImmediate(desligar));
       return json(res, 200, { ok: true });
     }
+    // `usado`: o navegador já abriu este endereço? É assim que o ícone sabe que a janela abriu de verdade (src/pc/janela.js)
+    if (caminho === '/api/entrada' && typeof corpo.usado === 'string') return json(res, 200, { usado: !entradas.has(corpo.usado) });
     if (caminho === '/api/entrada') return json(res, 200, { endereco: entrada({ pagina: textoDoCorpo(corpo.pagina), design: corpo.design, conversa: corpo.conversa, abertura: corpo.abertura }) });
     if (caminho === '/api/parar') return json(res, 200, { ok: true, parando: parar('pela página') });
     if (caminho === '/api/segredo') return responderSegredo(res, corpo);
@@ -1586,7 +1592,7 @@ function criarServidorSite({
   /** Os avisos marcados (fora do cache do dia: mudam na hora) e, se houver algum, se o serviço de rotinas está ligado. */
   async function avisosDoDia() {
     const avisos = listarAvisos();
-    return avisos.length ? { avisos, servico: await servicoLigado() } : { avisos };
+    return avisos.length ? { avisos, servico: await servicoLigado(), ligar: comoLiga() } : { avisos };
   }
   const MD = () => require('../google/meuDia'); // v0.105.0: o mesmo Meu dia do aparelho e da versão web
   /** Conectado e com o serviço? (senão, o motivo para a página) */
@@ -1659,7 +1665,7 @@ function criarServidorSite({
           }
           const r = avisosGoogle().criar({ titulo: corpo.titulo, inicio: corpo.inicio, local: corpo.local, antes: corpo.antes });
           if (!r.ja) { const q = new Date(r.aviso.quando); log(`[site] Meu dia: aviso marcado para ${String(q.getHours()).padStart(2, '0')}:${String(q.getMinutes()).padStart(2, '0')}`); }
-          return json(res, 200, { ...r, avisos: listarAvisos(), servico: await servicoLigado() });
+          return json(res, 200, { ...r, avisos: listarAvisos(), servico: await servicoLigado(), ligar: comoLiga() });
         } catch (e) {
           return json(res, e && e.status ? e.status : 400, { erro: textoDeErro(e) });
         }
@@ -1807,6 +1813,7 @@ function criarServidorSite({
           automacoes: lista.map((f) => ({ id: f.id, nome: f.nome, ativo: f.ativo, textoGatilho: A.fluxos.textoDoGatilho(f.gatilho), nos: f.nos.length, ultima: ultimas.get(f.id) || null })),
           rodando: rodandoAutomacao ? rodandoAutomacao.id : null,
           ...(lista.some((f) => f.ativo) ? { servico: await servicoLigado() } : {}),
+          ligar: comoLiga(),
         });
       }
       if (acao === 'abrir') {
@@ -1833,8 +1840,20 @@ function criarServidorSite({
       }
       if (acao === 'execucoes') return json(res, 200, { execucoes: A.store.execucoes(corpo.id ? idDe() : null, 30) });
       if (acao === 'servico') {
+        // v0.107.0: ligar junto com o aparelho, ou deixar de ligar (os arquivos e os comandos são fixos)
+        if (corpo.acao === 'junto') {
+          if (typeof corpo.quer !== 'boolean') return json(res, 400, { erro: 'diga se é para ligar junto' });
+          if (mudandoJunto) return json(res, 409, { erro: 'espere: isso já está sendo feito' });
+          mudandoJunto = true;
+          try {
+            const r = await ligarJunto(corpo.quer);
+            servicoVisto = { em: 0, valor: null };
+            log(`[site] o serviço de rotinas ${corpo.quer ? 'passa a ligar' : 'não liga mais'} junto com o ${r.onde}`);
+            return json(res, 200, { ligar: { onde: r.onde, junto: r.junto }, ...(r.aviso ? { aviso: semControlesInvisiveis(r.aviso) } : {}) });
+          } finally { mudandoJunto = false; }
+        }
         // v0.64.0: ligar o serviço de rotinas pela página (o comando é fixo; nada da página entra nele)
-        if (corpo.acao !== 'ligar') return json(res, 200, { servico: await servicoLigado() });
+        if (corpo.acao !== 'ligar') return json(res, 200, { servico: await servicoLigado(), ligar: comoLiga() });
         if (Date.now() - ligouServicoEm < 10000) {
           registrarSeguranca('bloqueio_excesso_tentativas');
           return json(res, 429, { erro: 'espere uns segundos: o serviço está ligando' });

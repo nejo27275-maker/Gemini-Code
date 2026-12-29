@@ -164,6 +164,14 @@ async function digitar(c, texto) {
 const SEM_JANELAS = 'no Wayland, o sistema não deixa um programa mexer nas janelas dos outros. Troque pelo teclado: tecla "alt+tab" ou "super"';
 const doX = async (c, arquivo, args) => (c.tem(arquivo) ? (await c.rodar({ arquivo, args }, { ingles: true })).saida : '');
 
+/** Uma janela que fecha bem no meio da leitura derruba o wmctrl inteiro ("BadWindow"): aí ele lê de novo. */
+async function listaDoWmctrl(c) {
+  for (let vez = 1; ; vez++) {
+    const r = await c.rodar({ arquivo: 'wmctrl', args: ['-lGpx'] });
+    if (r.ok) return r.saida;
+    if (vez >= 5 || !/BadWindow/.test(r.erro)) throw new Error(r.erro);
+  }
+}
 /** Uma linha do "wmctrl -lGpx". O nome do computador separa a classe do título (as duas podem ter espaço). */
 function linhaDoWmctrl(linha, maquina) {
   const m = /^(0x[0-9a-f]+)\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+(.*)$/i.exec(linha);
@@ -188,7 +196,7 @@ async function janelas(c) {
   if (c.sessao === 'wayland') throw new Error(`${SEM_JANELAS}.`);
   if (!c.tem('wmctrl')) c.falta('mexer nas janelas', 'wmctrl');
   const maquina = lerArquivo('/proc/sys/kernel/hostname') || require('os').hostname();
-  const todas = (await c.exigir({ arquivo: 'wmctrl', args: ['-lGpx'] })).split('\n').map((l) => linhaDoWmctrl(l, maquina)).filter(Boolean).slice(0, 80);
+  const todas = (await listaDoWmctrl(c)).split('\n').map((l) => linhaDoWmctrl(l, maquina)).filter(Boolean).slice(0, 80);
   const frente = (/0x[0-9a-f]+/i.exec(await doX(c, 'xprop', ['-root', '_NET_ACTIVE_WINDOW'])) || [''])[0] || (await doX(c, 'xdotool', ['getactivewindow'])).trim();
   // o wmctrl conta a moldura duas vezes; o lugar certo é o do xwininfo ("0x60000c ...  484x316+1+20  +101+100")
   const lugares = new Map([...(await doX(c, 'xwininfo', ['-root', '-tree'])).matchAll(/^\s*(0x[0-9a-f]+) .*\d+x\d+[+-]+\d+[+-]+\d+\s+\+(-?\d+)\+(-?\d+)\s*$/gm)].map((m) => [Number.parseInt(m[1], 16), [Number(m[2]), Number(m[3])]]));

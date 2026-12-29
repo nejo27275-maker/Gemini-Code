@@ -144,7 +144,7 @@ function mudancasLocais(raiz) {
  * As linhas para o terminal (texto puro; quem chama pinta). `doIcone`: null, nada ligado por um ícone do computador; '',
  * havia, e já foi desligado; um texto, por que ele não pôde ser desligado.
  */
-function linhasDoResultado(r, { doIcone = null } = {}) {
+function linhasDoResultado(r, { doIcone = null, servico = false } = {}) {
   if (!r.ok) return [{ nivel: 'erro', texto: r.texto }];
   const linhas = [];
   if (!r.mudou) linhas.push({ nivel: 'ok', texto: `Você já está na versão mais nova (v${r.depois}, ramo ${r.ramo}).` });
@@ -157,6 +157,7 @@ function linhasDoResultado(r, { doIcone = null } = {}) {
     linhas.push({ nivel: 'dim', texto: doIcone === null ? 'Se o site estiver aberto, feche (Ctrl+C) e abra de novo: gemini-code site --abrir'
       : doIcone ? `O Gemini Code aberto pelo ícone continua na versão antiga (${doIcone}). Depois, desligue e abra de novo: gemini-code app desligar`
         : 'O Gemini Code estava aberto pelo ícone, e eu desliguei: abra de novo por ele, já na versão nova.' });
+    if (servico) linhas.push({ nivel: 'dim', texto: 'Os lembretes e as automações ainda rodam na versão antiga. Para trocar: gemini-code routines reiniciar' });
   }
   for (const a of r.avisos) linhas.push({ nivel: 'aviso', texto: a });
   return linhas;

@@ -197,7 +197,7 @@ async function executar(args, deps = {}) {
         const prox = rotinas.get(r.id);
         return ok(
           L('ok', `Post agendado [${r.id}]${prox && prox.nextRunAt ? ` para ${new Date(prox.nextRunAt).toLocaleString('pt-BR')}` : ''}.`),
-          L('dim', 'O agendador precisa estar rodando: gemini-code routines service   ·   cancelar: gemini-code routines remove ID --yes'),
+          L('dim', 'O serviço de rotinas precisa estar ligado: gemini-code routines ligar   ·   cancelar: gemini-code routines remove ID --yes'),
         );
       }
 

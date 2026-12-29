@@ -112,10 +112,16 @@ test('calar: a voz para na hora em que a pessoa manda, e a próxima frase sai no
     assert.ok(Math.max(...v) > 0.01, 'a voz saiu antes de parar');
     assert.ok(ultimo < 6.5, `ainda falava aos ${ultimo} s`);
     const certo = await comoDeveSoar('Pronto.');
-    const depois = mic.gravar(certo.length / 100 + 5);
+    // grava até a frase acabar: num computador lento, a voz do Mac já levou 4 segundos para começar
+    const chega = new AbortController();
+    const depois = mic.gravar(60, { signal: chega.signal });
     await espera(600);
     await V.falar(c, 'Pronto.');
-    const igual = parecenca(certo, volumes((await depois).som, F.TAXA));
+    await espera(1200);
+    chega.abort();
+    const { som } = await depois;
+    const igual = parecenca(certo, volumes(som, F.TAXA));
+    t.diagnostic(`a frase seguinte: ${duracao(som)}, igual ${igual.toFixed(3)}`);
     assert.ok(igual > 0.8, `a frase seguinte chegou diferente: ${igual}`);
   } finally { mic.fechar(); }
 });

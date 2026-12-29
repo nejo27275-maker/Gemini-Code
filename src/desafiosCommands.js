@@ -61,7 +61,7 @@ async function executar(args, deps = {}) {
           const rotinas = deps.rotinas || routines.createRoutineStore();
           const id = desafios.criarLembrete(d, { rotinas, timezone: texto(f.timezone) || routines.DEFAULT_TIMEZONE });
           store.ligarRotina(d.id, id);
-          linhas.push(L('dim', `Lembrete todo dia às ${d.hora} até o fim do desafio (o agendador precisa estar rodando: gemini-code routines service).`));
+          linhas.push(L('dim', `Lembrete todo dia às ${d.hora} até o fim do desafio (o serviço de rotinas precisa estar ligado: gemini-code routines ligar).`));
         }
         linhas.push(L('dim', 'Marque cada dia com: gemini-code desafio feito'));
         return ok(...linhas);

@@ -381,11 +381,12 @@ test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de
   const R = require('../src/routines');
   const pasta = fs.mkdtempSync(path.join(HOME, 'rotinas-'));
   const rotinas = R.createRoutineStore({ dataPath: path.join(pasta, 'routines.json'), executionsPath: path.join(pasta, 'execucoes.json') });
-  let ligado = false;
+  let [ligado, junto] = [false, false];
   const site = require('../src/site/servidor');
   const s = site.criarServidorSite({
     agora: () => new Date(meioDia),
     google: { conta, fetchFn: g.fetchFn }, rotinas, servicoRotinas: async () => ligado, ligarServico: () => { ligado = true; return { ja: false }; },
+    ligaJunto: () => ({ onde: 'computador', junto }), ligarJunto: async (quer) => { junto = quer; return { onde: 'computador', junto, arquivo: '/x' }; },
     chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }),
   });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
@@ -431,7 +432,22 @@ test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de
   await clicar(nav, 'btn-ligar-servico');
   await esperar(nav, 'document.getElementById("faixa-servico").hidden', 20000);
   assert.equal(ligado, true);
-  assert.match(await texto(nav, 'status'), /o serviço de rotinas está ligado/);
+  assert.match(await texto(nav, 'status'), /o serviço está ligado, e os avisos vão chegar/);
+  // v0.107.0: e a página oferece ligar junto com o computador; só com o "Sim"
+  assert.equal(await visivel(nav, 'faixa-junto'), true);
+  assert.match(await texto(nav, 'faixa-junto'), /Se o computador reiniciar, os avisos param até o serviço de rotinas ser ligado de novo/);
+  await clicar(nav, 'btn-junto');
+  await esperar(nav, 'document.getElementById("dlg-confirmar").open');
+  assert.match(await texto(nav, 'dlg-confirmar'), /sempre que você entrar na sua conta deste computador/);
+  await js(nav, 'document.querySelector("#dlg-confirmar button[value=\'nao\']").click()');
+  await esperar(nav, '!document.getElementById("dlg-confirmar").open');
+  assert.equal(junto, false);
+  await clicar(nav, 'btn-junto');
+  await esperar(nav, 'document.getElementById("dlg-confirmar").open');
+  await js(nav, 'document.querySelector("#dlg-confirmar button[value=\'sim\']").click()');
+  await esperar(nav, 'document.getElementById("faixa-junto").hidden');
+  assert.equal(junto, true);
+  await esperar(nav, '/Pronto: liga junto com o computador/.test(document.getElementById("status").textContent)');
 
   // 4) recarregando, o aviso continua (vem do servidor); "Tirar o aviso" tira. Um aviso de um compromisso que mudou de hora
   // no Google (não tem mais linha) aparece em "Avisos marcados", e o "tirar" dali tira

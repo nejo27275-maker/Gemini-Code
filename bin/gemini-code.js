@@ -357,8 +357,9 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code routines logs [ID] [--limit N]    Consulta o histórico de execuções
   gemini-code routines remove ID --yes           Remove uma rotina pausada/rascunho
   gemini-code routines service                   Inicia o agendador + API persistentes (um só; no Termux, acordado)
+  gemini-code routines ligar | reiniciar         Liga o serviço em segundo plano (não prende o terminal)
   gemini-code routines parar                     Para o serviço de rotinas que está rodando
-  gemini-code routines boot [remover]            Liga o serviço junto com o celular (app Termux:Boot)
+  gemini-code routines boot [remover]            Liga o serviço junto com o computador, ou com o celular (app Termux:Boot)
 
   gemini-code projetos add "nome" [pasta]      Registra um projeto (aba separada da conversa)
   gemini-code projetos listar                  Lista os projetos registrados
@@ -1979,7 +1980,9 @@ async function main() {
       }
       if (ruim) { console.error(chalk.red(`Erro: opção desconhecida. ${USO}`)); process.exitCode = 1; return; }
       const at = require('../src/atualizar');
-      const S = require('../src/siteComando'); // antes de atualizar: depois, só se leem arquivos (o código daqui é o antigo)
+      // antes de atualizar: depois, só se leem arquivos (o código daqui é o antigo)
+      const S = require('../src/siteComando');
+      const sr = require('../src/servicoRotinas');
       const casa = require('../src/config').pastaDoUsuario();
       const pastaCurta = at.RAIZ === casa || at.RAIZ.startsWith(casa + path.sep) ? `~${at.RAIZ.slice(casa.length)}` : at.RAIZ;
       console.log(chalk.dim(`Procurando a versão nova do gemini-code (pasta ${paraTerminal(pastaCurta)})…`));
@@ -1991,7 +1994,7 @@ async function main() {
       // v0.107.0: o que um ícone ligou (src/pc/app.js) não tem terminal para fechar: aberto de novo, ele já vem na versão nova
       const doIcone = r.ok && r.mudou ? S.siteAnotado() : null;
       const porque = doIcone && doIcone.semTerminal ? await S.desligarSite(doIcone) : null;
-      imprimirLinhas(at.linhasDoResultado(r, { doIcone: porque }));
+      imprimirLinhas(at.linhasDoResultado(r, { doIcone: porque, servico: sr.estado().rodando }));
       if (!r.ok) process.exitCode = 1;
       require('../src/ui/prompt').closeShared();
       return;
@@ -3556,9 +3559,25 @@ async function main() {
           console.log(routines.remove(id) ? 'Rotina removida.' : 'Rotina não encontrada.');
           return;
         }
+        // v0.107.0: aberto pelo sistema, sem terminal (src/pc/aoLigar.js): os programas do terminal, e a pasta da pessoa
+        if (args.includes('--ao-ligar')) {
+          Object.assign(process.env, require('../src/pc/app').ambiente());
+          process.chdir(require('../src/config').pastaDoUsuario());
+        }
+        const NAO_LIGOU = 'o serviço de rotinas não ligou. Assim o motivo aparece: gemini-code routines service';
+        if (['ligar', 'iniciar', 'reiniciar'].includes(sub)) {
+          const sr = require('../src/servicoRotinas');
+          if (sub === 'reiniciar' && sr.parar().parado && !(await sr.esperar(false))) throw new Error('o serviço de rotinas não parou. Espere um pouco e tente de novo.');
+          const r = sr.ligarEmSegundoPlano();
+          if (!(await sr.esperar(true))) throw new Error(NAO_LIGOU);
+          console.log(r.ja ? 'O serviço de rotinas já está ligado.' : 'Serviço de rotinas ligado, em segundo plano: os lembretes e as automações rodam no horário.');
+          const j = sr.ligaJunto();
+          if (j && !j.junto) console.log(chalk.dim(`Para ele ligar sozinho junto com o ${j.onde}: gemini-code routines boot`));
+          return;
+        }
         if (sub === 'service' || sub === 'servico' || sub === 'serviço' || sub === 'worker') {
           const semAcordar = args.includes('--sem-acordar');
-          const flags = parseFlags(args.filter((a) => a !== '--sem-acordar'));
+          const flags = parseFlags(args.filter((a) => a !== '--sem-acordar' && a !== '--ao-ligar'));
           const port = flags.port !== undefined ? Number(flags.port) : Number(process.env.ROUTINE_API_PORT || 8787);
           if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Porta inválida.');
           // v0.64.0: um serviço só (dois rodavam cada rotina duas vezes)
@@ -3608,7 +3627,7 @@ async function main() {
           console.log(`[rotinas] Serviço iniciado. Estado salvo em ${routines.ROUTINES_PATH}; execuções em ${routines.EXECUTIONS_PATH}.`);
           if (acordado.acordado) console.log('[rotinas] O Termux fica acordado enquanto o serviço roda (termux-wake-lock); ao parar, ele solta.');
           console.log('[rotinas] O serviço continua enquanto este processo/host estiver ativo; não é hospedagem cloud por si só.');
-          console.log(chalk.dim('[rotinas] Parar: Ctrl+C (ou gemini-code routines parar). Ligar junto com o celular: gemini-code routines boot'));
+          console.log(chalk.dim('[rotinas] Parar: Ctrl+C (ou gemini-code routines parar). Em segundo plano: gemini-code routines ligar. Junto com o aparelho: gemini-code routines boot'));
           return;
         }
         if (sub === 'parar' || sub === 'stop') {
@@ -3617,27 +3636,32 @@ async function main() {
           return;
         }
         if (sub === 'boot') {
-          // v0.64.0: ligar o serviço junto com o celular (o app Termux:Boot roda os scripts de ~/.termux/boot)
+          // v0.64.0: junto com o celular (o app Termux:Boot roda os scripts de ~/.termux/boot); v0.107.0: e com o computador
           const sr = require('../src/servicoRotinas');
-          const home = require('../src/config').pastaDoUsuario();
-          if (args[0] === 'remover' || args[0] === 'tirar') {
-            const r = sr.removerBoot({ home });
-            console.log(r.removido ? `Tirei ${r.arq}: o serviço não liga mais sozinho.` : r.alheio ? `${r.arq} não foi criado pelo gemini-code: deixei como está.` : 'Não havia o script de ligar junto com o celular.');
+          const onde = (sr.ligaJunto() || {}).onde;
+          if (!onde) throw new Error('isso é para o celular (no Termux), o Windows, o Mac e o Linux.');
+          if (['remover', 'tirar'].includes(args[0])) {
+            const { arquivo } = await sr.ligarJunto(false);
+            console.log(arquivo.length ? `Tirei ${arquivo.join(' e ')}: o serviço de rotinas não liga mais sozinho.` : `O serviço de rotinas já não liga junto com o ${onde}.`);
+            if (sr.estado().rodando) console.log('Ele segue ligado agora. Para parar: gemini-code routines parar');
             return;
           }
-          if (!(process.env.PREFIX && /com\.termux/.test(process.env.PREFIX))) {
-            console.log('Isso é para o Termux no Android, com o app Termux:Boot. Num computador, use o agendador do sistema para rodar "gemini-code routines service" ao ligar.');
-            return;
+          if (onde === 'celular') {
+            console.log('Vou criar ~/.termux/boot/gemini-code-rotinas: quando o celular ligar, o app Termux:Boot roda o serviço de rotinas');
+            console.log('(as automações, os lembretes e as rotinas) em segundo plano, com o Termux acordado. Precisa do app Termux:Boot');
+            console.log('(da mesma loja do Termux), aberto uma vez depois de instalado.');
+          } else {
+            console.log('Vou fazer o serviço de rotinas (as automações, os lembretes e as rotinas) ligar em segundo plano sempre que você entrar');
+            console.log(`na sua conta do computador: ${{ win32: 'um atalho na pasta Inicializar do Windows', darwin: 'um item de início da sua conta (o Mac avisa que o Node, "node", passou a rodar em segundo plano)' }[process.platform] || 'um arquivo de início da sua sessão'}. Não precisa de senha.`);
           }
-          console.log('Vou criar ~/.termux/boot/gemini-code-rotinas: quando o celular ligar, o app Termux:Boot roda o serviço de rotinas');
-          console.log('(as automações, os lembretes e as rotinas) em segundo plano, com o Termux acordado. Precisa do app Termux:Boot');
-          console.log('(da mesma loja do Termux), aberto uma vez depois de instalado.');
-          const resposta = await ask('Criar? (s/N) ');
-          if (!/^\s*s(im)?\s*$/i.test(String(resposta || ''))) { console.log('Nada mudou.'); require('../src/ui/prompt').closeShared(); return; }
-          const r = sr.instalarBoot({ home, prefix: process.env.PREFIX });
-          console.log(r.alheio ? `Já existe ${r.arq} e não foi o gemini-code que criou: deixei como está.` : `${r.criado ? 'Criado' : 'Atualizado'}: ${r.arq}`);
-          if (!r.alheio) console.log('Para ligar agora sem reiniciar: gemini-code routines service (numa outra sessão do Termux). Para tirar: gemini-code routines boot remover');
+          const resposta = args.includes('--sim') ? 's' : await ask('Criar? (s/N) ');
           require('../src/ui/prompt').closeShared();
+          if (!/^\s*s(im)?\s*$/i.test(String(resposta || ''))) { console.log('Nada mudou.'); return; }
+          const r = await sr.ligarJunto(true);
+          if (!(await sr.esperar(true))) throw new Error(`ele vai ligar junto com o ${onde} (${r.arquivo}), mas agora ${NAO_LIGOU}`);
+          console.log(`Pronto (${r.arquivo}): ele liga junto com o ${onde}, e já está ligado agora.`);
+          if (r.aviso) console.log(chalk.yellow(`Atenção: ${paraTerminal(r.aviso)}`));
+          console.log('Para tirar: gemini-code routines boot remover');
           return;
         }
         if (sub === 'status') {
@@ -3647,13 +3671,13 @@ async function main() {
           const servico = sr.estado();
           console.log(JSON.stringify({
             runtime: 'local-process',
-            scheduler: servico.rodando ? `running (pid ${servico.pid}, since ${servico.desde})` : 'not running (start: gemini-code routines service)',
-            boot: sr.bootInstalado({ home: require('../src/config').pastaDoUsuario() }),
+            scheduler: servico.rodando ? `running (pid ${servico.pid}, since ${servico.desde})` : 'not running (start: gemini-code routines ligar)',
+            boot: Boolean((sr.ligaJunto() || {}).junto),
             storage: routines.ROUTINES_PATH, count: all.length, counts,
           }, null, 2));
           return;
         }
-        console.log('Uso: gemini-code routines list | create --name N (--url URL | --prompt TAREFA | --tv "COMANDO") (--every 5m | --at ISO | --cron CRON) | activate ID | pause ID | resume ID | run ID | logs [ID] | remove ID --yes | service [--sem-acordar] | parar | boot [remover] | status');
+        console.log('Uso: gemini-code routines list | create --name N (--url URL | --prompt TAREFA | --tv "COMANDO") (--every 5m | --at ISO | --cron CRON) | activate ID | pause ID | resume ID | run ID | logs [ID] | remove ID --yes | service [--sem-acordar] | ligar | parar | reiniciar | boot [remover] | status');
       } catch (err) {
         console.error(chalk.red('Erro: ' + err.message));
         process.exitCode = 1;

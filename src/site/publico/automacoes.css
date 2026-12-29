@@ -80,6 +80,7 @@ a.botao { color: inherit; }
 .barra-acoes { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
 .faixa { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: #fef3c7; color: #78350f; font-size: 13px; }
 .faixa.alerta { background: #fee2e2; color: #7f1d1d; }
+.faixa-botoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 /* v0.64.0: o menu "Mais" e o histórico */
 .lista-acoes { display: grid; gap: 8px; margin: 4px 0 12px; }
 .lista-acoes .botao { justify-content: flex-start; text-align: left; }

@@ -23,8 +23,8 @@ const AJUDA = [
   '     gemini-code automacao rodar ID             roda agora e mostra cada nó',
   '     gemini-code automacao ativar ID | pausar ID | remover ID | ver ID | historico [ID]',
   '     gemini-code automacao importar ARQUIVO.json [--ativar] | exportar ID [--saida ARQUIVO.json]',
-  '  O que é agendado roda pelo serviço de rotinas: deixe "gemini-code routines service" ligado (no Termux, numa sessão própria),',
-  '  ou faça ele ligar junto com o celular: gemini-code routines boot (com o app Termux:Boot).',
+  '  O que é agendado roda pelo serviço de rotinas. Ligue-o em segundo plano com: gemini-code routines ligar',
+  '  (ou, para ele ligar sozinho junto com o computador ou o celular: gemini-code routines boot).',
 ];
 
 function lerFlags(args) {
@@ -68,7 +68,7 @@ async function executar(args = [], deps = {}) {
       if (!fl) throw new Error(f._[0] ? `a automação "${String(f._[0]).slice(0, 40)}" não existe (veja: gemini-code automacao listar)` : 'diga o id da automação (veja: gemini-code automacao listar)');
       return fl;
     };
-    const avisoServico = L('dim', 'Para rodar no horário, deixe o serviço de rotinas ligado: gemini-code routines service (ou, junto com o celular: gemini-code routines boot)');
+    const avisoServico = L('dim', 'Para rodar no horário, deixe o serviço de rotinas ligado: gemini-code routines ligar (ou, junto com o computador ou o celular: gemini-code routines boot)');
     switch (sub) {
       case undefined:
       case 'ajuda':

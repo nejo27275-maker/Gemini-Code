@@ -205,7 +205,7 @@
       ultimoDia = d;
       // v0.72.0: os avisos marcados (e a faixa, se o serviço de rotinas estiver desligado)
       avisos = Array.isArray(d.avisos) ? d.avisos : [];
-      mostrarFaixaServico(avisos.length ? d.servico : true);
+      mostrarFaixaServico(d);
       redesenharEventos();
       atualizarProximo();
       $('btn-ouvir').hidden = !(G && G.podeFalar());
@@ -370,6 +370,7 @@
       for (const e of ultimaBusca.compromissos) $('lista-busca-eventos').append(itemEvento(e, { comDia: true }));
     }
     desenharAvisos();
+    mostrarFaixaServico();
   }
   /** "hoje 09:30", "amanhã 09:30", "qua 03/12 09:30" */
   function quandoDoAviso(iso) {
@@ -408,8 +409,13 @@
     }
     redesenharEventos();
   }
-  function mostrarFaixaServico(ligado) {
-    $('faixa-servico').hidden = ligado !== false;
+  // o que o site diz do serviço que manda os avisos: { servico: ligado?, ligar: { onde, junto } }; na versão web, sem `ligar`
+  const junto = G && G.faixaJunto({ oQue: 'os avisos', chamar, status, aoMudar: (ligar) => mostrarFaixaServico({ servico: true, ligar }) });
+  let doServico = {};
+  function mostrarFaixaServico(d = doServico) {
+    doServico = d;
+    $('faixa-servico').hidden = !(d.servico === false && avisos.length);
+    if (junto) junto.mostrar(d.ligar || null, d.servico === true && avisos.length > 0);
   }
   async function avisar(e) {
     if (!G) return;
@@ -433,7 +439,7 @@
         const d = await chamar('/api/google/aviso', { titulo: e.titulo, inicio: e.inicio, local: e.local || undefined, antes: Number(v) });
         avisos = Array.isArray(d.avisos) ? d.avisos : [];
         status(d.ja ? 'Esse aviso já estava marcado.' : `Pronto: vou avisar às ${horaDe(d.aviso.quando)}${d.trocou ? ' (no lugar do de antes)' : ''}.`);
-        mostrarFaixaServico(d.servico);
+        mostrarFaixaServico(d);
       }
       redesenharEventos();
     } catch (err) {
@@ -446,7 +452,7 @@
       const r = await chamar('/api/automacoes/servico', { acao: 'ligar' });
       // v0.105.0: na versão web, os avisos são notificações do navegador (a pessoa permite uma vez)
       if (r.web) {
-        if (r.ligado) { mostrarFaixaServico(true); status('Pronto: as notificações estão permitidas.'); } else status(r.erro || 'O navegador não deixou mostrar notificações.', true);
+        if (r.ligado) { mostrarFaixaServico({ servico: true }); status('Pronto: as notificações estão permitidas.'); } else status(r.erro || 'O navegador não deixou mostrar notificações.', true);
         return;
       }
       status('Ligando o serviço de rotinas…');
@@ -454,9 +460,9 @@
       for (let i = 0; i < 8; i++) {
         await new Promise((ok) => setTimeout(ok, 1500));
         const d = await chamar('/api/automacoes/servico', {}).catch(() => ({}));
-        if (d.servico === true) { mostrarFaixaServico(true); status('Pronto: o serviço de rotinas está ligado.'); return; }
+        if (d.servico === true) { mostrarFaixaServico(d); status('Pronto: o serviço está ligado, e os avisos vão chegar.'); return; }
       }
-      status('O serviço ainda não respondeu. No Termux: gemini-code routines service', true);
+      status('O serviço ainda não respondeu. Num terminal: gemini-code routines service', true);
     } catch (err) {
       status(`Não consegui ligar o serviço: ${err.message}`, true);
     } finally {

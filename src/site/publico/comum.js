@@ -1289,6 +1289,49 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.107.0: o serviço que roda os lembretes, os avisos e as automações, ligando junto com o aparelho (src/servicoRotinas.js):
+  // a faixa das páginas Automações e Meu dia (#faixa-junto) e a pergunta (#dlg-confirmar), iguais nas duas
+  // ---------------------------------------------------------------------------
+  const SEM_FAIXA_JUNTO = 'gemini-code-rotinas-junto'; // "Agora não", numa página ou na outra: a faixa não volta
+  /**
+   * `oQue`: o que para se o aparelho reiniciar ("as automações"). `mostrar(ligar, vale)`: `ligar` é o { onde, junto } do
+   * site (null: aqui não existe), e a faixa só aparece quando `vale`. `aoMudar(ligar)`: a pessoa ligou ou desligou.
+   */
+  function faixaJunto({ oQue, chamar, status, aoMudar = () => {} }) {
+    const $ = (id) => document.getElementById(id);
+    let onde = '';
+    function mostrar(ligar, vale) {
+      let agoraNao = false;
+      try { agoraNao = localStorage.getItem(SEM_FAIXA_JUNTO) === 'nao'; } catch { /* sem memória: a faixa aparece */ }
+      $('faixa-junto').hidden = !(vale && ligar && !ligar.junto && !agoraNao);
+      if (!ligar) return;
+      onde = ligar.onde;
+      $('texto-junto').textContent = `Se o ${onde} reiniciar, ${oQue} param até o serviço de rotinas ser ligado de novo.`;
+      $('btn-junto').textContent = `Ligar junto com o ${onde}`;
+    }
+    async function mudar(quer) {
+      const pergunta = !quer ? `Os lembretes, os avisos e as automações deixam de ligar sozinhos junto com o ${onde}. O que está ligado agora continua. Tirar?`
+        : onde === 'celular' ? 'O serviço que roda os lembretes, os avisos e as automações passa a ligar sozinho junto com o celular, pelo app Termux:Boot (da mesma loja do Termux, aberto uma vez depois de instalado). Ligar junto?'
+          : 'O serviço que roda os lembretes, os avisos e as automações passa a ligar em segundo plano sempre que você entrar na sua conta deste computador. Para tirar depois: Automações › Mais. Ligar junto?';
+      const { valor } = await abrirDialogo($('dlg-confirmar'), { antes: () => { $('dlg-confirmar-texto').textContent = pergunta; } });
+      if (valor !== 'sim') return;
+      $('btn-junto').disabled = true;
+      status('Só um instante…');
+      try {
+        const r = await chamar('/api/automacoes/servico', { acao: 'junto', quer });
+        status(quer ? `Pronto: liga junto com o ${onde}.${r.aviso ? ` Atenção: ${r.aviso}` : ''}` : `Pronto: não liga mais junto com o ${onde}.`);
+        await aoMudar(r.ligar);
+      } catch (e) { status(e.message, true); } finally { $('btn-junto').disabled = false; }
+    }
+    $('btn-junto').addEventListener('click', () => { void mudar(true); });
+    $('btn-junto-nao').addEventListener('click', () => {
+      try { localStorage.setItem(SEM_FAIXA_JUNTO, 'nao'); } catch { /* sem memória: volta da próxima vez */ }
+      $('faixa-junto').hidden = true;
+    });
+    return { mostrar, mudar };
+  }
+
+  // ---------------------------------------------------------------------------
   // v0.77.0: o pedido de chaves da IA (pedir_segredo), nas duas páginas
   // ---------------------------------------------------------------------------
   /**
@@ -1378,7 +1421,7 @@
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
-    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
+    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, faixaJunto, dicaDoValor, resumoDoSegredo, textoSobre,
     avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco,
   });
   if (typeof window !== 'undefined') window.GeminiSite = API;

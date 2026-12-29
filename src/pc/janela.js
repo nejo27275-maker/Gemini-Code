@@ -2,6 +2,8 @@
 // "aplicativo" do Chrome, do Edge, do Brave, do Chromium e do Vivaldi. É o navegador da pessoa, com o perfil dela: o que as
 // páginas guardam (os cartões de estudo, o xadrez, o bichinho) mora no navegador, e noutro pareceria ter sumido. Por isso o
 // navegador padrão vem antes, se for um destes. Sem nenhum deles, a página abre numa aba do navegador padrão.
+// Um navegador pode falhar calado (travar ao abrir, ou sair com erro depois de alguns segundos): só conta como aberto quando a
+// página chega ao site; senão, vai o próximo.
 'use strict';
 
 const fs = require('fs');
@@ -10,6 +12,10 @@ const { spawn } = require('child_process');
 const { jxa, acharComando } = require('./sistema');
 
 const ESPERA_MS = 1200;
+// quanto esperar a página chegar antes de tentar o próximo: num computador lento, a primeira vez do navegador demora, e o Mac
+// ainda confere o aplicativo inteiro
+const chegarMs = (c) => (c.sistema === 'mac' ? 150000 : 45000);
+const dormir = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 // `padrao`: como o sistema chama cada um quando ele é o navegador padrão
 const NAVEGADORES = Object.freeze([
@@ -31,16 +37,16 @@ async function padrao(c) {
   return m ? m[1] : '';
 }
 
-/** Os jeitos de abrir a janela, na ordem: [{ nome, arquivo, args, argv0? }]. `existe` e `achar` são trocáveis nos testes. */
-async function jeitos(c, url, { existe = fs.existsSync, achar = (nome, pastas) => (pastas ? acharComando(nome, { env: c.env, plataforma: c.plataforma, pastas }) : c.achar(nome)), casa = require('../config').pastaDoUsuario() } = {}) {
+/** Os jeitos de abrir a janela, na ordem: [{ nome, arquivo, args(url), argv0? }]. `existe` e `achar` são trocáveis nos testes. */
+async function jeitos(c, { existe = fs.existsSync, achar = (nome, pastas) => (pastas ? acharComando(nome, { env: c.env, plataforma: c.plataforma, pastas }) : c.achar(nome)), casa = require('../config').pastaDoUsuario() } = {}) {
   const dele = await padrao(c);
   const lista = [...NAVEGADORES].sort((a, b) => b.padrao.test(dele) - a.padrao.test(dele));
-  const app = `--app=${url}`;
+  const args = (url) => [`--app=${url}`];
   const daCaixa = c.sistema === 'linux' ? dele.replace(/\.desktop$/, '') : '';
   const jeito = (n) => {
     if (c.sistema === 'mac') {
       const onde = ['/Applications', path.posix.join(casa, 'Applications')].map((d) => `${d}/${n.mac}.app`).find(existe);
-      return onde && { arquivo: 'open', args: ['-na', onde, '--args', app], espera: true };
+      return onde && { arquivo: 'open', args: (url) => ['-na', onde, '--args', ...args(url)] };
     }
     if (c.sistema === 'windows') {
       const [exe, ...dentro] = n.windows;
@@ -48,35 +54,64 @@ async function jeitos(c, url, { existe = fs.existsSync, achar = (nome, pastas) =
       const pastas = [e.ProgramFiles || e.PROGRAMFILES, e['ProgramFiles(x86)'] || e['PROGRAMFILES(X86)'], e.LOCALAPPDATA].filter((d) => typeof d === 'string' && path.win32.isAbsolute(d)).map((d) => path.win32.join(d, ...dentro));
       // só nestas pastas: "chrome.exe" no PATH pode ser o do Chromium, ou outro
       const arquivo = achar(exe, pastas);
-      return arquivo && pastas.some((d) => path.win32.dirname(arquivo).toLowerCase() === d.toLowerCase()) && { arquivo, args: [app] };
+      return arquivo && pastas.some((d) => path.win32.dirname(arquivo).toLowerCase() === d.toLowerCase()) && { arquivo, args };
     }
     const nome = n.linux.find((x) => achar(x));
-    return nome && { arquivo: achar(nome), args: [app], argv0: nome }; // o Snap escolhe o programa pelo nome com que foi chamado
+    return nome && { arquivo: achar(nome), args, argv0: nome }; // o Snap escolhe o programa pelo nome com que foi chamado
   };
+  // o navegador instalado pelo sistema pode usar este mesmo nome: só é do Flatpak se o Flatpak o conhece
+  const doFlatpak = DO_FLATPAK.test(daCaixa) && achar('flatpak') && (await c.rodar({ arquivo: 'flatpak', args: ['info', daCaixa] }, { prazoMs: 8000 })).ok;
   return [
-    ...(DO_FLATPAK.test(daCaixa) && achar('flatpak') ? [{ nome: 'o navegador do Flatpak', arquivo: achar('flatpak'), args: ['run', daCaixa, app] }] : []),
+    ...(doFlatpak ? [{ nome: 'o navegador do Flatpak', arquivo: achar('flatpak'), args: (url) => ['run', daCaixa, ...args(url)] }] : []),
     ...lista.map((n) => ({ nome: n.nome, ...jeito(n) })).filter((j) => j.arquivo),
   ];
 }
 
-/** Abre um programa que segue vivo sem nós. false: não abriu, ou saiu logo com erro. */
-function soltar({ arquivo, args, argv0 }, { env, cwd, esperaMs = ESPERA_MS, spawnFn = spawn } = {}) {
-  return new Promise((resolve) => {
-    let filho;
-    try { filho = spawnFn(arquivo, args, { detached: true, stdio: 'ignore', env, cwd, ...(argv0 && process.platform !== 'win32' ? { argv0 } : {}) }); } catch { resolve(false); return; }
-    const relogio = setTimeout(() => resolve(true), esperaMs); // o próprio navegador, que ainda não estava aberto
-    filho.on('error', () => { clearTimeout(relogio); resolve(false); });
-    filho.on('exit', (codigo) => { clearTimeout(relogio); resolve(codigo === 0); }); // já aberto: ele recebe o pedido e este sai
+/**
+ * Abre o navegador, que segue vivo sem nós. Devolve { falhou, saiu }, que mudam sozinhos: `falhou`, se ele não abriu ou saiu
+ * com erro; `saiu`, se terminou bem (já estava aberto: ele entrega o pedido e sai).
+ */
+function soltar(c, { arquivo, args, argv0 }, { prazoMs, spawnFn = spawn } = {}) {
+  const r = { falhou: false, saiu: false };
+  if (c.sistema === 'mac') { // o "open" responde quando o aplicativo abriu; se ele demora, o aplicativo continua abrindo
+    c.rodar({ arquivo, args }, { prazoMs }).then((x) => { if (x.ok) r.saiu = true; else if (x.motivo !== 'prazo') r.falhou = true; });
+    return r;
+  }
+  try {
+    const filho = spawnFn(arquivo, args, { detached: true, stdio: 'ignore', env: c.env, cwd: c.cwd, ...(argv0 && process.platform !== 'win32' ? { argv0 } : {}) });
+    filho.on('error', () => { r.falhou = true; });
+    filho.on('exit', (codigo) => { if (codigo === 0) r.saiu = true; else r.falhou = true; });
     filho.unref();
-  });
+  } catch { r.falhou = true; }
+  return r;
 }
 
-/** Abre `url`. Devolve { janela: 'Google Chrome' }, { aba: true } (numa aba do navegador padrão) ou null (nada abriu). */
-async function abrirJanela(c, url, o = {}) {
-  for (const j of c.sistema === 'termux' ? [] : await jeitos(c, url, o)) {
-    const abriu = j.espera ? (await c.rodar({ arquivo: j.arquivo, args: j.args }, { prazoMs: 15000 })).ok : await soltar(j, { env: c.env, cwd: c.cwd, ...o });
-    if (abriu) return { janela: j.nome };
+/** A página chegou? Com `chegou` null (um site mais antigo não sabe dizer), basta o navegador não sair logo com erro. */
+async function esperarChegar(chegou, navegador, { esperaMs = ESPERA_MS, prazoMs }) {
+  const inicio = Date.now();
+  for (let falhou = false; ;) {
+    if (chegou && await chegou()) return true;
+    if (falhou) return false;
+    const passou = Date.now() - inicio;
+    if (!chegou && !navegador.falhou && (navegador.saiu || passou >= esperaMs)) return true;
+    if (passou >= prazoMs) return false;
+    falhou = navegador.falhou; // e mais uma olhada: ele pode ter entregado o pedido antes de sair
+    await dormir(passou < 3000 ? 100 : 400);
   }
+}
+
+/**
+ * Abre a página na janela do primeiro navegador que der certo. `endereco()` dá { url, chegou } para cada tentativa: cada
+ * endereço vale uma vez (src/siteComando.js, enderecoParaAbrir). Devolve { janela: 'Google Chrome' }, { aba: true } (numa aba
+ * do navegador padrão) ou null (nada abriu).
+ */
+async function abrirJanela(c, endereco, o = {}) {
+  const prazoMs = o.prazoMs || chegarMs(c);
+  for (const j of c.sistema === 'termux' ? [] : await jeitos(c, o)) {
+    const { url, chegou } = await endereco();
+    if (await esperarChegar(chegou, soltar(c, { ...j, args: j.args(url) }, { ...o, prazoMs }), { ...o, prazoMs })) return { janela: j.nome };
+  }
+  const { url } = await endereco();
   return await (o.abrir || ((u) => require('../abrir').abrir(u, { c })))(url) ? { aba: true } : null;
 }
 

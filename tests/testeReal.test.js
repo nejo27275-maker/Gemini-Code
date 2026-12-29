@@ -585,7 +585,7 @@ test('o aparelho: Termux:API, rotinas e mídia com o conserto certo; textos de p
   lista = await T.testarTudo({}, montar({ estadoRotinas: () => { throw new Error('x'); }, rotinasAtivas: () => 3 }).deps);
   assert.equal(de(lista, 'Serviço de rotinas').estado, 'aviso');
   assert.match(de(lista, 'Serviço de rotinas').texto, /desligado, com 3 rotinas ativas/);
-  assert.match(de(lista, 'Serviço de rotinas').dica, /gemini-code routines service/);
+  assert.match(de(lista, 'Serviço de rotinas').dica, /gemini-code routines ligar/);
   lista = await T.testarTudo({}, montar({ estadoRotinas: () => ({ rodando: true }), rotinasAtivas: () => 1 }).deps);
   assert.match(de(lista, 'Serviço de rotinas').texto, /ligado \(1 rotina ativa\)/);
   // a previsão: a cidade da pessoa, e o erro do serviço com o conserto

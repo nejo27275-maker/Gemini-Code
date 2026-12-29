@@ -18,16 +18,16 @@ const PRAZO_LIGAR_MS = 60000;
 const registro = () => path.join(APP_DIR, 'app.json');
 const pastaPadrao = () => path.join(pastaDoUsuario(), 'GeminiCode');
 
-/** O que ficou anotado ao criar os ícones: { path, pasta } (textos; '' se não há). */
+/** O que ficou anotado ao criar os ícones: { path, pasta, aoLigar } (textos; '' se não há). `aoLigar`: src/pc/aoLigar.js, no Windows. */
 function anotado() {
   let d = null;
   try { const st = fs.lstatSync(registro()); if (st.isFile() && st.size < 65536) d = JSON.parse(fs.readFileSync(registro(), 'utf8')); } catch { /* sem ícones ainda */ }
   const texto = (v) => (typeof v === 'string' && !v.includes('\0') ? v : '');
-  return { path: texto(d && d.path), pasta: texto(d && d.pasta) };
+  return { path: texto(d && d.path), pasta: texto(d && d.pasta), aoLigar: texto(d && d.aoLigar) };
 }
-function anotar({ env = process.env, plataforma = process.platform, pasta = anotado().pasta } = {}) {
+function anotar({ env = process.env, plataforma = process.platform, ...novo } = {}) {
   const { delimiter } = plataforma === 'win32' ? path.win32 : path.posix;
-  require('../jsonStore').escreverJson(registro(), { path: require('../programas').pastasDoPath({ env, plataforma }).join(delimiter), pasta }, { mode: 0o600 });
+  require('../jsonStore').escreverJson(registro(), { ...anotado(), ...novo, path: require('../programas').pastasDoPath({ env, plataforma }).join(delimiter) }, { mode: 0o600 });
 }
 
 /**
@@ -127,8 +127,8 @@ async function abrirApp({ pagina = '/chat', pasta, c = require('../computador').
     a = await ver();
     if (!a) throw new Error('o Gemini Code ligou, mas não respondeu. Tente de novo.');
   } else if (await (deps.trazer || trazer)(c, a, pagina)) return { ligou, trouxe: true };
-  const url = await (deps.enderecoParaAbrir || S.enderecoParaAbrir)({ porta: a.porta, token: a.token, pagina });
-  const r = await (deps.abrirJanela || require('./janela').abrirJanela)(c, url);
+  const endereco = async () => { const url = await (deps.enderecoParaAbrir || S.enderecoParaAbrir)({ porta: a.porta, token: a.token, pagina }); return { url, chegou: S.jaChegou(a, url) }; };
+  const r = await (deps.abrirJanela || require('./janela').abrirJanela)(c, endereco);
   if (!r) {
     if (ligou) await S.desligarSite(a); // sem janela, ninguém saberia que ele está ligado
     throw new Error('não consegui abrir o navegador. Instale o Chrome ou o Edge, ou abra num terminal: gemini-code site');

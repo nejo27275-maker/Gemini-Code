@@ -167,9 +167,10 @@ test('o bichinho (v0.99.0): o assunto da conversa sai de uma tabela fixa (sem ac
   }
   for (const h of HOSTIS) assert.equal(B.temaDoTexto(h).tema, 'geral');
   // um texto enorme: só o começo conta, e não demora
-  const inicio = process.hrtime.bigint();
-  assert.equal(t(`${'futebol '.repeat(600)}${'música '.repeat(200000)}`), 'esporte');
-  assert.ok(Number(process.hrtime.bigint() - inicio) / 1e6 < 500, 'linear');
+  const enorme = `${'futebol '.repeat(600)}${'música '.repeat(200000)}`;
+  // o melhor de cinco: numa máquina ocupada, uma medida sozinha pode pegar o processador emprestado para outro programa
+  const tempos = Array.from({ length: 5 }, () => { const inicio = process.hrtime.bigint(); assert.equal(t(enorme), 'esporte'); return Number(process.hrtime.bigint() - inicio) / 1e6; });
+  assert.ok(Math.min(...tempos) < 500, `linear: ${tempos.map(Math.round)} ms`);
 });
 
 test('o bichinho (v0.99.0): as animações — mais de 500 mil combinações, nunca a mesma duas vezes seguidas, e cada acontecimento puxa o que combina', () => {

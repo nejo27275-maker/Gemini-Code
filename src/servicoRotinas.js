@@ -6,17 +6,24 @@
 //    roda no horário;
 //  - ligar em segundo plano (o botão da página de automações) e parar (gemini-code routines parar);
 //  - ligar junto com o celular: um script em ~/.termux/boot (o app Termux:Boot roda os scripts dali quando o celular
-//    liga). Só com o "sim" da pessoa, nunca por cima de um script que não é nosso, e nunca através de um link.
+//    liga). Só com o "sim" da pessoa, nunca por cima de um script que não é nosso, e nunca através de um link. No
+//    computador (v0.107.0), cada sistema do jeito dele: src/pc/aoLigar.js.
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const MARCA_BOOT = '# criado por "gemini-code routines boot"';
 const NOME_BOOT = 'gemini-code-rotinas';
 const PEDIDOS_SERVICO = new Set(['service', 'servico', 'serviço', 'worker']);
 
+// no Windows, onde não dá para ver logo de quem é um pid, o serviço mostra que está vivo na data da trava
+const SINAL_MS = 30000;
+const VIDA_MS = 4 * SINAL_MS;
+
 const trava = () => require('./config').SERVICO_ROTINAS_PATH;
+const ehTermux = (env = process.env) => Boolean(env.PREFIX && /com\.termux/.test(env.PREFIX));
 
 /** O processo existe? (EPERM: existe, mas é de outro usuário.) */
 function pidVivo(pid) {
@@ -25,11 +32,18 @@ function pidVivo(pid) {
 }
 
 /**
- * É mesmo um serviço de rotinas do gemini-code? O pid de um serviço que morreu pode ter ido para outro programa: no
- * Linux e no Android, a linha de comando dele (/proc/PID/cmdline) diz. Sem /proc (macOS, Windows), basta estar vivo.
+ * É mesmo um serviço de rotinas do gemini-code? O pid de um serviço que morreu pode ter ido para outro programa (depois de
+ * reiniciar o aparelho, é o comum). A linha de comando dele diz: no Linux e no Android, a do /proc; no Mac, a do ps. O
+ * Windows não a mostra sem demora: lá vale o sinal na trava (estado).
  */
-function ehServico(pid, { lerCmdline = (p) => fs.readFileSync(`/proc/${p}/cmdline`, 'utf8') } = {}) {
+function ehServico(pid, {
+  plataforma = process.platform, lerCmdline = (p) => fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'),
+  lerPs = (p) => require('child_process').spawnSync('/bin/ps', ['-ww', '-o', 'command=', '-p', String(p)], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout,
+} = {}) {
   if (!pidVivo(pid)) return false;
+  if (plataforma === 'win32') return true;
+  // o ps junta os argumentos com espaços, e a pasta do gemini-code também pode ter espaços
+  if (plataforma === 'darwin') return /[\s/]gemini-code(?:\.js)? routines (?:service|servico|serviço|worker)(?:\s|$)/.test(lerPs(pid) || '');
   let cmd;
   try { cmd = lerCmdline(pid).split('\0').filter(Boolean); } catch { return !fs.existsSync('/proc/self'); }
   const i = cmd.findIndex((a) => /(^|[/\\])gemini-code(\.js)?$/.test(a));
@@ -41,7 +55,7 @@ function lerTrava() {
     const st = fs.lstatSync(trava());
     if (!st.isFile() || st.size > 4096) return null;
     const d = JSON.parse(fs.readFileSync(trava(), 'utf8'));
-    return d && Number.isInteger(d.pid) ? d : null;
+    return d && Number.isInteger(d.pid) ? { ...d, sinal: st.mtimeMs } : null;
   } catch { return null; }
 }
 
@@ -49,6 +63,9 @@ function lerTrava() {
 function estado(o = {}) {
   const d = lerTrava();
   if (!d || !ehServico(d.pid, o)) return { rodando: false };
+  // no Windows, um sinal velho, ou de antes de o computador ligar, é de um serviço que já terminou
+  const { plataforma = process.platform, uptime = os.uptime } = o;
+  if (plataforma === 'win32' && Date.now() - d.sinal > Math.min(VIDA_MS, uptime() * 1000)) return { rodando: false };
   return { rodando: true, pid: d.pid, desde: typeof d.desde === 'string' ? d.desde : null, porta: Number.isInteger(d.porta) ? d.porta : null };
 }
 
@@ -64,7 +81,9 @@ function travar({ porta = null, pid = process.pid, ...o } = {}) {
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     try {
       fs.writeFileSync(p, conteudo, { flag: 'wx', mode: 0o600 });
-      return () => { if (aindaDono({ pid })) { try { fs.unlinkSync(p); } catch { /* já saiu */ } } };
+      const relogio = setInterval(() => { try { if (aindaDono({ pid })) fs.utimesSync(p, new Date(), new Date()); } catch { /* na próxima */ } }, SINAL_MS);
+      relogio.unref();
+      return () => { clearInterval(relogio); if (aindaDono({ pid })) { try { fs.unlinkSync(p); } catch { /* já saiu */ } } };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       const atual = estado(o);
@@ -88,22 +107,32 @@ function aindaDono({ pid = process.pid } = {}) {
  * Liga o serviço em segundo plano (o botão da página): o mesmo comando fixo, sem terminal, sem nada da página. Já
  * rodando: só diz. O serviço novo pega a trava; se dois pedidos chegarem juntos, o segundo serviço sai sozinho.
  */
-function ligarEmSegundoPlano({ spawn = require('child_process').spawn, bin = path.join(__dirname, '..', 'bin', 'gemini-code.js'), cwd = null, ...o } = {}) {
+function ligarEmSegundoPlano({ spawn = require('child_process').spawn, bin = path.join(__dirname, '..', 'bin', 'gemini-code.js'), cwd = null, env = process.env, ...o } = {}) {
   const atual = estado(o);
   if (atual.rodando) return { ja: true, ...atual };
   const filho = spawn(process.execPath, [bin, 'routines', 'service'], {
-    detached: true, stdio: 'ignore', cwd: cwd || require('./config').pastaDoUsuario() || undefined, env: process.env, windowsHide: true,
+    detached: true, stdio: 'ignore', cwd: cwd || require('./config').pastaDoUsuario() || undefined, env, windowsHide: true,
   });
   if (filho.unref) filho.unref();
   return { ja: false, iniciado: true, pid: filho.pid };
 }
 
-/** Para o serviço que está rodando (SIGTERM: ele solta a trava e o wake lock e sai). */
-function parar({ matar = (pid, sinal) => process.kill(pid, sinal), ...o } = {}) {
-  const atual = estado(o);
+/** Para o serviço que está rodando (SIGTERM: ele solta a trava e o wake lock e sai; no Windows, termina na hora). */
+function parar({ matar = (pid, sinal) => process.kill(pid, sinal), plataforma = process.platform, ...o } = {}) {
+  const atual = estado({ plataforma, ...o });
   if (!atual.rodando) return { parado: false };
   matar(atual.pid, 'SIGTERM');
+  if (plataforma === 'win32' && aindaDono(atual)) fs.rmSync(trava(), { force: true });
   return { parado: true, pid: atual.pid };
+}
+
+/** Espera o serviço ligar (ou parar): ele leva um instante para pegar ou soltar a trava. Devolve se aconteceu. */
+async function esperar(rodando, { prazoMs = 20000, ...o } = {}) {
+  for (const fim = Date.now() + prazoMs; estado(o).rodando !== rodando;) {
+    if (Date.now() > fim) return false;
+    await new Promise((ok) => { setTimeout(ok, 150); });
+  }
+  return true;
 }
 
 /**
@@ -114,7 +143,7 @@ async function acordar({
   rodar = (nome, args, op) => require('./termuxApi').rodar(nome, args, op),
   achar = (nome) => require('./termuxApi').acharComando(nome),
   rodarSync = (programa) => require('child_process').spawnSync(programa, [], { timeout: 5000, stdio: 'ignore' }),
-  noTermux = Boolean(process.env.PREFIX && /com\.termux/.test(process.env.PREFIX)),
+  noTermux = ehTermux(),
 } = {}) {
   const nada = { acordado: false, soltar: async () => {}, soltarSync: () => {} };
   if (!noTermux) return nada;
@@ -175,7 +204,34 @@ function bootInstalado({ home } = {}) {
   try { return fs.readFileSync(caminhoBoot(home), 'utf8').includes(MARCA_BOOT); } catch { return false; }
 }
 
+/** v0.107.0: o serviço liga junto com o aparelho? { onde: 'celular'|'computador', junto }, ou null onde isso não existe. */
+function ligaJunto({ home = require('./config').pastaDoUsuario(), c, termux = ehTermux() } = {}) {
+  if (termux) return { onde: 'celular', junto: bootInstalado({ home }) };
+  const A = require('./pc/aoLigar');
+  const k = c || require('./pc/sistema').contexto();
+  return A.existe(k) ? { onde: 'computador', junto: Boolean(A.instalado(k, { casa: home })) } : null;
+}
+/**
+ * Passa a ligar (ou não) junto com o aparelho, e liga agora também. Devolve ligaJunto() com `arquivo` (o criado ou os
+ * tirados) e, se há algo a dizer à pessoa, `aviso`.
+ */
+async function ligarJunto(quer, { home = require('./config').pastaDoUsuario(), prefix = process.env.PREFIX, c, termux = ehTermux(), ligar = ligarEmSegundoPlano, aoLigar = require('./pc/aoLigar') } = {}) {
+  const como = (r) => ({ ...ligaJunto({ home, c, termux }), ...r });
+  if (termux) {
+    const r = quer ? instalarBoot({ home, prefix }) : removerBoot({ home });
+    if (r.alheio) throw new Error(`${r.arq} não foi criado pelo gemini-code: deixei como está.`);
+    if (!quer) return como({ arquivo: r.removido ? [r.arq] : [] });
+    ligar();
+    return como({ arquivo: r.arq, aviso: 'falta o app Termux:Boot (da mesma loja do Termux), aberto uma vez depois de instalado: é ele que liga o serviço com o celular' });
+  }
+  const k = c || require('./pc/sistema').contexto();
+  if (!quer) return como({ arquivo: await aoLigar.remover(k, { casa: home }) });
+  const r = await aoLigar.criar(k, { casa: home });
+  if (!r.ligou) ligar();
+  return como({ arquivo: r.arquivo, ...(r.aviso ? { aviso: r.aviso } : {}) });
+}
+
 module.exports = {
-  estado, travar, aindaDono, ligarEmSegundoPlano, parar, acordar, ehServico, pidVivo,
-  instalarBoot, removerBoot, bootInstalado, textoBoot, caminhoBoot, MARCA_BOOT,
+  estado, travar, aindaDono, ligarEmSegundoPlano, parar, esperar, acordar, ehServico, pidVivo,
+  instalarBoot, removerBoot, bootInstalado, textoBoot, caminhoBoot, MARCA_BOOT, ligaJunto, ligarJunto,
 };

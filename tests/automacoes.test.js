@@ -666,11 +666,16 @@ test('v0.64.0: o site — as capitais nos modelos, "Ligar agora" (um pedido a ca
   const site = require('../src/site/servidor');
   const token = 'b'.repeat(32);
   let ligados = 0;
+  let junto = false;
+  let recusar = '';
+  const juntos = [];
   const s = site.criarServidorSite({
     token, automacoes: { store: F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'site64-')), rotinas: rotinasFalsas() }), executar: async () => ({ ok: true, passos: [], ms: 1 }) },
     chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }),
     servicoRotinas: async () => ligados > 0,
     ligarServico: () => { ligados++; return { ja: false, iniciado: true }; },
+    ligaJunto: () => ({ onde: 'computador', junto }),
+    ligarJunto: async (quer) => { await new Promise((r) => { setTimeout(r, 60); }); if (recusar) throw new Error(recusar); juntos.push(quer); junto = quer; return { onde: 'computador', junto, arquivo: '/x', aviso: quer ? 'olhe\u202e isto' : undefined }; },
   });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
@@ -679,12 +684,24 @@ test('v0.64.0: o site — as capitais nos modelos, "Ligar agora" (um pedido a ca
   const m = (await api('/api/automacoes/modelos')).j;
   assert.equal(m.cidades.length, 27);
   assert.ok(m.modelos.some((x) => x.id === 'chuva'));
-  assert.deepEqual((await api('/api/automacoes/servico')).j, { servico: false });
+  assert.deepEqual((await api('/api/automacoes/servico')).j, { servico: false, ligar: { onde: 'computador', junto: false } });
   assert.deepEqual((await api('/api/automacoes/servico', { acao: 'ligar' })).j, { ligado: true, ja: false });
   assert.equal(ligados, 1);
   assert.equal((await api('/api/automacoes/servico', { acao: 'ligar' })).status, 429, 'um pedido a cada 10 s');
   assert.equal(ligados, 1);
-  assert.deepEqual((await api('/api/automacoes/servico')).j, { servico: true }, 'o "desligado" não fica guardado depois de ligar');
+  assert.equal((await api('/api/automacoes/servico')).j.servico, true, 'o "desligado" não fica guardado depois de ligar');
+  // v0.107.0: ligar junto com o computador, um pedido por vez; o que não é sim nem não é recusado
+  const [um, dois] = await Promise.all([api('/api/automacoes/servico', { acao: 'junto', quer: true }), api('/api/automacoes/servico', { acao: 'junto', quer: true })]);
+  assert.deepEqual([um.status, dois.status].sort(), [200, 409]);
+  assert.deepEqual([um, dois].find((x) => x.status === 200).j, { ligar: { onde: 'computador', junto: true }, aviso: 'olhe isto' });
+  assert.deepEqual((await api('/api/automacoes/lista')).j.ligar, { onde: 'computador', junto: true });
+  for (const quer of ['sim', 1, null, undefined, {}]) assert.equal((await api('/api/automacoes/servico', { acao: 'junto', quer })).status, 400);
+  assert.deepEqual(juntos, [true]);
+  assert.equal((await api('/api/automacoes/servico', { acao: 'junto', quer: false })).j.ligar.junto, false);
+  recusar = 'já existe um arquivo seu com esse nome';
+  assert.deepEqual(await api('/api/automacoes/servico', { acao: 'junto', quer: true }), { status: 400, j: { erro: recusar } });
+  recusar = '';
+  assert.equal((await api('/api/automacoes/servico', { acao: 'junto', quer: true })).status, 200, 'depois de um erro, dá para tentar de novo');
   // a checagem padrão: pela trava primeiro (sem rede), depois o /health
   assert.equal(await site.servicoDeRotinasPadrao({ estado: () => ({ rodando: true }), porta: 1 }), true);
   assert.equal(await site.servicoDeRotinasPadrao({ estado: () => { throw new Error('ilegível'); }, porta: 0 }), null);

@@ -208,6 +208,57 @@ test('o serviço de verdade: o segundo não liga; "routines parar" e Ctrl+C solt
   assert.ok(await esperar(() => cinco.exitCode !== null));
   assert.equal(fs.existsSync(trava), false);
   assert.match(spawnSync(process.execPath, [BIN, 'routines', 'parar'], { env, encoding: 'utf8', timeout: 30000 }).stdout, /não está rodando/);
-  // boot fora do Termux: só explica
-  assert.match(spawnSync(process.execPath, [BIN, 'routines', 'boot'], { env, encoding: 'utf8', timeout: 30000 }).stdout, /para o Termux no Android/);
+});
+
+test('em segundo plano de verdade: ligar, reiniciar, ligar junto com o computador e tirar', { skip: !temProc && 'sem /proc', timeout: 90000 }, async (t) => {
+  const casa = fs.mkdtempSync(path.join(HOME, 'fundo-'));
+  fs.mkdirSync(path.join(casa, '.gemini-code'));
+  const env = { ...process.env, HOME: casa, USERPROFILE: casa, NO_COLOR: '1', PREFIX: '', ROUTINE_API_PORT: '0', XDG_CURRENT_DESKTOP: 'GNOME', XDG_CONFIG_HOME: '' };
+  const trava = path.join(casa, '.gemini-code', 'rotinas-servico.json');
+  const pid = () => { try { return JSON.parse(fs.readFileSync(trava, 'utf8')).pid; } catch { return 0; } };
+  const rodar = (args, input = '') => {
+    const r = spawnSync(process.execPath, [BIN, 'routines', ...args], { env, encoding: 'utf8', timeout: 40000, input, cwd: casa });
+    assert.equal(r.status, 0, `${args.join(' ')}\n${r.stdout}\n${r.stderr}`);
+    return r.stdout;
+  };
+  t.after(() => { if (pid()) { try { process.kill(pid(), 'SIGKILL'); } catch { /* já saiu */ } } });
+  assert.match(rodar(['ligar']), /ligado, em segundo plano[^]*junto com o computador: gemini-code routines boot/);
+  const um = pid();
+  assert.ok(sr.pidVivo(um), 'continua depois do comando');
+  assert.match(rodar(['ligar']), /já está ligado/);
+  assert.equal(pid(), um);
+  rodar(['reiniciar']);
+  assert.ok(pid() && pid() !== um, 'outro processo (depois de atualizar, a versão nova)');
+  assert.ok(await esperar(() => !sr.pidVivo(um)), 'o de antes saiu');
+  // junto com o computador: só com o "sim"
+  const arq = path.join(casa, '.config', 'autostart', 'gemini-code-rotinas.desktop');
+  assert.match(rodar(['boot'], 'n\n'), /Nada mudou/);
+  assert.equal(fs.existsSync(arq), false);
+  rodar(['parar']);
+  assert.ok(await esperar(() => !pid()));
+  assert.match(rodar(['boot'], 's\n'), /Pronto \(.*gemini-code-rotinas\.desktop\): ele liga junto com o computador, e já está ligado agora/);
+  assert.equal(JSON.parse(rodar(['status'])).boot, true);
+  assert.ok(pid());
+  assert.match(rodar(['boot', 'remover']), /não liga mais sozinho\.\nEle segue ligado agora/);
+  assert.deepEqual([fs.existsSync(arq), JSON.parse(rodar(['status'])).boot], [false, false]);
+  rodar(['parar']);
+  assert.ok(await esperar(() => !pid()));
+  assert.match(rodar(['boot', 'remover']), /já não liga junto/);
+});
+
+test('o serviço aberto pelo sistema: na pasta da pessoa, com os programas do terminal dela', { skip: !temProc && 'sem /proc', timeout: 60000 }, async (t) => {
+  const casa = fs.mkdtempSync(path.join(HOME, 'sistema-'));
+  const programas = fs.mkdtempSync(path.join(HOME, 'programas-'));
+  fs.mkdirSync(path.join(casa, '.gemini-code', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(casa, '.gemini-code', 'app', 'app.json'), JSON.stringify({ path: `${programas}:/nao/existe`, pasta: '' }));
+  const p = spawn(process.execPath, [BIN, 'routines', 'service', '--ao-ligar', '--port', '0'], { cwd: '/', env: { HOME: casa, PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let saida = '';
+  for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { saida += d; });
+  t.after(() => morrer(p));
+  assert.ok(await esperar(() => /API disponível/.test(saida)), saida);
+  assert.equal(fs.readlinkSync(`/proc/${p.pid}/cwd`), fs.realpathSync(casa));
+  assert.equal(sr.ehServico(p.pid), true, 'reconhecido, com a opção a mais');
+  // os programas: uma rotina http não os usa, mas um agente sim; aqui, o ambiente que o processo montou
+  const { ambiente } = require('../src/pc/app');
+  assert.equal(ambiente({ env: { PATH: '/usr/bin:/bin' }, lido: `${programas}:/nao/existe` }).PATH, `${programas}:/usr/bin:/bin`);
 });

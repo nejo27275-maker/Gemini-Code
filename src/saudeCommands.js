@@ -172,7 +172,7 @@ async function executar(args, deps = {}) {
           const rem = criarRemedio({ nome, dose: texto(f.dose), horarios: f.horarios }, { store, rotinas, timezone: texto(f.timezone) || deps.timezone || require('./routines').DEFAULT_TIMEZONE });
           return ok(
             L('ok', `Remédio salvo [${rem.id}]: ${rem.nome}${rem.dose ? ` ${rem.dose}` : ''} — lembretes às ${rem.horarios.join(', ')}.`),
-            L('dim', 'Os lembretes chegam como notificação enquanto o agendador estiver rodando: gemini-code routines service'),
+            L('dim', 'Os lembretes chegam como notificação enquanto o serviço de rotinas estiver ligado: gemini-code routines ligar'),
             L('dim', 'Marque quando tomar: gemini-code saude tomei "' + rem.nome + '"'),
           );
         }

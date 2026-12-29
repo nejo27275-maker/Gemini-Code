@@ -112,7 +112,12 @@ async function enderecoParaAbrir({ porta, token, ...pedido }) {
   const { endereco } = (await pedirAoSite({ porta, token }, '/api/entrada', pedido)).corpo;
   return typeof endereco === 'string' && ENTRADA_OK.test(endereco) && endereco.startsWith(`http://127.0.0.1:${porta}/`) ? endereco : deSempre;
 }
-const ENTRADA_OK = /^http:\/\/127\.0\.0\.1:\d{1,5}\/entrar(?:\/[a-z-]{1,30})?\?c=[\w-]{20,100}$/;
+const ENTRADA_OK = /^http:\/\/127\.0\.0\.1:\d{1,5}\/entrar(?:\/[a-z-]{1,30})?\?c=([\w-]{20,100})$/;
+/** Uma função que diz se o navegador já abriu este endereço de uso único; null para o endereço de sempre, que não conta. */
+function jaChegou({ porta, token }, url) {
+  const m = ENTRADA_OK.exec(url);
+  return m && (async () => (await pedirAoSite({ porta, token }, '/api/entrada', { usado: m[1] })).corpo.usado === true);
+}
 
 // ---------------------------------------------------------------------------
 // v0.107.0: o site dentro do app do Android (app/android). O app pede ao Termux dois comandos fixos:
@@ -327,6 +332,6 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
 }
 
 module.exports = {
-  abrirSite, anotarSite, siteAnotado, pedirAoSite, desligarSite, enderecoDe, enderecoParaAbrir, enderecoParaOApp, siteParaOApp, siteDoComputador, desligarSemUso,
+  abrirSite, anotarSite, siteAnotado, pedirAoSite, desligarSite, enderecoDe, enderecoParaAbrir, jaChegou, enderecoParaOApp, siteParaOApp, siteDoComputador, desligarSemUso,
   MARCA_ENDERECO, SEM_USO_MS, PAGINAS, NOMES, ABERTURA_OK, PORTAS_DO_COMPUTADOR,
 };

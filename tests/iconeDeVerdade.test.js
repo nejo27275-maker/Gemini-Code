@@ -1,7 +1,9 @@
 'use strict';
 // v0.107.0: o ícone do Gemini Code numa máquina de verdade: criado com "app atalho", aberto pelo menu do sistema, e a janela
 // dele conferida na tela. Com o site ligado, clicar de novo traz a mesma janela para a frente; "app desligar" e "app atalho
-// remover" não deixam nada. Roda no CI no Windows, no Mac e no Linux (X11 e Wayland): .github/workflows/computador.yml.
+// remover" não deixam nada. E os lembretes que voltam quando a pessoa entra no computador ("routines boot"): aqui, o que o
+// sistema faz ao entrar é feito à mão, porque estas máquinas não podem ser reiniciadas no meio do teste.
+// Roda no CI no Windows, no Mac e no Linux (X11 e Wayland): .github/workflows/computador.yml.
 const { spawnSync, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -26,6 +28,9 @@ const ferramenta = require('../src/tools/computadorTools');
 const { siteAnotado } = require('../src/siteComando');
 const { acharLnk } = require('../src/pc/atalhos');
 const app = require('../src/pc/app');
+const janela = require('../src/pc/janela');
+const aoLigar = require('../src/pc/aoLigar');
+const rotinas = require('../src/servicoRotinas');
 const c = pc.preparado();
 ferramenta._testar({ ask: async () => 's', suspensas: () => false, papel: () => null, loadConfig: () => ({}) });
 
@@ -53,6 +58,21 @@ const CHAT = /^Gemini Code — chat/;
 const DESIGN = /^Gemini Code — Design/;
 const janelas = async (titulo) => (await c.fazer('janelas')).filter((j) => titulo.test(j.titulo));
 const vivo = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/** Se a janela não aparece, o porquê: numa máquina do CI, sem isso, só dá para adivinhar. */
+async function porque(t) {
+  const dizer = (x) => t.diagnostic(String(x).slice(0, 4000));
+  const a = siteAnotado();
+  dizer(`o site: ${a ? `porta ${a.porta}, pid ${a.pid}, ${vivo(a.pid) ? 'ligado' : 'morto'}` : 'desligado'}; o navegador padrão: ${await janela.padrao(c)}`);
+  if (process.env.GEMINI_CODE_GUARDAR_ICONE) await c.fazer('print', process.env.GEMINI_CODE_GUARDAR_ICONE).catch((e) => dizer(e.message));
+  if (SISTEMA === 'windows') return;
+  dizer(spawnSync('ps', ['-axo', 'pid,ppid,etime,args'], { encoding: 'utf8' }).stdout.split('\n').filter((l) => /chrom|edge|firefox|safari|gemini-code/i.test(l) && !/--type=/.test(l)).map((l) => l.slice(0, 230)).join('\n'));
+  if (SISTEMA !== 'linux') return;
+  for (const j of await janela.jeitos(c)) {
+    const r = spawnSync(j.arquivo, [...j.args('about:blank'), '--enable-logging=stderr'], { argv0: j.argv0, timeout: 8000, encoding: 'utf8' });
+    dizer(`${j.nome} (${j.arquivo}), 8 segundos: código ${r.status}, sinal ${r.signal}\n${String(r.stderr).slice(-1800)}`);
+  }
+}
 
 /** Os arquivos que os ícones ocupam: no menu e na área de trabalho. */
 async function arquivos() {
@@ -96,7 +116,7 @@ test.after(async () => {
   fs.rmSync(PASTA, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 
-test('o ícone: criar, abrir pelo menu, a janela na tela, clicar de novo, desligar e tirar', { skip: pular, timeout: 280000 }, async (t) => {
+test('o ícone: criar, abrir pelo menu, a janela na tela, clicar de novo, desligar e tirar', { skip: pular, timeout: 400000 }, async (t) => {
   assert.deepEqual([await arquivos(), siteAnotado()], [[], null], 'este computador já tem os ícones ou o site ligado: o teste mexeria neles');
   navegadorJaUsado();
   deNos = true;
@@ -110,8 +130,10 @@ test('o ícone: criar, abrir pelo menu, a janela na tela, clicar de novo, deslig
   const antes = new Set((await c.fazer('janelas')).map((j) => j.id));
   const clicar = async () => { const t0 = Date.now(); await usar('abrir', { alvo: 'Gemini Code' }); return t0; };
   let t0 = await clicar();
-  const [chat] = await ate('a janela do chat', async () => { const l = await janelas(CHAT); return l.length ? l : null; }, 60000);
+  // numa máquina nova, o Mac confere o navegador inteiro antes de abri-lo pela primeira vez
+  const [chat] = await ate('a janela do chat', async () => { const l = await janelas(CHAT); return l.length ? l : null; }, 160000).catch(async (e) => { await porque(t); throw e; });
   t.diagnostic(`o clique, com ele desligado: ${Date.now() - t0} ms; ${JSON.stringify(chat)}`);
+  if (SISTEMA === 'linux' && Date.now() - t0 > 20000) await porque(t);
   const site = siteAnotado();
   assert.equal(site.semTerminal, true);
   assert.equal(fs.realpathSync(site.pasta), fs.realpathSync(path.join(CASA, 'GeminiCode')), 'trabalha na pasta GeminiCode');
@@ -159,6 +181,9 @@ test('o ícone: criar, abrir pelo menu, a janela na tela, clicar de novo, deslig
 
 test('um ícone para cada página, e tirar todos', { skip: pular, timeout: 180000 }, async (t) => {
   const { ATALHOS } = require('../src/appCommands');
+  if (deNos) gemini('app', 'atalho', 'remover'); // se o teste de cima parou no meio
+  assert.deepEqual(await arquivos(), []);
+  deNos = true;
   t.diagnostic(gemini('app', 'atalho', '--todos', '--sem-mesa').trim().split('\n')[0]);
   const feitos = await arquivos();
   assert.equal(feitos.length, ATALHOS.length, feitos.join(' | '));
@@ -166,4 +191,65 @@ test('um ícone para cada página, e tirar todos', { skip: pular, timeout: 18000
   if (SISTEMA !== 'linux') assert.deepEqual(feitos.map((f) => path.basename(f).replace(/\.(?:lnk|app)$/, '').normalize()).sort(), ATALHOS.map((a) => a.nome).sort());
   assert.match(gemini('app', 'atalho', 'remover'), new RegExp(`Tirei os ${ATALHOS.length} ícones`));
   assert.deepEqual(await arquivos(), []);
+});
+
+/** O que o sistema faz quando a pessoa entra no computador, com o arquivo que nós criamos. */
+function entrarNoComputador(arq) {
+  if (SISTEMA === 'linux') return void execFileSync('gio', ['launch', arq], { cwd: '/', stdio: 'ignore' });
+  if (SISTEMA === 'windows') return void execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Process -FilePath $env:GC_LNK'], { env: { ...process.env, GC_LNK: arq } });
+  const conta = `gui/${process.getuid()}`;
+  spawnSync('launchctl', ['bootout', `${conta}/${aoLigar.ROTULO_DO_MAC}`], { timeout: 20000 });
+  for (let i = 0; i < 10; i++) {
+    const r = spawnSync('launchctl', ['bootstrap', conta, arq], { encoding: 'utf8', timeout: 20000 });
+    if (r.status === 0) return;
+    spawnSync('sleep', ['1']);
+    if (i === 9) assert.fail(r.stderr);
+  }
+}
+
+test('os lembretes voltam quando a pessoa entra no computador: criar, entrar, parar e tirar', { skip: pular, timeout: 180000 }, async (t) => {
+  if (SISTEMA === 'linux') c.env.XDG_CURRENT_DESKTOP = process.env.XDG_CURRENT_DESKTOP = 'GNOME'; // um ambiente que abre a pasta autostart
+  assert.deepEqual([aoLigar.instalado(c), rotinas.estado()], ['', { rodando: false }], 'este computador já usa o serviço de rotinas: o teste mexeria nele');
+  t.after(() => { for (const x of [['boot', 'remover'], ['parar']]) spawnSync(process.execPath, [app.BIN, 'routines', ...x], { timeout: 60000 }); });
+  const antes = new Set((await c.fazer('janelas')).map((j) => j.id));
+  let t0 = Date.now();
+  t.diagnostic(gemini('routines', 'boot', '--sim').trim().replace(/\n+/g, ' | '));
+  t.diagnostic(`criar e já ligar: ${Date.now() - t0} ms`);
+  const arq = aoLigar.instalado(c);
+  assert.ok(fs.existsSync(arq), arq);
+  if (SISTEMA === 'linux' && c.tem('desktop-file-validate')) execFileSync('desktop-file-validate', [arq], { stdio: 'pipe' });
+  if (SISTEMA === 'mac') execFileSync('plutil', ['-lint', arq], { stdio: 'pipe' });
+  const { pid } = rotinas.estado();
+  assert.ok(pid, 'já está ligado agora');
+  assert.match(gemini('routines', 'ligar'), /já está ligado/, 'nunca dois');
+
+  gemini('routines', 'parar');
+  await ate('o serviço parar', () => !rotinas.estado().rodando && !vivo(pid), 20000);
+  await espera(2500);
+  assert.equal(rotinas.estado().rodando, false, 'parado pela pessoa, ele fica parado');
+
+  t0 = Date.now();
+  entrarNoComputador(arq);
+  await ate('o serviço voltar ao entrar no computador', () => rotinas.estado().rodando, 40000);
+  t.diagnostic(`ao entrar no computador, ele volta em ${Date.now() - t0} ms: ${JSON.stringify(rotinas.estado())}`);
+  if (SISTEMA === 'linux') assert.equal(fs.readlinkSync(`/proc/${rotinas.estado().pid}/cwd`), CASA, 'trabalha na pasta da pessoa');
+  await espera(1500);
+  assert.deepEqual((await c.fazer('janelas')).filter((j) => !antes.has(j.id)), [], 'nenhuma janela fica na tela');
+
+  // um lembrete marcado para daqui a pouco sai sozinho, pelo serviço que o sistema ligou (ele olha a lista a cada 15 s)
+  const lista = require('../src/routines');
+  const { id } = lista.create({ name: 'Teste do Gemini Code', trigger: { type: 'once', runAt: new Date(Date.now() + 3000).toISOString(), timezone: 'America/Recife' }, action: { type: 'lembrete', titulo: 'Gemini Code', texto: 'Lembrete do teste' } });
+  t.after(() => { try { lista.pause(id); } catch { /* já rodou */ } try { lista.remove(id); } catch { /* fica na lista */ } });
+  lista.activate(id);
+  t0 = Date.now();
+  const [saiu] = await ate('o lembrete sair', () => { const l = lista.executions({ routineId: id }).filter((e) => e.status !== 'em_execucao'); return l.length ? l : null; }, 45000);
+  t.diagnostic(`o lembrete: ${Date.now() - t0} ms; ${JSON.stringify(saiu)}`);
+  assert.equal(saiu.ok !== false && !/fal/i.test(saiu.status), true, JSON.stringify(saiu));
+
+  gemini('routines', 'boot', 'remover');
+  assert.equal(aoLigar.instalado(c), '');
+  assert.equal(fs.existsSync(arq), false);
+  assert.equal(rotinas.estado().rodando, true, 'tirar não para o que está rodando');
+  gemini('routines', 'parar');
+  await ate('o serviço parar no fim', () => !rotinas.estado().rodando, 20000);
 });

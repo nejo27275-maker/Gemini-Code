@@ -169,7 +169,8 @@ test('automações no navegador: modelos, nós, desfazer, salvar, nó novo, roda
   assert.equal(store.listar()[0].ativo, true);
   assert.equal(store.listar()[0].gatilho.hora, '08:30');
   await esperar(nav, '!document.getElementById("faixa-servico").hidden');
-  assert.match(await js(nav, 'document.getElementById("faixa-servico").textContent'), /gemini-code routines boot/);
+  assert.match(await js(nav, 'document.getElementById("faixa-servico").textContent'), /sem ele nada roda no horário/);
+  assert.equal(await js(nav, 'document.getElementById("faixa-junto").hidden'), true, 'uma coisa por vez: primeiro, ligar');
   assert.match(await js(nav, 'document.getElementById("sel-fluxo").selectedOptions[0].textContent'), /^● /);
 
   // o teclado: Delete num nó apaga (o anterior passa a apontar para o seguinte); Ctrl+Z traz de volta
@@ -244,10 +245,14 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   };
   let servicoLigado = false;
   let pedidosLigar = 0;
+  let junto = false;
+  const juntos = [];
   const s = site.criarServidorSite({
     automacoes: { store, executar: (f, o) => motor.executar(f, { ...o, deps }) },
     servicoRotinas: async () => servicoLigado,
     ligarServico: () => { pedidosLigar++; servicoLigado = true; return { ja: false, iniciado: true }; },
+    ligaJunto: () => ({ onde: 'computador', junto }),
+    ligarJunto: async (quer) => { juntos.push(quer); junto = quer; return { onde: 'computador', junto, arquivo: '/x', ...(quer ? { aviso: 'olhe isto' } : {}) }; },
     ligarFerramenta: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null,
     conversar: async () => ({ texto: '', historico: [] }),
   });
@@ -286,6 +291,41 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   await esperar(nav, 'document.getElementById("faixa-servico").hidden', 15000);
   assert.equal(pedidosLigar, 1);
   assert.match(await js(nav, 'document.getElementById("status").textContent'), /Serviço de rotinas ligado/);
+
+  // v0.107.0: ligado, a página oferece ligar junto com o computador; só com o "Sim", e dá para desfazer no "Mais"
+  await esperar(nav, '!document.getElementById("faixa-junto").hidden');
+  assert.match(await js(nav, 'document.getElementById("faixa-junto").textContent'), /Se o computador reiniciar, as automações param/);
+  const responder = async (valor) => {
+    await esperar(nav, 'document.getElementById("dlg-confirmar").open');
+    const texto = await js(nav, 'document.getElementById("dlg-confirmar-texto").textContent');
+    await js(nav, `document.querySelector('#dlg-confirmar button[value="${valor}"]').click()`);
+    return texto;
+  };
+  await clicar(nav, 'btn-junto');
+  assert.match(await responder('nao'), /sempre que você entrar na sua conta deste computador/);
+  await clicar(nav, 'btn-junto');
+  await responder('sim');
+  await esperar(nav, 'document.getElementById("faixa-junto").hidden');
+  assert.deepEqual(juntos, [true], 'o "Cancelar" não pediu nada');
+  await esperar(nav, '/Pronto: liga junto com o computador\\. Atenção: olhe isto/.test(document.getElementById("status").textContent)');
+  const doMais = async () => {
+    await clicar(nav, 'btn-opcoes');
+    await esperar(nav, 'document.getElementById("dlg-mais").open');
+    const texto = await js(nav, 'document.getElementById("mais-junto").textContent');
+    await clicar(nav, 'mais-junto');
+    return texto;
+  };
+  assert.equal(await doMais(), 'Não ligar mais as automações junto com o computador');
+  assert.match(await responder('sim'), /O que está ligado agora continua/);
+  await esperar(nav, '!document.getElementById("faixa-junto").hidden');
+  assert.deepEqual(juntos, [true, false]);
+  // "Agora não": a faixa não volta, e o "Mais" continua oferecendo
+  await clicar(nav, 'btn-junto-nao');
+  await js(nav, 'window.__automacoes.salvar().then(() => true)'); // a lista carrega de novo
+  assert.equal(await js(nav, 'document.getElementById("faixa-junto").hidden'), true);
+  assert.equal(await doMais(), 'Ligar as automações junto com o computador');
+  await responder('nao');
+  assert.deepEqual(juntos, [true, false]);
 
   // o "+" aproxima; o "Mais" só abre o menu (v0.65.0: os dois tinham o mesmo id, e o "+" não fazia nada)
   const zoomAntes = await js(nav, 'window.__automacoes.est.zoom');

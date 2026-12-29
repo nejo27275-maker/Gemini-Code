@@ -75,10 +75,10 @@ function textoDoDesktop(a, { node, bin, icone, sessao, acoes = [] }) {
   ].join('\n')}\n`;
 }
 
+const pastaConfig = ({ env, casa }) => (env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(casa, '.config'));
 /** A pasta da área de trabalho ("Área de trabalho", "Desktop"), ou null: há quem não use. */
 function mesaDoLinux({ env, casa }) {
-  const dir = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(casa, '.config');
-  const m = /^\s*XDG_DESKTOP_DIR\s*=\s*"((?:[^"\\]|\\.)*)"/m.exec(lerSe(path.join(dir, 'user-dirs.dirs')) || '');
+  const m = /^\s*XDG_DESKTOP_DIR\s*=\s*"((?:[^"\\]|\\.)*)"/m.exec(lerSe(path.join(pastaConfig({ env, casa }), 'user-dirs.dirs')) || '');
   const p = path.resolve(casa, m ? m[1].replace(/\\(.)/g, '$1').replace(/^\$HOME(?=\/|$)/, () => casa) : 'Desktop');
   try { return p !== path.resolve(casa) && fs.statSync(p).isDirectory() ? p : null; } catch { return null; }
 }
@@ -289,4 +289,4 @@ async function remover(c, { casa = pastaDoUsuario() } = {}) {
   return s ? s.remover(c, { casa }) : [];
 }
 
-module.exports = { criar, remover, criarLnk, acharLnk, caminhoDoNode, textoDoDesktop, mesaDoLinux, menuDoLinux, arquivosDoMac, desenho, gravar, lerSe, sh, xml, valor, doExec, idDe, MARCA };
+module.exports = { criar, remover, criarLnk, acharLnk, caminhoDoNode, textoDoDesktop, mesaDoLinux, menuDoLinux, arquivosDoMac, desenho, gravar, lerSe, pastaConfig, sh, xml, valor, doExec, idDe, MARCA };

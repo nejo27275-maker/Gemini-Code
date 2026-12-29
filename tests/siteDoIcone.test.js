@@ -117,7 +117,12 @@ test('/api/entrada: pede a chave da página, e o comando que abre o navegador nu
   const { porta, token } = { porta: s.servidor.address().port, token: s.token };
   const url = await S.enderecoParaAbrir({ porta, token, pagina: '/design', design: 'x' });
   assert.match(url, /\/entrar\/design\?c=/);
+  const chegou = S.jaChegou({ porta, token }, url);
+  assert.equal(await chegou(), false);
   assert.equal((await abrir(url)).para, `/design#t=${token}&d=x`);
+  assert.equal(await chegou(), true, 'o ícone fica sabendo que a janela abriu');
+  assert.equal(await S.jaChegou({ porta, token: 'errada' }, url)(), false, 'sem a chave, ninguém fica sabendo');
+  for (const outro of [`http://127.0.0.1:${porta}/chat#t=${token}`, 'http://site.exemplo/entrar?c=aaaaaaaaaaaaaaaaaaaaaaaaa', '']) assert.equal(S.jaChegou({ porta, token }, outro), null, outro);
   // um gemini-code mais antigo, sem a entrada: o endereço de sempre; e o que ele responder de estranho não é aberto
   const antigo = http.createServer((req, res) => { req.resume(); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ endereco: 'http://site.exemplo/entrar?c=aaaaaaaaaaaaaaaaaaaaaaaaa' })); });
   await new Promise((ok) => { antigo.listen(0, '127.0.0.1', ok); });

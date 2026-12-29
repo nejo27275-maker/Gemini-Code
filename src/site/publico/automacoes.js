@@ -59,7 +59,7 @@
   const est = {
     tipos: [], modelos: [], lista: [], cidades: [],
     fluxo: null, versao: null, ativo: false, sujo: false, anterior: null,
-    sel: null, pan: { x: 60, y: 40 }, zoom: 1, resultado: null, rodando: false, iaOcupada: false, servico: null,
+    sel: null, pan: { x: 60, y: 40 }, zoom: 1, resultado: null, rodando: false, iaOcupada: false, servico: null, ligar: null,
   };
 
   async function chamar(caminho, corpo = {}) {
@@ -105,14 +105,24 @@
       const r = await chamar('/api/automacoes/lista');
       est.lista = r.automacoes;
       est.servico = typeof r.servico === 'boolean' ? r.servico : null;
+      est.ligar = r.ligar || null;
     } catch (e) { status(e.message, true); }
-    // ativa sem o serviço de rotinas ligado não roda nunca: avisa (o servidor só confere o /health dele, em 127.0.0.1)
-    $('faixa-servico').hidden = !(est.servico === false && est.lista.some((a) => a.ativo));
+    mostrarFaixas();
     const sel = $('sel-fluxo');
     sel.textContent = '';
     if (!est.lista.length) sel.append(h('option', { value: '', texto: 'Nenhuma ainda' }));
     for (const a of est.lista) sel.append(h('option', { value: a.id, texto: `${a.ativo ? '● ' : ''}${a.nome}` }));
     if (est.fluxo && est.fluxo.id) sel.value = est.fluxo.id;
+  }
+  // v0.107.0: ligado, o serviço de rotinas não volta sozinho depois de reiniciar o aparelho: a página oferece
+  const junto = G.faixaJunto({ oQue: 'as automações', chamar, status, aoMudar: carregarLista });
+  function mostrarFaixas() {
+    const temAtiva = est.lista.some((a) => a.ativo);
+    // ativa sem o serviço de rotinas ligado não roda nunca: avisa (o servidor só confere o /health dele, em 127.0.0.1)
+    $('faixa-servico').hidden = !(est.servico === false && temAtiva);
+    junto.mostrar(est.ligar, est.servico === true && temAtiva);
+    $('mais-junto').hidden = !est.ligar;
+    if (est.ligar) $('mais-junto').textContent = `${est.ligar.junto ? 'Não ligar mais' : 'Ligar'} as automações junto com o ${est.ligar.onde}`;
   }
   function mostrarVazio() {
     est.fluxo = null;
@@ -875,7 +885,7 @@
       await carregarLista();
       desenhar();
       // quando o servidor não sabe se o serviço de rotinas está ligado, lembra; quando sabe que não está, a faixa avisa
-      status(est.ativo ? `Ativa: ${textoDoGatilho(est.fluxo.gatilho).toLowerCase()}${est.servico === null ? ' (deixe "gemini-code routines service" ligado)' : ''}` : 'Pausada');
+      status(est.ativo ? `Ativa: ${textoDoGatilho(est.fluxo.gatilho).toLowerCase()}${est.servico === null ? ' (ligue o serviço de rotinas: gemini-code routines ligar)' : ''}` : 'Pausada');
     } catch (e) { status(e.message, true); }
   });
   $('btn-apagar').addEventListener('click', async () => {
@@ -903,7 +913,7 @@
       await chamar('/api/automacoes/servico', { acao: 'ligar' });
       // o serviço leva um instante para pegar a trava
       for (let i = 0; i < 8 && est.servico !== true; i++) { await new Promise((r) => setTimeout(r, 750)); await carregarLista(); }
-      status(est.servico === true ? 'Serviço de rotinas ligado ✓' : 'Pedi para ligar; se a faixa continuar, rode no Termux: gemini-code routines service', est.servico !== true);
+      status(est.servico === true ? 'Serviço de rotinas ligado ✓' : 'Pedi para ligar; se a faixa continuar, rode num terminal: gemini-code routines service', est.servico !== true);
     } catch (e) { status(e.message, true); } finally {
       b.disabled = false;
       b.textContent = 'Ligar agora';
@@ -922,6 +932,7 @@
     else if (v === 'duplicar') duplicar();
     else if (v === 'exportar') exportar();
     else if (v === 'importar') { $('arquivo-importar').value = ''; $('arquivo-importar').click(); }
+    else if (v === 'junto') void junto.mudar(!est.ligar.junto);
   });
   async function mostrarHistorico() {
     if (!est.fluxo || !est.fluxo.id) return;

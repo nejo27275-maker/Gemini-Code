@@ -264,7 +264,7 @@ function lembrete(resto, deps) {
   rotinas.activate(r.id);
   fs.mkdirSync(path.dirname(caminho), { recursive: true, mode: 0o700 });
   fs.writeFileSync(caminho, JSON.stringify({ hora: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, rotinaId: r.id }), { mode: 0o600 });
-  return ok(L('ok', `Lembrete da leitura todo dia às ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}.`), L('dim', 'Ele chega como notificação quando o serviço de rotinas está ligado (gemini-code routines service).'));
+  return ok(L('ok', `Lembrete da leitura todo dia às ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}.`), L('dim', 'Ele chega como notificação quando o serviço de rotinas está ligado (gemini-code routines ligar).'));
 }
 
 module.exports = { executar, AJUDA, INSTRUCOES_BIBLIA, INICIADORES_BIBLIA, SUBCOMANDOS };

@@ -87,6 +87,7 @@ pre code { background: none; padding: 0; }
 .acao-item.marcado { font-weight: 700; text-decoration: none; border: 1px solid var(--acento); border-radius: 999px; padding: 2px 8px; }
 .aviso-item .quando { color: var(--texto-2); font-weight: 600; font-size: 13.5px; }
 .faixa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 12px; }
+.faixa-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .leitor { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--borda); border-radius: 16px; padding: 0; background: var(--superficie); color: var(--texto); box-shadow: var(--sombra); }
 .leitor::backdrop { background: rgba(0, 0, 0, 0.45); }
 .leitor-forma { display: grid; gap: 6px; padding: 16px; }

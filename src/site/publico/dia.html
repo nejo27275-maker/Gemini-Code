@@ -83,6 +83,14 @@
         <span data-so-web hidden>Os avisos chegam como notificação do navegador, enquanto uma página do site estiver aberta. Falta permitir as notificações.</span>
         <button id="btn-ligar-servico" class="botao" type="button"><span data-so-celular>Ligar agora</span><span data-so-web hidden>Permitir notificações</span></button>
       </div>
+      <!-- v0.107.0: depois de reiniciar o aparelho, o serviço só volta sozinho se a pessoa quiser -->
+      <div id="faixa-junto" class="aviso faixa" hidden role="note">
+        <span id="texto-junto"></span>
+        <span class="faixa-botoes">
+          <button id="btn-junto" class="botao" type="button">Ligar junto</button>
+          <button id="btn-junto-nao" class="botao discreto" type="button">Agora não</button>
+        </span>
+      </div>
 
       <!-- v0.72.0: procurar no Google, sem IA (os e-mails, os arquivos do Drive e os compromissos) -->
       <form id="form-procurar" class="procurar" role="search" novalidate autocomplete="off">
@@ -228,6 +236,15 @@
       <div class="acoes">
         <button id="aviso-tirar" class="botao" value="tirar" hidden>Tirar o aviso</button>
         <button class="botao discreto" value="">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-confirmar" class="leitor" aria-labelledby="dlg-confirmar-texto">
+    <form method="dialog" class="leitor-forma">
+      <p id="dlg-confirmar-texto"></p>
+      <div class="acoes">
+        <button class="botao discreto" value="nao">Cancelar</button>
+        <button class="botao primario" value="sim">Sim</button>
       </div>
     </form>
   </dialog>
