@@ -24,7 +24,54 @@ async function aceitaNavegador(nome, url) {
   } catch (e) { console.log(`  ${nome}: ${e.message}`); }
 }
 
+// (v0.112.0, em estudo) endereços que podem virar fonte: o que cada um manda, em quanto tempo, e se aceita um navegador
+const EM_ESTUDO = [
+  'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml', 'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml',
+  'https://agenciabrasil.ebc.com.br/rss/economia/feed.xml', 'https://agenciabrasil.ebc.com.br/rss/esportes/feed.xml', 'https://agenciabrasil.ebc.com.br/rss/internacional/feed.xml',
+  'https://pt.wikipedia.org/api/rest_v1/feed/featured/2026/12/29',
+  'https://en.wikipedia.org/w/api.php?action=parse&page=Portal:Current_events/2026_December_28&prop=wikitext&format=json&formatversion=2&origin=*',
+  'https://hn.algolia.com/api/v1/search?query=node.js%20release&tags=story&hitsPerPage=3',
+  'https://api.gdeltproject.org/api/v2/doc/doc?query=brazil%20interest%20rate%20(sourcelang:por%20OR%20sourcelang:eng)&mode=artlist&format=json&maxrecords=10&timespan=1w',
+  'https://servicodados.ibge.gov.br/api/v3/noticias/?busca=desemprego&qtd=3',
+  ...[432, 4389, 433, 13522, 188, 195, 1619, 24369].map((n) => `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${n}/dados/ultimos/3?formato=json`),
+  'https://api.mercadobitcoin.net/api/v4/tickers?symbols=BTC-BRL,ETH-BRL', 'https://api.coinbase.com/v2/prices/BTC-BRL/spot',
+  'https://endoflife.date/api/v1/products/', 'https://endoflife.date/api/v1/products/nodejs/', 'https://endoflife.date/api/v1/products/python/releases/latest',
+  'https://registry.npmjs.org/react/latest', 'https://pypi.org/pypi/django/json',
+  'https://brasilapi.com.br/api/feriados/v1/2027', 'https://viacep.com.br/ws/01001000/json/',
+];
+async function estudar(url) {
+  const comecou = Date.now();
+  try {
+    const r = await fetch(url, { headers: { origin: 'https://exemplo.invalid', 'user-agent': 'gemini-code (conferir fontes)' }, signal: AbortSignal.timeout(25000) });
+    const t = await r.text();
+    const item = t.indexOf('<item');
+    console.log(`\n${url}\n  HTTP ${r.status} em ${Date.now() - comecou} ms, ${r.headers.get('content-type')}, CORS ${r.headers.get('access-control-allow-origin') || 'não'}, ${t.length} caracteres${r.redirected ? `, foi para ${r.url}` : ''}${item >= 0 ? `, ${t.split('<item').length - 1} itens` : ''}`);
+    console.log(`  ${t.slice(item >= 0 ? item : 0, (item >= 0 ? item : 0) + 1500).replace(/\s+/g, ' ')}`);
+  } catch (e) { console.log(`\n${url}\n  ${e.name}: ${e.message} em ${Date.now() - comecou} ms${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`); }
+}
+async function titulosDoBancoCentral() {
+  for (const n of [432, 4389, 433, 13522, 188, 195, 1619, 24369]) {
+    try {
+      const j = await (await fetch(`https://dadosabertos.bcb.gov.br/api/3/action/package_search?q=${n}&rows=4`, { signal: AbortSignal.timeout(20000) })).json();
+      console.log(`  ${n}: ${j.result.results.map((x) => `${x.name} (${x.title}; ${x.license_title})`).join(' | ')}`);
+    } catch (e) { console.log(`  ${n}: ${e.message}`); }
+  }
+  try {
+    const t = await (await fetch('https://agenciabrasil.ebc.com.br/sobre', { signal: AbortSignal.timeout(20000) })).text();
+    const limpo = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    console.log(`  Agência Brasil, sobre: ${(limpo.match(/.{0,300}reprodu.{0,500}/i) || ['(nada)'])[0]}`);
+    const rss = await (await fetch('https://agenciabrasil.ebc.com.br/rss', { signal: AbortSignal.timeout(20000) })).text();
+    console.log(`  endereços de RSS na página: ${[...new Set(rss.match(/[^"' ]*feed[^"' ]*/g) || [])].slice(0, 30).join(' ')}`);
+  } catch (e) { console.log(`  Agência Brasil: ${e.message}`); }
+}
+
 (async () => {
+  if (process.argv.includes('--estudo')) {
+    await Promise.all(EM_ESTUDO.slice(0, 1).map(estudar));
+    for (const u of EM_ESTUDO.slice(1)) await estudar(u);
+    await titulosDoBancoCentral();
+    return;
+  }
   let ruins = 0;
   const crus = new Map();
   const buscar = async (url) => { const t = await buscarNaRede(url); crus.set(url, t); return t; };
