@@ -1,0 +1,4 @@
+.topo { display: flex; justify-content: space-between; }
+.linha { margin: 12px 0; }
+.rotulo { display: inline-block; min-width: 90px; font-weight: 600; }
+.enviar { padding: 10px 20px; }

@@ -15,6 +15,7 @@ const vm = require('vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const wc = require('../src/webCommands');
+const { enxugarJs } = require('../src/web/enxugar');
 const { resposta, googleFalso } = require('./fixtures/googleFalso');
 const CONTA = require('../src/google/conta');
 
@@ -382,7 +383,7 @@ const CHAVE_CLAUDE = `sk-ant-api03-${'x9Y8'.repeat(10)}`;
 test('outras IAs na web: o pedido é o mesmo código do aparelho; nenhum endereço de empresa escrito na página', () => {
   assert.deepEqual(Object.keys(wc.MODULOS_DAS_IAS), ['ias.js', 'escolhaDeModelo.js', 'providers/argumentos.js', 'providers/formatos.js', 'providers/formatoClaude.js', 'providers/nucleoDasIas.js']);
   const pacote = wc.arquivosDaWeb()['ias-web.js'];
-  for (const n of ['nucleoDasIas.js', 'formatoClaude.js']) assert.ok(pacote.includes(fs.readFileSync(path.join(__dirname, '..', 'src', 'providers', n), 'utf8')), `${n} vai inteiro, sem mudar uma linha`);
+  for (const n of ['nucleoDasIas.js', 'formatoClaude.js']) assert.ok(pacote.includes(enxugarJs(fs.readFileSync(path.join(__dirname, '..', 'src', 'providers', n), 'utf8')).trim()), `${n} vai inteiro, só sem os comentários`);
   // o web-servicos.js não repete o que é do núcleo (os endereços, os formatos nem a versão da API)
   assert.doesNotMatch(ler('web-servicos.js'), /chat\/completions|api\.openai\.com|anthropic-version|2026-10-21/);
 });

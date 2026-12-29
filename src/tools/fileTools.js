@@ -192,7 +192,8 @@ async function execute(name, args) {
       const p = path.resolve(args.path);
       if (!fs.existsSync(p)) return `Erro: arquivo não existe: ${args.path}`;
       const stat = fs.statSync(p);
-      if (stat.isDirectory()) return `Erro: "${args.path}" é um diretório, não um arquivo — use list_dir.`;
+      // v0.112.0: pediu para ler uma pasta: o que há nela vem junto (antes era um passo perdido, só com o erro)
+      if (stat.isDirectory()) return `"${args.path}" é uma pasta, não um arquivo. O que há nela:\n${await execute('list_dir', { path: args.path })}`;
       if (stat.size > MAX_READ_BYTES) {
         return `Erro: "${args.path}" tem ${stat.size} bytes (limite de leitura: ${MAX_READ_BYTES}). Use search_files ou run_shell (ex.: sed -n '1,200p' arquivo) para ver só um trecho.`;
       }
@@ -209,7 +210,7 @@ async function execute(name, args) {
         return text;
       }
       const r = args.start_line != null || args.end_line != null ? lerIntervalo(text, args) : lerOComeco(text, args.path);
-      if (r.de && r.ate >= r.de) leituras.registrar(p, buf, { de: r.de, ate: r.ate, total: r.total });
+      if (r.de) leituras.registrar(p, buf, { de: r.de, ate: r.ate, total: r.total });
       return r.texto;
     }
     case 'write_file': {
@@ -272,8 +273,10 @@ async function execute(name, args) {
         }
         if (visto === 'parcial') { // v0.112.0
           const vistas = leituras.partesVistas(p);
-          return `Erro: ${args.path} tem ${contarLinhas(textoAtual)} linhas e você só viu ${vistas ? `as linhas ${vistas}` : 'o que editou'}: sobrescrever ` +
-            'apagaria o resto. Para mudar um trecho, use edit_file/edit_files; para reescrever o arquivo inteiro, leia antes o que falta (start_line). Nada foi gravado.';
+          const quantas = contarLinhas(textoAtual);
+          return `Erro: ${args.path} tem ${quantas === 1 ? 'uma linha enorme' : `${quantas} linhas`} e você só viu ${vistas ? `as linhas ${vistas}` : 'um pedaço'}: sobrescrever ` +
+            `apagaria o resto. Para mudar um trecho, use edit_file/edit_files. Para trocar o arquivo inteiro, ${quantas === 1 ? '' : 'leia antes o que falta (start_line) ou '}` +
+            'grave num arquivo novo e ponha no lugar com run_shell. Nada foi gravado.';
         }
       }
       // v0.45.0: fora da pasta do projeto (ex.: ~/.bashrc), pergunta antes — src/tools/protectedPaths.js

@@ -1,0 +1,7 @@
+{
+  "titulo": "Tirar um recurso inteiro do projeto",
+  "capacidade": "remover um recurso sem levar o que ainda é usado",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "O recurso de cupons saiu do produto. Tire ele do projeto: o código, os testes dele, a parte do README.md que fala dele e o que só existia por causa dele. O resto tem de continuar funcionando igual (npm test)."
+}

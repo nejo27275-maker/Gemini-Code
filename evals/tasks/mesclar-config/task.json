@@ -1,0 +1,7 @@
+{
+  "titulo": "Juntar duas configurações em todos os níveis",
+  "capacidade": "implementar várias regras de uma vez, sem exemplo para todas",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "Em src/config.js, mesclar(padrao, dela) junta a configuração da pessoa com a padrão, mas um objeto dentro do outro é trocado inteiro: mesclar({ tela: { tema: 'claro', zoom: 1 } }, { tela: { zoom: 2 } }) perde o tema. Faça ela juntar em todos os níveis. Uma lista da pessoa substitui a lista padrão inteira; um null da pessoa apaga aquela opção do resultado; um undefined não muda nada. Os dois objetos recebidos nunca podem ser alterados, nem pelo que alguém fizer depois com o resultado."
+}

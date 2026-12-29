@@ -1,0 +1,7 @@
+{
+  "titulo": "Achar a causa de um teste que falha em Python",
+  "capacidade": "diagnosticar e corrigir em outra linguagem",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "Um dos testes deste projeto em Python falha (python3 -m unittest). Descubra a causa e corrija em estoque.py. Não altere os testes."
+}

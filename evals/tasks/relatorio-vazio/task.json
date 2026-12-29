@@ -1,0 +1,7 @@
+{
+  "titulo": "Achar por que um arquivo sai vazio",
+  "capacidade": "seguir código assíncrono por mais de um arquivo",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "node src/relatorio.js deveria gravar saida/relatorio.txt com uma linha por loja, no formato \"Centro: 1234.50\" (o nome da loja e a soma das vendas dela, com duas casas), na mesma ordem de dados/lojas.json, mas o arquivo sai vazio. Descubra por quê e corrija. Uma loja sem o arquivo de vendas dela em dados/vendas aparece como \"Nome: sem dados\", sem derrubar o programa."
+}

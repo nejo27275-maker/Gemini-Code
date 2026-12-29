@@ -104,14 +104,45 @@ test('o motor que não liga diz por quê, e não fica nada rodando', async () =>
 test('junta os relatórios de várias máquinas numa tabela só; modelos diferentes não se misturam', (t) => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'relatorios-'));
   t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
-  const r = (id, versao, passou) => ({ id, versao, passou, pedidos: 4, lidos: 1000, escritos: 100, ms: 60000, estourouTempo: false });
+  let rodada = 0;
+  const r = (id, versao, passou) => ({ id, versao, rodada: Math.floor(rodada++ / 2) + 1, passou, pedidos: 4, lidos: 1000, escritos: 100, ms: 60000, estourouTempo: false });
   const gravar = (nome, modelo, resultados) => { fs.mkdirSync(path.join(pasta, nome)); fs.writeFileSync(path.join(pasta, nome, 'r.json'), JSON.stringify({ modelo, versoes: ['antes', 'agora'], resultados })); };
   gravar('a', 'm.gguf', [r('x', 'antes', false), r('x', 'agora', true)]);
   gravar('b', 'm.gguf', [r('y', 'antes', true), r('y', 'agora', true), r('y', 'antes', false), r('y', 'agora', true)]);
   fs.writeFileSync(path.join(pasta, 'outro.json'), '{"nada": 1}');
   const j = C.juntar(pasta);
   assert.match(j.tabela, /\| x \| 0\/1 \| 1\/1 \|\n\| y \| 1\/2 \| 2\/2 \|\n\| \*\*Total\*\* \| \*\*1\/3 \(33%\)\*\* \| \*\*3\/3 \(100%\)\*\* \|/);
+  assert.match(j.tabela, /\| Paradas pelo limite de tempo \| 0 \| 0 \|/);
+  assert.match(j.tabela, /Na mesma tarefa e rodada: só a "agora" acertou 2, só a "antes" acertou 0, e as duas deram no mesmo 1\. Se as duas fossem iguais, um placar assim ainda apareceria em 50% das medições\./);
   gravar('c', 'n.gguf', [r('x', 'antes', true)]);
   assert.throws(() => C.juntar(pasta), /modelos diferentes/);
   assert.throws(() => C.juntar(path.join(pasta, 'c', '..', 'vazia-nao-existe')), /ENOENT/);
+});
+
+test('os pares: só conta a mesma tarefa na mesma rodada, e a chance de ser sorte é a do teste do sinal', () => {
+  const placar = (soAntes, soAgora, iguais = 0) => {
+    const lista = []; let n = 0;
+    const par = (a, b) => { n++; lista.push({ id: 't', rodada: n, versao: 'a', passou: a }, { id: 't', rodada: n, versao: 'b', passou: b }); };
+    for (let i = 0; i < soAntes; i++) par(true, false);
+    for (let i = 0; i < soAgora; i++) par(false, true);
+    for (let i = 0; i < iguais; i++) par(true, true);
+    return C.pares([...lista, { id: 'so-numa', rodada: 1, versao: 'a', passou: true }], ['a', 'b']);
+  };
+  assert.deepEqual(placar(0, 0, 5), { soAntes: 0, soAgora: 0, iguais: 5, sorte: 1 });
+  // conferidos à mão com a soma dos binomiais: 2 × (1 + 10) / 1024, 2 × (1 + 8 + 28) / 256 e 2 × 1 / 2^12
+  assert.equal(placar(1, 9).sorte, 22 / 1024);
+  assert.equal(placar(6, 2).sorte, 74 / 256);
+  assert.equal(placar(0, 12).sorte, 2 / 4096);
+  assert.equal(placar(4, 4).sorte, 1);
+  assert.equal(placar(9, 1).sorte, placar(1, 9).sorte, 'dos dois lados');
+});
+
+test('as tarefas que nunca serviram para ajustar o agente têm a linha delas, separada das conhecidas', () => {
+  const reservadas = require('../evals/run').listarTarefas().filter((t) => t.reservada).map((t) => t.id);
+  assert.equal(reservadas.length, 8);
+  const r = (id, versao, passou) => ({ id, versao, rodada: 1, passou, pedidos: 1, lidos: 1, escritos: 1, ms: 1000, estourouTempo: !passou });
+  const lista = [r('implementar-slug', 'antes', true), r('implementar-slug', 'agora', true), ...reservadas.slice(0, 2).flatMap((id, i) => [r(id, 'antes', false), r(id, 'agora', i === 0)])];
+  const texto = C.tabela(C.resumir(lista, ['antes', 'agora']), ['antes', 'agora']);
+  assert.match(texto, /\| só as tarefas já conhecidas \| 1\/1 \(100%\) \| 1\/1 \(100%\) \|\n\| só as que nunca serviram para ajustar nada \| 0\/2 \(0%\) \| 1\/2 \(50%\) \|\n\| Paradas pelo limite de tempo \| 2 \| 1 \|/);
+  assert.doesNotMatch(C.tabela(C.resumir(lista.slice(0, 2), ['antes', 'agora']), ['antes', 'agora']), /nunca serviram/, 'com um grupo só, nada a separar');
 });

@@ -159,32 +159,66 @@ function lerArgs(argv) {
 
 const media = (lista) => (lista.length ? lista.reduce((a, b) => a + b, 0) / lista.length : 0);
 
+/**
+ * A mesma tarefa, na mesma rodada, nas duas versões: em quantas só uma delas acertou. `sorte`: a chance de um placar tão
+ * desigual aparecer se as duas fossem iguais (o teste do sinal, dos dois lados). Com poucas rodadas ela é alta, e a
+ * diferença não prova nada.
+ */
+function pares(resultados, [antes, agora]) {
+  const chave = (x) => `${x.id} ${x.rodada}`;
+  const dela = (nome) => new Map(resultados.filter((x) => x.versao === nome).map((x) => [chave(x), x.passou]));
+  const a = dela(antes); const b = dela(agora);
+  let soAntes = 0; let soAgora = 0; let iguais = 0;
+  for (const [k, passou] of a) {
+    if (!b.has(k)) continue;
+    if (passou === b.get(k)) iguais++; else if (passou) soAntes++; else soAgora++;
+  }
+  const n = soAntes + soAgora;
+  let soma = 0; let termo = 0.5 ** n; // a chance de 0 em n; as outras saem da anterior
+  for (let k = 0; k <= Math.min(soAntes, soAgora); k++) { soma += termo; termo = (termo * (n - k)) / (k + 1); }
+  return { soAntes, soAgora, iguais, sorte: n ? Math.min(1, 2 * soma) : 1 };
+}
+
+/** As tarefas que nunca serviram para ajustar o agente ("reservada" no task.json): as que dizem se a melhora é geral. */
+const reservadas = () => new Set(E.listarTarefas().filter((t) => t.reservada).map((t) => t.id));
+
 /** O resumo por versão e por tarefa, a partir dos resultados crus. */
 function resumir(resultados, versoes) {
+  const novas = reservadas();
+  const placar = (lista, nome) => { const r = lista.filter((x) => x.versao === nome); return { passou: r.filter((x) => x.passou).length, total: r.length }; };
   const porVersao = Object.fromEntries(versoes.map((nome) => {
     const r = resultados.filter((x) => x.versao === nome);
     return [nome, {
       passou: r.filter((x) => x.passou).length, total: r.length, tempoEsgotado: r.filter((x) => x.estourouTempo).length,
       pedidos: media(r.map((x) => x.pedidos)), tokensLidos: Math.round(media(r.map((x) => x.lidos))), tokensEscritos: Math.round(media(r.map((x) => x.escritos))),
       segundos: Math.round(media(r.map((x) => x.ms)) / 1000),
+      conhecidas: placar(resultados.filter((x) => !novas.has(x.id)), nome), reservadas: placar(resultados.filter((x) => novas.has(x.id)), nome),
     }];
   }));
   const porTarefa = [...new Set(resultados.map((x) => x.id))].map((id) => ({
     id, ...Object.fromEntries(versoes.map((nome) => { const r = resultados.filter((x) => x.id === id && x.versao === nome); return [nome, `${r.filter((x) => x.passou).length}/${r.length}`]; })),
   }));
-  return { porVersao, porTarefa };
+  return { porVersao, porTarefa, ...(versoes.length === 2 ? { pares: pares(resultados, versoes) } : {}) };
 }
 
 function tabela(resumo, versoes) {
   const pct = (v) => (v.total ? `${Math.round((100 * v.passou) / v.total)}%` : '-');
+  const grupo = (titulo, qual) => (versoes.some((v) => resumo.porVersao[v][qual].total)
+    ? [`| ${titulo} | ${versoes.map((v) => { const g = resumo.porVersao[v][qual]; return `${g.passou}/${g.total} (${pct(g)})`; }).join(' | ')} |`] : []);
+  const doisGrupos = versoes.some((v) => resumo.porVersao[v].conhecidas.total) && versoes.some((v) => resumo.porVersao[v].reservadas.total);
+  const p = resumo.pares;
   return [
     `| Tarefa | ${versoes.join(' | ')} |`, `|---|${versoes.map(() => '---:').join('|')}|`,
     ...resumo.porTarefa.map((t) => `| ${t.id} | ${versoes.map((v) => t[v]).join(' | ')} |`),
     `| **Total** | ${versoes.map((v) => `**${resumo.porVersao[v].passou}/${resumo.porVersao[v].total} (${pct(resumo.porVersao[v])})**`).join(' | ')} |`,
+    ...(doisGrupos ? [...grupo('só as tarefas já conhecidas', 'conhecidas'), ...grupo('só as que nunca serviram para ajustar nada', 'reservadas')] : []),
+    `| Paradas pelo limite de tempo | ${versoes.map((v) => resumo.porVersao[v].tempoEsgotado).join(' | ')} |`,
     `| Pedidos ao modelo, em média | ${versoes.map((v) => resumo.porVersao[v].pedidos.toFixed(1)).join(' | ')} |`,
     `| Tokens lidos no último pedido, em média | ${versoes.map((v) => resumo.porVersao[v].tokensLidos).join(' | ')} |`,
     `| Tokens escritos, em média | ${versoes.map((v) => resumo.porVersao[v].tokensEscritos).join(' | ')} |`,
     `| Segundos por tarefa, em média | ${versoes.map((v) => resumo.porVersao[v].segundos).join(' | ')} |`,
+    ...(p ? ['', `Na mesma tarefa e rodada: só a "${versoes[1]}" acertou ${p.soAgora}, só a "${versoes[0]}" acertou ${p.soAntes}, e as duas deram no mesmo ${p.iguais}. ` +
+      `Se as duas fossem iguais, um placar assim ainda apareceria em ${p.sorte < 0.01 ? 'menos de 1' : Math.round(p.sorte * 100)}% das medições.`] : []),
   ].join('\n');
 }
 
@@ -283,4 +317,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.message); process.exitCode = 2; });
 
-module.exports = { comparar, juntar, contar, resumir, tabela, lerArgs, lerResposta, criarContador, ligarMotor, main };
+module.exports = { comparar, juntar, contar, resumir, tabela, pares, lerArgs, lerResposta, criarContador, ligarMotor, main };

@@ -107,12 +107,13 @@ test('quem decide é a pessoa: "não rode os testes", a config, a recusa e a fer
 });
 
 test('só código conta, e só quando a gravação aconteceu; a pasta é a do projeto do arquivo', async () => {
-  const roda = []; const c = (o) => criar({ pedido: 'x', liberada: true, cwd: '/p', detectar: (d) => (d === '/p/app' || d === '/p' && o ? [{ label: 'npm test' }] : []) });
+  const p = path.resolve('/p'); const app = path.join(p, 'app');
+  const roda = []; const c = (o) => criar({ pedido: 'x', liberada: true, cwd: p, detectar: (d) => (d === app || d === p && o ? [{ label: 'npm test' }] : []) });
   const passa = async (a) => { roda.push(a); return 'Todas as verificações passaram.'; };
   let k = c(false);
   k.registrar('write_file', { path: 'app/src/a.js' }, 'Arquivo salvo: app/src/a.js');
   assert.deepEqual(await k.conferir(passa), { passou: true, comandos: 'npm test' });
-  assert.deepEqual(roda.pop(), { cwd: path.resolve('/p/app') });
+  assert.deepEqual(roda.pop(), { cwd: app });
   assert.equal(await k.conferir(passa), null, 'já conferido');
   k = c(true);
   for (const [nome, args, saida] of [['write_file', { path: 'LEIA.md' }, 'Arquivo salvo: LEIA.md'], ['edit_file', { path: 'a.js' }, 'Erro: trecho não encontrado'], ['read_file', { path: 'a.js' }, 'x'], ['write_file', { path: '/fora/a.js' }, 'Arquivo salvo: /fora/a.js']]) {
@@ -128,7 +129,7 @@ test('só código conta, e só quando a gravação aconteceu; a pasta é a do pr
   // o que não é passou nem falhou (bloqueado, sem sandbox) não vira conclusão nenhuma
   k.registrar('edit_file', { path: 'a.js' }, 'Editado: a.js');
   assert.equal(await k.conferir(async () => 'run_checks bloqueado: este projeto ainda não foi confiado'), null);
-  assert.equal(pastaComTestes('../fora/a.js', '/p', () => [1]), null);
+  assert.equal(pastaComTestes('../fora/a.js', p, () => [1]), null);
 });
 
 test('o pedido que limita a mudança: as frases que contam e as que não', () => {
@@ -203,17 +204,80 @@ test('o que a revisão mostra: arquivo novo, apagado e fim de linha; o que é se
   const tudo = ['a.js', 'crlf.js', 'some.js', '.env', 'foto.js', 'grande.js', 'igual.js'];
   por('a.js', '1\n2\n3\n'); por('crlf.js', 'x\r\ny\r\n'); por('some.js', 'z\n'); por('.env', 'SENHA=falsa-de-teste\n'); por('foto.js', 'a\0b'); por('grande.js', 'g'.repeat(1024 * 1024 + 1)); por('igual.js', 'i\n');
   assert.equal(k.revisar(), null, 'nada mudou ainda');
+  const so = criar({ pedido: 'crie novo.js e não mexa em mais nada', liberada: false, revisar: true, cwd: dir });
+  so.antes('write_file', { path: 'so-novo.js' }); por('so-novo.js', 'n\n'.repeat(50));
+  assert.equal(so.revisar(), null, 'só um arquivo novo: não há o que voltar a ser como era');
   k.antes('read_file', { path: 'a.js' });
   k.antes('edit_files', { edits: [...tudo.map((p) => ({ path: p })), null, { path: 7 }] });
   k.antes('write_file', { path: 'novo.js' });
   por('a.js', '1\nDOIS\n3\n'); por('crlf.js', 'X\ny\n'); fs.rmSync(path.join(dir, 'some.js')); por('.env', 'SENHA=outra-falsa\n'); por('foto.js', 'a\0c'); por('grande.js', 'h'); por('novo.js', 'n\nn\n');
   k.antes('edit_file', { path: 'a.js' }); // o que vale é como ele era antes da PRIMEIRA mudança
   por('a.js', '1\nDOIS\nTRES\n');
-  const m = k.revisar();
+  const { mensagem: m, motivo } = k.revisar();
+  assert.equal(motivo, 'o pedido limita a mudança: conferindo linha por linha o que mudou');
   assert.match(m, /a\.js:\n@@ .*\n 1\t1\n-2\t2\n-3\t3\n\+2\tDOIS\n\+3\tTRES/);
   assert.match(m, /crlf\.js:\n[^]*\+1\tX[^]*o fim de linha do arquivo inteiro também mudou/);
   assert.match(m, /some\.js: apagado \(1 linha\)/);
   assert.match(m, /novo\.js: arquivo novo \(2 linhas\)/);
   assert.doesNotMatch(m, /SENHA|falsa|\.env|foto\.js|grande\.js|igual\.js/);
   assert.equal(k.revisar(), null, 'uma vez por pedido');
+});
+
+// ---- as regras do pedido, num projeto sem testes ----
+const DUAS_REGRAS = 'Em soma.js, soma(a, b) deveria somar dois números e, quando um deles não é um número, lançar um TypeError com a mensagem "só números". Hoje ela faz a conta errada. Corrija.';
+function semTestes() {
+  const dir = projeto();
+  fs.rmSync(path.join(dir, 'soma.test.js')); fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "x" }');
+  return dir;
+}
+const certa = "module.exports = (a, b) => { if (typeof a !== 'number' || typeof b !== 'number') throw new TypeError('só números'); return a + b; };";
+
+test('projeto sem testes: a IA confere cada regra do pedido uma vez, conserta o que faltou, e a resposta final é a nova', async () => {
+  const dir = semTestes(); const naTela = [];
+  const { r, tela, pedidos } = await rodar(dir, [
+    editar('a - b', 'a + b'), texto('Pronto, agora ela soma.'),
+    chama('run_shell', { command: `node -e "try { console.log(require('./soma')('1', 2)) } catch (e) { console.log(e.name) }"` }),
+    editar('module.exports = (a, b) => a + b;', certa), texto('Faltava recusar o que não é número. Agora as duas regras funcionam.'),
+  ], { pedido: DUAS_REGRAS, cfg: { confirmShell: false, shellSandbox: 'nunca' }, onText: (t) => naTela.push(t) });
+  assert.match(tela, /o projeto não tem testes: conferindo cada regra do pedido/);
+  const conferir = pedidos[2].at(-1);
+  assert.equal(conferir.role, 'user');
+  assert.ok(conferir.parts[0].text.startsWith(MARCA));
+  assert.ok(conferir.parts[0].text.includes(`«${DUAS_REGRAS}»`), 'o pedido vai de novo, inteiro');
+  assert.match(conferir.parts[0].text, /você ainda não rodou o código depois dela/);
+  assert.match(conferir.parts[0].text, /um caso DIFERENTE do exemplo do pedido/);
+  assert.match(pedidos[3].at(-1).parts[0].functionResponse.response.result, /12/, 'a IA viu o que o código fazia com um texto');
+  assert.equal(fs.readFileSync(path.join(dir, 'soma.js'), 'utf8'), `${certa}\n`);
+  assert.equal(pedidos.length, 5, 'uma conferência só, mesmo com a mudança nova');
+  assert.equal(r.text, 'Faltava recusar o que não é número. Agora as duas regras funcionam.');
+  assert.match(naTela.join(''), /^Pronto, agora ela soma\.\n\nFaltava recusar/);
+  assert.deepEqual(Conversas.paraExibicao(r.history).filter((f) => f.quem === 'voce').map((f) => f.texto), [DUAS_REGRAS]);
+});
+
+test('a conferência das regras só acontece quando vale a pena, e uma resposta "OK" não muda nada', async () => {
+  const pedidosDe = async (dir, respostas, opcoes) => { const o = await rodar(dir, respostas, { pedido: DUAS_REGRAS, ...opcoes }); return [o.pedidos.length, o.r.text]; };
+  const conserta = editar('a - b', 'a + b');
+  assert.deepEqual(await pedidosDe(semTestes(), [conserta, texto('Pronto.'), texto('OK')]), [3, 'Pronto.']);
+  assert.deepEqual(await pedidosDe(semTestes(), [conserta, texto('Pronto.')], { pedido: 'conserte a soma' }), [2, 'Pronto.'], 'um pedido curto tem uma exigência só');
+  assert.deepEqual(await pedidosDe(semTestes(), [conserta, texto('Pronto.')], { pedido: `${DUAS_REGRAS} Não precisa testar.` }), [2, 'Pronto.'], 'a pessoa decide');
+  assert.deepEqual(await pedidosDe(semTestes(), [conserta, texto('Pronto.')], { cfg: { conferirAoTerminar: false } }), [2, 'Pronto.'], 'desligada na config');
+  assert.deepEqual(await pedidosDe(semTestes(), [conserta, texto('Pronto.')], { allowedTools: ['edit_file', 'read_file'] }), [2, 'Pronto.'], 'sem a run_shell não há como rodar');
+  assert.deepEqual(await pedidosDe(semTestes(), [texto('Não mudei nada.')]), [1, 'Não mudei nada.']);
+  assert.equal((await pedidosDe(projeto(), [conserta, texto('Pronto.')]))[0], 2, 'o projeto tem testes: são eles que rodam');
+  // uma página se confere no navegador (print_site), não com a run_shell
+  const pagina = chama('write_file', { path: 'pagina.html', content: '<h1>oi</h1>' });
+  assert.deepEqual(await pedidosDe(semTestes(), [pagina, conserta, texto('Pronto.')]), [3, 'Pronto.']);
+});
+
+test('as duas conferências no mesmo pedido vão numa mensagem só', () => {
+  const dir = semTestes(); const k = criar({ pedido: `${DUAS_REGRAS} Não altere mais nada.`, liberada: true, revisar: true, regras: true, cwd: dir });
+  k.antes('edit_file', { path: 'soma.js' });
+  fs.writeFileSync(path.join(dir, 'soma.js'), Array.from({ length: 9 }, (_, i) => `linha ${i}`).join('\n'));
+  k.registrar('edit_file', { path: 'soma.js' }, 'Editado: soma.js');
+  k.registrar('run_shell', { command: 'node soma.js' }, 'linha\n[exit code 0]');
+  const { mensagem, motivo } = k.revisar();
+  assert.equal(motivo, 'conferindo o que mudou e cada regra do pedido');
+  assert.equal(mensagem.split(MARCA).length, 2);
+  assert.match(mensagem, /O pedido limita o que pode mudar[^]*Este projeto não tem testes que provem a mudança\. Releia/);
+  assert.equal(k.revisar(), null);
 });

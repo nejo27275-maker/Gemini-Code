@@ -148,7 +148,9 @@
   /** v0.112.0: a tela vazia tem as funções mais usadas à mão. Sem a chave, o pedido dela entra no lugar das sugestões (que
    *  precisam da IA), e os atalhos são os que funcionam sem ela. */
   function arrumarVazio(semChave) {
+    elVazio.dataset.pronto = 'sim'; // até aqui ela fica invisível (chat.css): nada aparece para depois pular
     elVazioChave.hidden = !semChave;
+    if (!semChave) elVazioChave.replaceChildren();
     document.querySelector('.sugestoes').hidden = semChave;
     $('atalhos-titulo').textContent = semChave ? 'Já funciona, mesmo sem a chave' : 'Ou vá direto para';
     for (const li of $('atalhos').children) {
@@ -953,7 +955,13 @@
       },
     }));
     cartaoDaChave = caixa;
-    if (noVazio) { arrumarVazio(true); elVazioChave.replaceChildren(caixa); rolar(true); } else adicionar(caixa, true);
+    if (noVazio) {
+      const parado = elVazioChave.querySelector('.chave-campo'); // o cartão que já veio na página (a primeira visita na versão web)
+      if (parado && parado.value) caixa.querySelector('.chave-campo').value = parado.value;
+      arrumarVazio(true);
+      elVazioChave.replaceChildren(caixa);
+      rolar(true);
+    } else adicionar(caixa, true);
     focarChave();
   }
 
@@ -1910,9 +1918,9 @@
     const trocasAntes = trocasDeTamanho;
     try {
       const r = await api('/api/historico', {});
-      if (!r.ok) { if (r.status === 401) semChave(); return; }
+      if (!r.ok) { if (r.status === 401) semChave(); else if (!cartaoDaChave) arrumarVazio(false); return; }
       d = await r.json();
-    } catch { return; /* sem conexão: a página segue vazia */ }
+    } catch { if (!cartaoDaChave) arrumarVazio(false); return; /* sem conexão: a página segue vazia */ }
     // v0.53.2: o servidor ouve pelo aparelho: o microfone aparece mesmo sem o reconhecimento do navegador
     if (d.ouvirNoAparelho === true && !ouvinte) {
       ouvinte = G.ouvinteDoAparelho(api, d.ouvidoDoComputador);
@@ -1968,7 +1976,7 @@
     voltarRascunho(); // v0.107.0: o que estava escrito e não foi mandado
     atualizarVazio();
     rolar(true);
-    if (d.chave && d.chave.precisa) pedirChave();
+    if (d.chave && d.chave.precisa) pedirChave(); else if (!cartaoDaChave) arrumarVazio(false);
     // ocupada com outra resposta (de outra aba, ou de antes de recarregar): espera terminar. A nossa, não.
     if (d.ocupado && !esperando && !ocupado) esperarLivre();
   }
@@ -2337,7 +2345,6 @@
     const h = new Date().getHours();
     $('vazio-titulo').textContent = `${h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite'}! Como posso ajudar?`;
     for (const b of document.querySelectorAll('.atalho[data-pedido]')) b.addEventListener('click', () => escreverPedido(b.dataset.pedido));
-    if (!cartaoDaChave) arrumarVazio(false); // com a chave já guardada, só os atalhos dela (o comum.js mostra tudo o que é da versão web)
   }
 
   // ---------------------------------------------------------------------------

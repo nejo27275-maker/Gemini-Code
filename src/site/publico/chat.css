@@ -256,6 +256,9 @@ button.link-lateral:hover { background: var(--superficie); }
 
 /* ---- vazio: a conversa que ainda não começou ---- */
 .vazio { max-width: 620px; margin: clamp(8px, 7vh, 84px) auto 0; text-align: center; padding: 0 4px 12px; }
+/* invisível até o chat.js saber o que mostrar (há uma conversa? falta a chave?): nada aparece para depois pular. Na versão
+   web, quem chega pela primeira vez já a vê pronta (webCommands.js, primeiraVisita; "ja-veio" é do web-inicio.js) */
+.vazio:not([data-pronto]), .ja-veio .vazio[data-pronto="visita"] { visibility: hidden; }
 .vazio-orbe { margin: 0 auto 18px; }
 .vazio h2 { margin: 0 0 8px; font-size: clamp(22px, 5.6vw, 30px); line-height: 1.2; letter-spacing: -0.02em; }
 .vazio p { margin: 0 auto 18px; max-width: 520px; color: var(--texto-2); }

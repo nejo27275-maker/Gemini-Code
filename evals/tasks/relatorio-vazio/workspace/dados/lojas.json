@@ -1,0 +1,22 @@
+[
+  {
+    "id": "centro",
+    "nome": "Centro"
+  },
+  {
+    "id": "praia",
+    "nome": "Praia Grande"
+  },
+  {
+    "id": "serra",
+    "nome": "Serra"
+  },
+  {
+    "id": "norte",
+    "nome": "Zona Norte"
+  },
+  {
+    "id": "ilha",
+    "nome": "Ilha"
+  }
+]

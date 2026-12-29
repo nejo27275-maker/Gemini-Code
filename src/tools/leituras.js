@@ -41,7 +41,7 @@ function juntar(partes, total) {
 
 /**
  * Guarda a impressão digital do conteúdo que o agente acabou de ler ou gravar. `parte` ({ de, ate, total }): só essas linhas
- * apareceram para ele. Nunca lança.
+ * apareceram para ele (`ate` menor que `de`: nem uma linha inteira). Nunca lança.
  */
 function registrar(caminho, conteudo, parte) {
   try {
@@ -50,7 +50,8 @@ function registrar(caminho, conteudo, parte) {
     const antes = vistos.get(k);
     const mesmo = antes && antes.digital === d;
     if (!parte || (mesmo && antes.partes === null)) { guardar(k, { digital: d, partes: null }); return; }
-    guardar(k, { digital: d, partes: juntar([...(mesmo ? antes.partes : []), [parte.de, parte.ate]], parte.total) });
+    const vista = parte.ate >= parte.de ? [[parte.de, parte.ate]] : [];
+    guardar(k, { digital: d, partes: juntar([...(mesmo ? antes.partes : []), ...vista], parte.total) });
   } catch { /* o registro nunca impede a leitura nem a gravação */ }
 }
 

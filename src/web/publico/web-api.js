@@ -2805,6 +2805,20 @@
     }
   }
 
+  // v0.112.0: o chat e o modo voz ficam prontos antes de o resto chegar (as outras IAs, as ferramentas, os aliados:
+  // webCommands.js, DEPOIS_DA_PAGINA). Quem precisa dele espera aqui: o DOMContentLoaded vem depois do último script.
+  let chegando = null;
+  if (typeof document === 'object' && document && (document.readyState === 'loading' || document.readyState === 'interactive')) {
+    chegando = new Promise((ok) => { document.addEventListener('DOMContentLoaded', ok, { once: true }); window.addEventListener('load', ok, { once: true }); })
+      .then(() => { chegando = null; });
+  }
+  /** Nada guardado neste navegador (nem a chave, nem a de outra IA, nem um aliado, nem uma conversa): a tela de começo não espera. */
+  async function primeiraVisita(est) {
+    if (est.guardada || (await historicoDaAba()).id) return false;
+    const [ias, aliados] = await Promise.all([B.dados.ler('ias-web'), B.dados.ler('aliados')]);
+    return !ias && !aliados;
+  }
+
   /**
    * Um pedido da página: `caminho` (/api/...), `corpo` (o objeto que iria em JSON) e `signal` (parar o pedido).
    * `aoProgresso(fração)` (v0.102.0): quanto do arquivo do /api/enviar já foi preparado (os quadros de um vídeo).
@@ -2820,6 +2834,7 @@
       const est = await B.cofre.estado();
       if (est.trancado) return json(423, { erro: 'o app está trancado: digite a senha do app', trancado: true });
       B.usou();
+      if (chegando && !(rota === '/api/historico' && await primeiraVisita(est))) await chegando;
       if (rota === '/api/historico') return await historicoDaPagina();
       // v0.105.0: a ajuda da IA no editor de automações (web-servicos.js); o chat comum segue aqui
       if (rota === '/api/conversa' && objeto(c.automacao) && window.GeminiWebServicos) { const r = await window.GeminiWebServicos.pedir(rota, c, signal); if (r) return r; }

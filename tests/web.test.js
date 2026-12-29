@@ -1202,10 +1202,17 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
     assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
     const scripts = scriptsDe(html);
-    assert.equal(scripts.length, html.split('<script').length - 1, `${nome}: nenhum script segura a página`);
+    // v0.112.0: na página do chat, um script de poucas linhas roda antes do primeiro desenho; nenhum outro segura a página
+    const comInicio = ['index.html', 'chat.html'].includes(nome);
+    assert.equal(html.split('<script id="inicio" src="/web-inicio.js"></script>').length - 1, comInicio ? 1 : 0, nome);
+    assert.equal(scripts.length, html.split('<script').length - 1 - (comInicio ? 1 : 0), `${nome}: nenhum script segura a página`);
     const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];
-    const motor = [...wc.MOTOR, ...proprio];
+    // v0.112.0: no chat e no modo voz, o que só se usa depois de tocar em alguma coisa vem depois da página
+    const depois = wc.COM_O_RESTO_DEPOIS.includes(nome) ? wc.DEPOIS_DA_PAGINA : [];
+    const motor = [...wc.MOTOR, ...proprio].filter((n) => !depois.includes(n));
     assert.deepEqual(scripts.slice(0, motor.length + 1), [...motor, 'comum.js'], `${nome}: o motor antes do comum.js`);
+    assert.deepEqual(scripts.slice(scripts.length - depois.length), [...depois], `${nome}: o resto no fim, na ordem`);
+    assert.deepEqual(proprio.filter((n) => !scripts.includes(n)), [], `${nome}: nada do motor dela ficou de fora`);
     assert.equal(new Set(scripts).size, scripts.length, `${nome}: nenhum script duas vezes (o segredos-nucleo do chat roda uma vez)`);
     assert.equal(scripts.includes('treino-web.js'), nome === 'treino.html', `${nome}: o treino do celular só na página do treino`);
     assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
@@ -1232,6 +1239,57 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   assert.throws(() => wc.paginaWeb('chat.html', chat.replace('<script src="/comum.js"></script>', '')), /não carrega o comum\.js uma vez/);
   assert.throws(() => wc.paginaWeb('chat.html', chat.replace('</head>', '<script src="/x.js"></script>\n</head>')), /carrega um script antes do comum\.js/);
   assert.deepEqual(wc.arquivosDaPagina('<script src="/a.js?v=1"></script><link rel="icon" href="/b.png#x"><link href="https://x.example/c.css"><script src="//evil.example/d.js"></script><a href="/e.html">'), ['a.js', 'b.png']);
+});
+
+// ---- v0.112.0: os arquivos sem os comentários ----
+test('os arquivos da versão web saem sem os comentários e com o mesmo código: cada palavra, na mesma linha, lida pelo leitor de JavaScript do Node', () => {
+  // o leitor do próprio Node só abre num processo com --expose-internals
+  const programa = `
+    const acorn = require('internal/deps/acorn/acorn/dist/acorn');
+    const wc = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'webCommands.js'))});
+    const inteiros = wc.arquivosDaWeb({ inteiros: true }); const enxutos = wc.arquivosDaWeb();
+    const palavras = (js) => { const l = []; for (const t of acorn.tokenizer(js, { ecmaVersion: 'latest', locations: true })) l.push(t.loc.start.line + ' ' + t.type.label + ' ' + js.slice(t.start, t.end)); return l; };
+    const r = { arquivos: 0, diferentes: [], antes: 0, depois: 0, comComentario: [] };
+    for (const nome of Object.keys(inteiros)) {
+      if (!/\\.js$/.test(nome) || nome === 'sw.js') continue; // o sw.js leva o resumo dos outros arquivos: muda junto com eles
+      const a = String(inteiros[nome]); const b = String(enxutos[nome]);
+      const x = palavras(a); const y = palavras(b); const k = x.findIndex((p, i) => p !== y[i]);
+      if (k >= 0 || x.length !== y.length) r.diferentes.push([nome, x[k], y[k]]);
+      const comentarios = []; acorn.parse(b, { ecmaVersion: 'latest', onComment: (bloco, texto) => { if (!bloco || texto[0] !== '!') comentarios.push(texto); } });
+      if (comentarios.length) r.comComentario.push([nome, comentarios[0]]);
+      r.arquivos++; r.antes += a.length; r.depois += b.length;
+    }
+    palavras(String(enxutos['sw.js'])); console.log(JSON.stringify(r));`;
+  const saida = require('child_process').spawnSync(process.execPath, ['--expose-internals', '-e', programa], { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 26, env: { ...process.env, NODE_OPTIONS: '' } });
+  assert.equal(saida.status, 0, saida.stderr);
+  const r = JSON.parse(saida.stdout);
+  assert.ok(r.arquivos > 80, `${r.arquivos} arquivos`);
+  assert.deepEqual(r.diferentes, []);
+  assert.deepEqual(r.comComentario.map(([nome]) => nome), ['estudo-gamer.js', 'missao-saber.js'], 'só os dois apps de estudo, que são outros projetos e vão como estão');
+  assert.ok(r.depois < r.antes * 0.9, `${r.antes} → ${r.depois}`);
+});
+
+test('tirar os comentários: textos, crases, expressões regulares e divisões ficam; o que ele não sabe ler é erro', () => {
+  const { enxugarJs: js, enxugarCss: css, enxugar } = require('../src/web/enxugar');
+  for (const [antes, depois] of [
+    ['  a = 1; // fim\n    b();\n', 'a = 1;\nb();\n'],
+    ['x = "// não é" + \'/* nem isto */\'; // é', 'x = "// não é" + \'/* nem isto */\';'],
+    ['a/* no meio */b; a /* no meio */ + b', 'a b; a  + b'],
+    ['a /* de\nduas */ b', 'a\nb'],
+    ['/*! licença */\nx();', '/*! licença */\nx();'],
+    ['r = /[/]\\/\\/*/g; // regex', 'r = /[/]\\/\\/*/g;'],
+    ['x = a / b / c; // conta', 'x = a / b / c;'],
+    ['if (x) /"/.test(y); // regex', 'if (x) /"/.test(y);'],
+    ['z = (a) / 2; q = i++ / 2; // divisões', 'z = (a) / 2; q = i++ / 2;'],
+    ['return /"/.test(x) // "', 'return /"/.test(x)'],
+    ['o.return / 2 // "', 'o.return / 2'],
+    ['`a ${b /* fora */ + `c // ${d} "`} // dentro\n  recuo que conta`; // fora', '`a ${b  + `c // ${d} "`} // dentro\n  recuo que conta`;'],
+  ]) assert.equal(js(antes), depois, antes);
+  for (const ruim of ['x = 1; /* sem fim', '`sem fim ${a', 'a(1))', 'f(() => {', 'x = /sem fim\n']) assert.throws(() => js(ruim), /enxugar:/, ruim);
+  assert.equal(css('/* cor */\n.a {\n  content: "/* fica */";\n\n  color: red; /* x */\n}\n/*! licença */\n'), '.a {\ncontent: "/* fica */";\ncolor: red;\n}\n/*! licença */\n');
+  assert.throws(() => css('.a {} /* sem fim'), /sem fim/);
+  const png = Buffer.from([137, 80, 78, 71]);
+  assert.equal(enxugar('icone.png', png), png, 'o que não é código não muda');
 });
 
 test('o vercel.json do repositório é o da versão web (site estático, endereços sem ".html", os mesmos cabeçalhos)', () => {
@@ -1546,7 +1604,8 @@ test('v0.107.0: na versão web, o que é só dela já vem à mostra na página (
   assert.match(doSite, / data-so-web hidden/, 'no site do celular, escondido desde o começo');
   for (const [nome, html] of Object.entries(ARQUIVOS_WEB)) {
     if (!nome.endsWith('.html')) continue;
-    assert.ok(!/data-so-web[^>]*\shidden/.test(String(html)), nome);
+    // (um atalho do começo do chat, com data-quando, só aparece quando a chave existe: quem decide é o chat.js)
+    for (const tag of String(html).match(/<[^>]*\sdata-so-web[^>]*>/g) || []) assert.ok(!/\shidden/.test(tag) || tag.includes('data-quando='), `${nome}: ${tag}`);
   }
   assert.match(String(ARQUIVOS_WEB['index.html']), /<button class="sugestao" type="button" data-so-web>Explique como funciona a energia solar</);
   assert.match(String(ARQUIVOS_WEB['web-paginas.css']), /\[data-so-celular\] \{\s*display: none !important;/);

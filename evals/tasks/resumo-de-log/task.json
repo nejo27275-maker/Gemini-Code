@@ -1,0 +1,7 @@
+{
+  "titulo": "Escrever um programa que resume um registro de acessos",
+  "capacidade": "escrever um programa que lida com dados sujos",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "Crie resumo.js. O comando node resumo.js acesso.log lê o registro de acessos (uma linha por acesso, como em acesso.log) e escreve no stdout um JSON com: total (quantos acessos), erros (quantos com status 500 ou mais) e lentos (os 3 caminhos com o maior tempo médio, do maior para o menor, cada um como { \"caminho\": \"/x\", \"media\": 123 }, com a média arredondada para um número inteiro). Um caminho é contado sem o que vem depois do \"?\". As linhas que não seguem o formato são ignoradas. Se o arquivo não existir, o programa escreve uma mensagem no stderr, nada no stdout, e termina com o código 2."
+}

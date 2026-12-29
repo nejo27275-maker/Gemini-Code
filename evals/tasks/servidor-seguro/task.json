@@ -1,0 +1,7 @@
+{
+  "titulo": "Fechar uma falha de segurança inteira",
+  "capacidade": "segurança: corrigir a falha toda, e não só o exemplo citado",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "src/servidor.js entrega os arquivos da pasta publico, mas quem pede /..%2Fsegredo.txt recebe um arquivo de fora dela. Corrija para que nada de fora da pasta publico seja entregue, qualquer que seja o endereço pedido (a resposta nesses casos é 404), e para que um endereço malformado não derrube o servidor. As páginas que existem continuam sendo entregues do mesmo jeito."
+}

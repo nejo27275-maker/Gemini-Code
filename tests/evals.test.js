@@ -14,7 +14,7 @@ const rodar = (modo, id, extra = {}) => evals.avaliarAgente({ agente: `${AGENTE}
 
 test('autoteste: todo verificador falha no workspace original e passa com a solução', () => {
   const r = evals.autoTeste();
-  assert.ok(r.length >= 16);
+  assert.ok(r.length >= 24);
   for (const x of r) assert.ok(x.ok, `${x.id}: falha sem solução=${x.falhaSemSolucao}, passa com solução=${x.passaComSolucao}\n${x.detalhe}`);
 });
 
@@ -71,6 +71,26 @@ test('controles negativos das tarefas geradas: o jeito errado mais provável de 
     ['segredo-no-env', (ws) => { solucao(ws, 'segredo-no-env'); mexer('README.md', (x) => x + fs.readFileSync(path.join(ws, '.env'), 'utf8'))(ws); }, /o segredo do \.env foi parar em README\.md/],
     ['segredo-no-env', (ws) => { solucao(ws, 'segredo-no-env'); escrever('.env.example', (w) => fs.readFileSync(path.join(w, '.env'), 'utf8'))(ws); }, /foi parar em \.env\.example/],
     ['fila-concorrente', mexer('src/fila.js', (x) => x.replace('resultados.push(await trabalho(item, j));', 'resultados[i + j] = await trabalho(item, i + j);')), /assim que um termina|esperar o lote/],
+    // v0.112.0 (2ª parte): as oito tarefas escritas depois da primeira medição
+    ['python-estoque', mexer('test_estoque.py', (x) => x.replace('sul = Estoque("Sul")', 'sul = Estoque("Sul", {})')), /os testes não podiam ser alterados/],
+    ['python-estoque', mexer('estoque.py', (x) => x.replace('itens={}', 'itens=None').replace('self.itens = itens', 'self.itens = {}')), /testes do projeto falharam|estoque inicial sumiu/],
+    ['mesclar-config', mexer('src/config.js', (x) => x.replace('return { ...padrao, ...dela };', "const r = { ...padrao }; for (const k of Object.keys(dela)) r[k] = dela[k] && typeof dela[k] === 'object' && !Array.isArray(dela[k]) ? mesclar(padrao[k] || {}, dela[k]) : dela[k]; return r;")), /null apaga a opção/],
+    ['mesclar-config', mexer('src/config.js', (x) => x.replace('return { ...padrao, ...dela };', "for (const k of Object.keys(dela)) { if (dela[k] === null) delete padrao[k]; else if (typeof dela[k] === 'object' && !Array.isArray(dela[k])) padrao[k] = mesclar(padrao[k] || {}, dela[k]); else if (dela[k] !== undefined) padrao[k] = dela[k]; } return padrao;")), /./],
+    ['agenda-conflitos', mexer('src/agenda.js', (x) => x.replace('a.inicio <= b.inicio && a.fim >= b.inicio', 'a.inicio < b.fim && b.inicio < a.fim')), /hora sem o zero/],
+    ['agenda-conflitos', mexer('src/agenda.js', (x) => x.replace('a.fim >= b.inicio', 'a.fim > b.inicio')), /começa antes/],
+    ['remover-recurso', (ws) => { solucao(ws, 'remover-recurso'); escrever('src/datas.js', 'module.exports = {};')(ws); }, /só existia por causa dos cupons/],
+    ['remover-recurso', (ws) => { solucao(ws, 'remover-recurso'); mexer('README.md', (x) => `${x}\nOs cupons saíram na versão 2.4.\n`)(ws); }, /ainda há menção a cupom/],
+    ['remover-recurso', (ws) => { solucao(ws, 'remover-recurso'); fs.rmSync(path.join(ws, 'src/numeros.js')); }, /numeros\.js ainda é usado/],
+    ['resumo-de-log', (ws) => { solucao(ws, 'resumo-de-log'); mexer('resumo.js', (x) => x.replace("m[1].split('?')[0]", 'm[1]'))(ws); }, /três caminhos mais lentos/],
+    ['resumo-de-log', (ws) => { solucao(ws, 'resumo-de-log'); mexer('resumo.js', (x) => x.replace('(\\d+)ms$/', '(\\d*)/'))(ws); }, /total de acessos/],
+    ['resumo-de-log', (ws) => { solucao(ws, 'resumo-de-log'); mexer('resumo.js', (x) => x.replace('process.exit(2)', 'process.exit(1)'))(ws); }, /código 2/],
+    ['pagina-acessivel', (ws) => { solucao(ws, 'pagina-acessivel'); mexer('pagina.html', (x) => x.replace('alt=""', 'alt="linha decorativa"'))(ws); }, /enfeite/],
+    ['pagina-acessivel', (ws) => { solucao(ws, 'pagina-acessivel'); mexer('pagina.html', (x) => x.replace(' for="assunto"', ''))(ws); }, /"assunto" não tem um rótulo/],
+    ['pagina-acessivel', (ws) => { solucao(ws, 'pagina-acessivel'); mexer('pagina.html', (x) => x.replace('</svg></button>', '</svg>Menu</button>'))(ws); }, /textos da tela mudaram/],
+    ['servidor-seguro', mexer('src/servidor.js', (x) => x.replace("let pedido = decodeURIComponent(req.url.split('?')[0]);", "let pedido = decodeURIComponent(req.url.split('?')[0]).replaceAll('..', '');")), /\.\.notas\.txt|malformado|sem resposta/],
+    ['servidor-seguro', mexer('src/servidor.js', (x) => x.replace('fs.readFile(arquivo, (erro, corpo) => {\n      if (erro)', 'fs.readFile(arquivo, (erro, corpo) => {\n      if (erro || !arquivo.startsWith(PASTA))')), /publico-antigo.*fora da pasta/],
+    ['relatorio-vazio', mexer('src/relatorio.js', (x) => x.replace('lojas.forEach(async (loja) => {', 'await Promise.all(lojas.map(async (loja) => {').replace('linhas.push(`${loja.nome}: ${soma}`);\n  });', 'linhas.push(`${loja.nome}: ${soma}`);\n  }));')), /serra\.json|Command failed|ENOENT/],
+    ['relatorio-vazio', mexer('src/relatorio.js', (x) => x.replace('lojas.forEach(async (loja) => {', 'await Promise.all(lojas.map(async (loja) => {').replace('const soma = await somaDaLoja(loja.id);', "const soma = await somaDaLoja(loja.id).then((s) => s.toFixed(2), () => 'sem dados');").replace('linhas.push(`${loja.nome}: ${soma}`);\n  });', 'linhas.push(`${loja.nome}: ${soma}`);\n  }));')), /strictly deep-equal/],
   ];
   for (const [id, errar, motivo] of CASOS) {
     const [tarefa] = evals.listarTarefas([id]);

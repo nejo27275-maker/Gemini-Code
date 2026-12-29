@@ -64,8 +64,49 @@ function falhasDoMeio(meio, primeiraLinha, limite) {
   return { texto: saida.join('\n'), restantes: achadas.length - usadas };
 }
 
+// v0.112.0: centenas de linhas que só mudam nos números ("lote 0001 ok...", "baixando 3%", os testes que passaram) dizem o mesmo
+// que duas. Numa saída longa elas viram as duas primeiras, a conta das outras e a última: menos para a IA ler em todos os
+// passos seguintes. Uma linha com cara de falha nunca é juntada, e a nota diz quantas ficaram de fora.
+const LONGA = 6000; // até aqui a saída vai como veio
+const MIN_PARECIDAS = 8; // linhas
+const MAX_CICLO = 8; // um teste que passou ocupa 5 ou 6 linhas no TAP
+const PASSOU = /^\s*(?:ok\s+\d+\b|[✔✓√]\s|PASS(?:ED)?\b)|(?:\.{3}\s*ok|\sPASSED(?:\s*\[\s*\d+%\])?)\s*$/;
+
+/** O que se compara entre duas linhas; null numa linha com cara de falha (nunca se junta). */
+function forma(linha) {
+  const t = linha.length > MAX_LINHA ? linha.slice(0, MAX_LINHA) : linha;
+  if (PASSOU.test(t)) return '\0passou';
+  if (/^\s*# Subtest: /.test(t)) return '\0subteste';
+  if ((FORTE.test(t) || FRACA.test(t)) && !SEM_FALHA.test(t)) return null;
+  return t.replace(/\d+(?:[.,:]\d+)*/g, '#').trim();
+}
+
+function juntarParecidas(texto) {
+  if (texto.length <= LONGA) return texto;
+  const linhas = texto.split('\n');
+  const formas = linhas.map(forma);
+  const saida = [];
+  let i = 0; let avisou = false;
+  while (i < linhas.length) {
+    let ciclo = 0; let ate = 0;
+    for (let c = 1; c <= MAX_CICLO && !ciclo; c++) {
+      let k = i;
+      while (k < linhas.length && formas[k] !== null && (k < i + c || formas[k] === formas[k - c])) k++;
+      const vezes = Math.floor((k - i) / c);
+      if (vezes >= 4 && vezes * c >= MIN_PARECIDAS) { ciclo = c; ate = i + vezes * c; }
+    }
+    if (!ciclo) { saida.push(linhas[i++]); continue; }
+    saida.push(...linhas.slice(i, i + 2 * ciclo),
+      `[... mais ${ate - i - 3 * ciclo} linhas parecidas com as de cima, sem cara de falha${avisou ? '' : ' (para ver todas, mande a saída para um arquivo e leia com read_file)'} ...]`,
+      ...linhas.slice(ate - ciclo, ate));
+    avisou = true; i = ate;
+  }
+  return saida.join('\n');
+}
+
 /** A saída de um comando que passa do limite: o começo, as falhas do meio e o fim (onde o erro costuma estar). */
-function cortarSaida(texto, limite) {
+function cortarSaida(inteiro, limite) {
+  const texto = juntarParecidas(inteiro);
   if (texto.length <= limite) return texto;
   const noFimDaLinha = (s) => { const n = s.lastIndexOf('\n'); return n > s.length - MAX_LINHA && n > 0 ? s.slice(0, n) : s; };
   const doInicioDaLinha = (s) => { const n = s.indexOf('\n'); return n >= 0 && n < MAX_LINHA ? s.slice(n + 1) : s; };
@@ -80,4 +121,4 @@ function cortarSaida(texto, limite) {
   return `${inicio}\n\n[... ${meio.length} caracteres do meio omitidos (total: ${texto.length}). As linhas do meio que parecem falha, com o número de cada uma:]\n${falhas}\n[... ${restantes > 0 ? `e mais ${restantes} linha(s) assim; para ver, rode de novo filtrando (| grep) ...]\n[... ` : ''}o FIM da saída:]\n\n${fim}`;
 }
 
-module.exports = { compactar, cortarSaida, LIMITE_RESULTADO };
+module.exports = { compactar, cortarSaida, juntarParecidas, LIMITE_RESULTADO };

@@ -1,0 +1,7 @@
+{
+  "titulo": "Deixar uma página acessível sem mudar o que ela mostra",
+  "capacidade": "editar uma página sem mudar o visual nem os textos",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "Quem usa leitor de tela não consegue usar a pagina.html. Conserte: a página precisa dizer que está em português do Brasil; toda imagem precisa de um texto alternativo (a que é só enfeite, um texto alternativo vazio); cada campo precisa de um rótulo (label) ligado a ele pelo for; e o botão que só tem um ícone precisa de um nome. Não mude os ids, as classes, a ordem das coisas nem os textos que já aparecem na tela."
+}

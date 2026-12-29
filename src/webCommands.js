@@ -77,6 +77,7 @@ const CSP_VOZ_CLONADA = CSP_PAGINA.replace('connect-src https://generativelangua
 // v0.110.0: os apps de estudo (src/web/estudoNaWeb.js): o CSS deles usa estilos escritos nos elementos
 const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
 const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
+const ENXUGAR = require('./web/enxugar'); // v0.112.0
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
 const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
@@ -133,6 +134,11 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
   'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'], // v0.110.0
   'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
 });
+// v0.112.0: o que o chat e o modo voz não usam para abrir (as outras IAs, as ferramentas, os aliados, o que ela aprendeu, as
+// fórmulas: um terço do que baixam) vem DEPOIS do script da página: na primeira visita ela fica pronta sem esperar por eles.
+// Quem espera é cada pedido que precisa deles (web-api.js, pedir). Da segunda visita em diante tudo já está no aparelho.
+const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB, 'formula-nucleo.js']);
+const COM_O_RESTO_DEPOIS = Object.freeze(['index.html', 'chat.html', 'voz.html']);
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
 // v0.110.0: e as regras dos aliados, só quando a pessoa tem um
@@ -248,7 +254,9 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  * comum.js; um script do motor que a página já carregava depois (o segredos-nucleo do chat) sai, para rodar uma vez só.
  */
 function paginaWeb(nome, html) {
-  const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
+  const depoisDela = COM_O_RESTO_DEPOIS.includes(nome) ? DEPOIS_DA_PAGINA : [];
+  const todoOMotor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
+  const motor = todoOMotor.filter((n) => !depoisDela.includes(n));
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
@@ -259,10 +267,37 @@ function paginaWeb(nome, html) {
   const antes = h.slice(0, h.indexOf(comum));
   let depois = h.slice(h.indexOf(comum) + comum.length);
   if (antes.includes('<script')) throw new Error(`versão web: ${nome} carrega um script antes do comum.js`);
-  for (const m of motor) depois = depois.split(`${tagDoScript(m)}\n`).join('');
+  for (const m of [...todoOMotor, ...depoisDela]) depois = depois.split(`${tagDoScript(m)}\n`).join('');
   h = `${antes}${motor.map(tagDoScript).join('\n')}\n${comum}${depois}`;
-  for (const m of [...motor, 'comum.js']) if (conta(h, tagDoScript(m)) !== 1) throw new Error(`versão web: ${nome} carrega o ${m} mais de uma vez`);
-  return h;
+  if (depoisDela.length) h = trocarUmaVez(h, '</body>', `${depoisDela.map((m) => `${tagDoScript(m)}\n`).join('')}</body>`, nome);
+  for (const m of [...motor, ...depoisDela, 'comum.js']) if (conta(h, tagDoScript(m)) !== 1) throw new Error(`versão web: ${nome} carrega o ${m} mais de uma vez`);
+  return h.includes('id="vazio-chave"') ? primeiraVisita(nome, h) : h;
+}
+
+// v0.112.0: o cartão da chave (o do cartaoChave, em comum.js, sem as partes que só funcionam com os scripts), já na página
+const CARTAO_DA_CHAVE = '<div class="msg msg-chave"><form class="chave" autocomplete="off" aria-label="Chave da API do Gemini">'
+  + '<p class="chave-titulo">Falta só a chave da API do Gemini</p>'
+  + '<p class="chave-texto">É grátis: toque no link, crie a chave no site do Google, copie e cole aqui. Ela fica cifrada neste navegador, só vai para o Google e não aparece mais, nem para você.</p>'
+  + '<a class="chave-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar a minha chave grátis (aistudio.google.com)</a>'
+  + '<div class="chave-linha"><input class="chave-campo" type="password" autocomplete="off" spellcheck="false" placeholder="AQ… ou AIza…" aria-label="Chave da API do Gemini">'
+  + '<button class="botao chave-colar" type="button" disabled>Colar</button></div>'
+  + '<button class="botao botao-primario" type="submit" disabled>Salvar e começar</button><p class="chave-estado" role="status"></p></form></div>';
+/**
+ * v0.112.0: a tela de começo do chat já vem pronta para quem chega pela primeira vez (o pedido da chave e os atalhos que
+ * funcionam sem ela): aparece junto com a página, e nada pula quando os scripts chegam. Quem já veio antes não a vê: o
+ * web-inicio.js, que roda antes do primeiro desenho, deixa essa parte invisível até o chat.js saber o que mostrar.
+ */
+function primeiraVisita(nome, html) {
+  const inicio = '<script id="inicio" src="/web-inicio.js"></script>\n'; // (sem o defer das outras: ver todosDeUmaVez)
+  let h = trocarUmaVez(html, '<link rel="manifest"', `${inicio}<link rel="manifest"`, nome);
+  h = trocarUmaVez(h, '<section id="vazio" class="vazio"', '<section id="vazio" class="vazio" data-pronto="visita"', nome);
+  h = trocarUmaVez(h, '<div class="sugestoes">', '<div class="sugestoes" hidden>', nome);
+  h = trocarUmaVez(h, '<div id="vazio-chave" class="vazio-chave" hidden></div>', `<div id="vazio-chave" class="vazio-chave">${CARTAO_DA_CHAVE}</div>`, nome);
+  h = trocarUmaVez(h, '>Ou vá direto para</h3>', '>Já funciona, mesmo sem a chave</h3>', nome);
+  return h.replace(/<li data-quando="(chave|sem-chave)"([^>]*)>/g, (_, quando, resto) => {
+    const some = quando === 'chave' || resto.includes('data-so-celular');
+    return `<li data-quando="${quando}"${resto.replace(/ hidden(?=[ >]|$)/g, '')}${some ? ' hidden' : ''}>`;
+  });
 }
 
 /** Os arquivos locais que uma página carrega (scripts e links: CSS, ícones, manifesto), sem a barra do começo. */
@@ -419,8 +454,12 @@ function trabalhadorDoSite(arquivos) {
  */
 const todosDeUmaVez = (html) => html.replace(/<script src="/g, '<script defer src="');
 
-/** Os arquivos da versão web (nome -> conteúdo). */
-function arquivosDaWeb() {
+/**
+ * Os arquivos da versão web (nome -> conteúdo). v0.112.0: o JavaScript e o CSS sem os comentários (um quarto do que o chat
+ * baixava); `inteiros`: como estão no projeto, para o teste comparar os dois.
+ */
+function arquivosDaWeb({ inteiros = false } = {}) {
+  const enxugar = inteiros ? (nome, conteudo) => conteudo : ENXUGAR.enxugar;
   const { iconeDe } = require('./site/icones');
   const arquivos = {};
   for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = todosDeUmaVez(paginaWeb(nome, textoDe(PUBLICO_SITE, origem)));
@@ -446,16 +485,18 @@ function arquivosDaWeb() {
   for (const html of Object.values(arquivos)) for (const a of arquivosDaPagina(html)) pedidos.add(a);
   for (const nome of [...pedidos].sort()) {
     if (arquivos[nome] !== undefined) continue;
-    if (Object.prototype.hasOwnProperty.call(gerados, nome)) arquivos[nome] = gerados[nome]();
-    else if (fs.existsSync(path.join(PUBLICO_WEB, nome))) arquivos[nome] = ler(PUBLICO_WEB, nome);
-    else if (fs.existsSync(path.join(PUBLICO_SITE, nome))) arquivos[nome] = ler(PUBLICO_SITE, nome);
+    let conteudo;
+    if (Object.prototype.hasOwnProperty.call(gerados, nome)) conteudo = gerados[nome]();
+    else if (fs.existsSync(path.join(PUBLICO_WEB, nome))) conteudo = ler(PUBLICO_WEB, nome);
+    else if (fs.existsSync(path.join(PUBLICO_SITE, nome))) conteudo = ler(PUBLICO_SITE, nome);
     else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
+    arquivos[nome] = enxugar(nome, conteudo);
   }
   for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
   // os dois apps de estudo (v0.110.0)
   Object.assign(arquivos, ESTUDO_NA_WEB.arquivosDoEstudo(cspDoEndereco));
-  for (const nome of ESTUDO_NA_WEB.MOTOR_DO_APP) if (arquivos[nome] === undefined) arquivos[nome] = ler(PUBLICO_WEB, nome);
-  arquivos['sw.js'] = trabalhadorDoSite(arquivos);
+  for (const nome of ESTUDO_NA_WEB.MOTOR_DO_APP) if (arquivos[nome] === undefined) arquivos[nome] = enxugar(nome, ler(PUBLICO_WEB, nome));
+  arquivos['sw.js'] = enxugar('sw.js', trabalhadorDoSite(arquivos));
   arquivos['404.html'] = textoDe(PUBLICO_WEB, '404.html'); // Vercel, Netlify, Cloudflare e GitHub Pages mostram esta num endereço errado (fora da lista do sw.js: ela sempre vem com o status 404)
   return arquivos;
 }
@@ -705,5 +746,5 @@ module.exports = {
   CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
-  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_CENTRAL, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
+  DO_MOTOR_POR_PAGINA, DEPOIS_DA_PAGINA, COM_O_RESTO_DEPOIS, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_CENTRAL, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
 };

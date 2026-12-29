@@ -2,6 +2,7 @@
 // as coisas e não gasta um passo listando pastas. Só nomes (nunca o conteúdo), só numa pasta que é um projeto (tem um
 // package.json, um .git, um pyproject.toml...), nunca na pasta pessoal: o nome de um arquivo da pessoa não sai do aparelho sem
 // motivo. Pastas geradas (node_modules, dist...), escondidas e nomes de segredo ficam de fora; um atalho não é seguido.
+// Roda no começo de toda conversa: o disco só é consultado por PASTA mostrada (no máximo MAX_PASTAS), nunca por arquivo.
 'use strict';
 
 const fs = require('fs');
@@ -24,31 +25,40 @@ const limpo = (nome) => String(nome).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' '
 
 const ordem = (nome) => { const i = PRIMEIRO.indexOf(nome.toLowerCase()); return i < 0 ? PRIMEIRO.length : i; };
 
+/** As pastas que a IA não lê nem grava (as conversas, a saúde, o cofre...): nem o nome do que há nelas vai. */
+function pastasFechadas() {
+  const { SECRET_DIRS, PROTECTED_DIRS } = require('./config');
+  return [...new Set([...SECRET_DIRS, ...PROTECTED_DIRS])].map(require('./caminhos').resolvedorDeUmaVez());
+}
+
 function listar(pasta, { ehSegredo }) {
   let entradas;
   try { entradas = fs.readdirSync(pasta, { withFileTypes: true }); } catch { return null; }
   const pastas = []; const arquivos = [];
   for (const e of entradas) {
-    if (e.name.startsWith('.') || ehSegredo(path.join(pasta, e.name))) continue;
+    if (e.name.startsWith('.') || ehSegredo(e.name)) continue;
     if (e.isDirectory()) { if (!GERADAS.has(e.name.toLowerCase())) pastas.push(e.name); } else if (e.isFile()) arquivos.push(e.name);
   }
   return { pastas: pastas.sort((a, b) => ordem(a) - ordem(b) || (a < b ? -1 : 1)), arquivos: arquivos.sort() };
 }
 
 /** @returns {string} '' quando a pasta não é um projeto; senão uma linha por pasta ("src/: a.js, b.js, tools/") */
-function arvore(cwd, { casa = require('./config').pastaDoUsuario(), ehSegredo = require('./tools/protectedPaths').isSecret } = {}) {
+function arvore(cwd, { casa = require('./config').pastaDoUsuario(), ehSegredo = require('./tools/protectedPaths').isSecretName, fechadas = pastasFechadas() } = {}) {
   const raiz = path.resolve(cwd);
   if (raiz === path.resolve(casa) || raiz === path.parse(raiz).root) return '';
   let nomes;
   try { nomes = fs.readdirSync(raiz); } catch { return ''; }
   if (!nomes.some((n) => MARCADORES.includes(n) || /\.(?:slnx?|csproj)$/i.test(n))) return '';
+  const { caminhoReal, dentroDe } = require('./caminhos');
+  const real = caminhoReal(raiz);
   const linhas = []; let tamanho = 0; let restantes = 0;
   const fila = [{ rel: '', nivel: 1 }];
   while (fila.length) {
+    if (linhas.length >= MAX_PASTAS) { restantes += fila.length; break; } // o resto nem é lido
     const { rel, nivel } = fila.shift();
+    if (fechadas.some((d) => dentroDe(path.join(real, rel), d))) continue;
     const l = listar(path.join(raiz, rel), { ehSegredo });
     if (!l || (!l.pastas.length && !l.arquivos.length)) continue;
-    if (linhas.length >= MAX_PASTAS) { restantes++; continue; }
     const itens = [...l.pastas.map((n) => `${limpo(n)}/`), ...l.arquivos.map(limpo)];
     const cabem = rel ? MAX_POR_PASTA : MAX_NA_RAIZ;
     const linha = `${rel ? `${rel.split(path.sep).map(limpo).join('/')}/` : './'}: ${itens.slice(0, cabem).join(', ')}${itens.length > cabem ? ` ... e mais ${itens.length - cabem}` : ''}`;

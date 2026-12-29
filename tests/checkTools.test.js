@@ -17,7 +17,7 @@ const trust = require('../src/trust');
 config.saveConfig({ confirmShell: false });
 
 const checkTools = require('../src/tools/checkTools');
-const { detectarComandos, execute } = checkTools;
+const { detectarComandos, execute, projetoDe } = checkTools;
 const prompt = require('../src/ui/prompt');
 
 function pastaTemp() {
@@ -96,6 +96,7 @@ test('unittest na pasta tests roda de verdade; um programa que falta não vira e
 
   // sem o programa: "ignorado", e nunca "tudo passou"
   const semGo = pastaTemp(); fs.writeFileSync(path.join(semGo, 'mix.exs'), '');
+  trust.definir(semGo, 'confiar'); // (no Windows e no Mac não há sandbox: sem ninguém aprovando, só um projeto confiado roda)
   const caminho = process.env.PATH; const ask = prompt.ask;
   process.env.PATH = pastaTemp(); prompt.ask = async () => 's'; checkTools.sessao.confirmado = false;
   let saida;
@@ -132,6 +133,35 @@ test('run_checks avisa quando não reconhece nenhum marcador', async () => {
   try { resultado = await execute('run_checks', { cwd: dir }); }
   finally { process.chdir(cwdAntes); }
   assert.match(resultado, /Nenhum comando de teste\/lint reconhecido/);
+});
+
+test('a pasta do projeto: a mais próxima com testes, sem sair da pasta em que a pessoa está (v0.112.0)', () => {
+  const raiz = path.resolve('/p'); const app = path.join(raiz, 'app');
+  const acha = (pasta, com, de = raiz) => projetoDe(pasta, de, (p) => (com.includes(p) ? [{}] : []));
+  assert.equal(acha(path.join(app, 'src', 'x'), [app, raiz]), app);
+  assert.equal(acha('app/src', [raiz]), raiz, 'um caminho relativo é a partir da raiz');
+  assert.equal(acha(raiz, []), null);
+  assert.equal(acha(app, [path.resolve('/')]), null, 'nunca acima da raiz');
+  assert.equal(acha(path.resolve('/fora/src'), [path.resolve('/fora')]), null, 'fora da raiz, só a própria pasta');
+  assert.equal(acha(path.resolve('/fora'), [path.resolve('/fora')]), path.resolve('/fora'));
+  assert.equal(acha(path.resolve('/projeto2/src'), [path.resolve('/projeto2')], path.resolve('/projeto')), null, 'um nome que só começa igual é outra pasta');
+});
+
+test('run_checks numa subpasta sem testes roda os do projeto dela e diz isso; a confiança é a da pasta que roda (v0.112.0)', async () => {
+  const dir = fs.realpathSync(pastaTemp()); const cwdAntes = process.cwd();
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "require(\'fs\').writeFileSync(\'marcador.txt\', process.cwd())"' } }));
+  process.chdir(dir);
+  try {
+    trust.definir(dir, 'negar');
+    assert.match(await execute('run_checks', { cwd: 'src' }), /marcado como não confiável/);
+    assert.equal(fs.existsSync(path.join(dir, 'marcador.txt')), false);
+    trust.definir(dir, 'confiar');
+    const r = await execute('run_checks', { cwd: 'src' });
+    assert.ok(r.startsWith(`Todas as verificações passaram. (Em "src" não há testes: rodei os do projeto, em ${dir}.)`), r);
+    assert.equal(fs.readFileSync(path.join(dir, 'marcador.txt'), 'utf8'), dir);
+    assert.ok((await execute('run_checks', {})).startsWith('Todas as verificações passaram.\n'), 'na própria pasta, sem o aviso');
+  } finally { process.chdir(cwdAntes); }
 });
 
 test('run_checks erra com clareza quando o diretório não existe', async () => {

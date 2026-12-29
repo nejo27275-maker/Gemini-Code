@@ -92,15 +92,17 @@ test('turnos de outro projeto não são afetados; mantém no máximo MAX_TURNOS'
 
 test('arquivo grande demais é avisado, não apagado em silêncio', async () => {
   const proj = ambiente();
-  const g = path.join(proj, 'grande.bin');
-  fs.writeFileSync(g, Buffer.alloc(rewind.MAX_BYTES_ARQUIVO + 1, 1));
+  const g = path.join(proj, 'grande.txt');
+  fs.writeFileSync(g, `começo\n${'x'.repeat(79).concat('\n').repeat(Math.ceil(rewind.MAX_BYTES_ARQUIVO / 80))}`);
   rewind.iniciarTurno('g', { cwd: proj });
   await fileTools.execute('read_file', { path: g });
-  await fileTools.execute('write_file', { path: g, content: 'pequeno' });
+  // (v0.112.0: um arquivo que não cabe numa leitura só muda por trechos)
+  assert.match(await fileTools.execute('write_file', { path: g, content: 'pequeno' }), /sobrescrever apagaria o resto/);
+  assert.match(await fileTools.execute('edit_file', { path: g, old_string: 'começo\n', new_string: 'mudei\n' }), /^Editado:/);
   rewind.finalizarTurno();
   const r = rewind.desfazer({ cwd: proj });
   assert.equal(r.naoRastreados.length, 1);
-  assert.equal(fs.readFileSync(g, 'utf8'), 'pequeno');
+  assert.ok(fs.readFileSync(g, 'utf8').startsWith('mudei\n'));
 });
 
 test('fora de um turno, registrar() não faz nada e não lança', async () => {

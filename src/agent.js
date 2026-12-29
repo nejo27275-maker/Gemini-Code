@@ -263,9 +263,8 @@ const FERRAMENTAS_COM_FIM_IMPORTANTE = new Set(['run_shell', 'run_checks']);
 
 function cortarResultado(nomeFerramenta, texto) {
   // v0.33.0: saída de comando perde cores ANSI, barras de progresso e linhas repetidas antes do corte (menos tokens).
-  if (FERRAMENTAS_COM_FIM_IMPORTANTE.has(nomeFerramenta)) texto = outputCompact.compactar(texto);
+  if (FERRAMENTAS_COM_FIM_IMPORTANTE.has(nomeFerramenta)) return outputCompact.cortarSaida(outputCompact.compactar(texto), LIMITE_RESULTADO);
   if (texto.length <= LIMITE_RESULTADO) return texto;
-  if (FERRAMENTAS_COM_FIM_IMPORTANTE.has(nomeFerramenta)) return outputCompact.cortarSaida(texto, LIMITE_RESULTADO);
   return texto.slice(0, LIMITE_RESULTADO) + `\n\n[... resultado truncado: mostrando ${LIMITE_RESULTADO} de ${texto.length} caracteres]`;
 }
 
@@ -481,6 +480,7 @@ async function runOnce(userMessage, opts = {}) {
     pedido: userMessage,
     liberada: !dentroDeSubagente && cfg.conferirAoTerminar !== false && declarations.some((d) => d.name === 'run_checks'),
     revisar: cfg.conferirAoTerminar !== false,
+    regras: !dentroDeSubagente && cfg.conferirAoTerminar !== false && declarations.some((d) => d.name === 'run_shell'),
   });
   let revisao = null; // { bruto, tamanho }: a IA está conferindo o que mudou; a resposta final já está pronta
   // Executa UMA chamada e devolve o functionResponse correspondente.
@@ -610,8 +610,8 @@ async function runOnce(userMessage, opts = {}) {
       const mudou = step + 3 < maxSteps ? conferencia.revisar() : null;
       if (mudou) {
         revisao = { bruto, tamanho: convo.length };
-        convo.push({ role: 'model', parts: [{ text: text || '(terminei as mudanças)' }] }, { role: 'user', parts: [{ text: require('./cofre').mascararSaida(mudou) }] });
-        naTela(chalk.dim(`\n${logPrefix}(o pedido limita a mudança: conferindo linha por linha o que mudou)`));
+        convo.push({ role: 'model', parts: [{ text: text || '(terminei as mudanças)' }] }, { role: 'user', parts: [{ text: require('./cofre').mascararSaida(mudou.mensagem) }] });
+        naTela(chalk.dim(`\n${logPrefix}(${mudou.motivo})`));
         continue;
       }
       if (conferida && parado()) { convo.push({ role: 'model', parts: [{ text }] }); return fechar({ text, history: convo, interrompido: true }); }

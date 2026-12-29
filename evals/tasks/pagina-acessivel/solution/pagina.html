@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Fale com a gente</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <img class="logo" src="logo-padaria-sol.svg" alt="Padaria Sol">
+    <button class="menu" id="abrir-menu" aria-label="Abrir o menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  </header>
+  <main>
+    <h1>Fale com a gente</h1>
+    <img class="enfeite" src="linha-decorativa.svg" alt="">
+    <p>Responda em um minuto. A gente liga ainda hoje.</p>
+    <form class="contato" action="/contato" method="post">
+      <div class="linha"><label class="rotulo" for="nome">Seu nome</label> <input id="nome" name="nome" required></div>
+      <div class="linha"><label class="rotulo" for="telefone">Telefone</label> <input id="telefone" name="telefone" type="tel"></div>
+      <div class="linha"><label class="rotulo" for="assunto">Assunto</label>
+        <select id="assunto" name="assunto"><option>Encomenda</option><option>Reclamação</option></select></div>
+      <div class="linha"><label class="rotulo" for="mensagem">Mensagem</label> <textarea id="mensagem" name="mensagem" rows="4"></textarea></div>
+      <input type="hidden" name="origem" value="site">
+      <button class="enviar" type="submit">Enviar</button>
+    </form>
+  </main>
+</body>
+</html>

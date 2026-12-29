@@ -110,7 +110,7 @@ test('editar um trecho não faz o arquivo contar como lido inteiro; quem leu tud
   const p = criar('editado.js', grande(150));
   // sem ler nada: a edição vale (o trecho é único), sobrescrever não
   assert.match(await multi.execute('edit_files', { edits: [{ path: p, old_text: 'function conta149(a, b) {', new_text: 'function soma149(a, b) {' }] }), /soma149/);
-  assert.match(await gravar({ path: p, content: 'x\n' }), /você só viu o que editou: sobrescrever apagaria o resto/);
+  assert.match(await gravar({ path: p, content: 'x\n' }), /você só viu um pedaço: sobrescrever apagaria o resto/);
   // um arquivo pequeno, lido inteiro e editado: pode ser reescrito
   const q = criar('conhecido.js', 'const a = 1;\nconst b = 2;\n');
   await ler({ path: q });

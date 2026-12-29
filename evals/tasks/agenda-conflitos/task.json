@@ -1,0 +1,7 @@
+{
+  "titulo": "Achar todos os casos errados de uma função",
+  "capacidade": "revisar uma função inteira, e não só o caso citado",
+  "reservada": true,
+  "timeoutSec": 600,
+  "prompt": "A função conflitos, em src/agenda.js, devolve os pares de eventos que acontecem ao mesmo tempo, mas erra: ela avisa conflito entre um evento que termina às 10:00 e outro que começa às 10:00, e também deixa passar conflitos de verdade. Ache todos os casos errados e corrija. Os horários vêm como \"9:30\" ou \"09:30\", no mesmo dia. A ordem dos pares e dos nomes em cada par continua a da lista recebida."
+}

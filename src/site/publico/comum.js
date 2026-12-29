@@ -16,7 +16,7 @@
   // escondido no celular) aparece. O CSS da versão web (web-paginas.css) também esconde o do celular.
   if (WEB && typeof document !== 'undefined') {
     for (const e of document.querySelectorAll('[data-so-celular]')) e.hidden = true;
-    for (const e of document.querySelectorAll('[data-so-web]')) e.hidden = false;
+    for (const e of document.querySelectorAll('[data-so-web]:not([data-quando])')) e.hidden = false; // (os atalhos do chat: chat.js, arrumarVazio)
   }
   if (APP && typeof document !== 'undefined') {
     for (const e of document.querySelectorAll('[data-so-app]')) { e.hidden = false; e.addEventListener('click', () => APP.ajustes()); }

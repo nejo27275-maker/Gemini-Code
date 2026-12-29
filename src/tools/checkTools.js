@@ -362,18 +362,37 @@ async function decidir(comandos, cfg, cwd, { soNaSandbox = false } = {}) {
   return { naSandbox, info };
 }
 
+/**
+ * v0.112.0: a pasta do projeto de `pasta`: ela mesma ou a mais próxima acima que tenha verificações, sem sair de `raiz` (de uma
+ * pasta de fora, só ela mesma). null se nenhuma tiver. Quem pede para conferir "src" quer os testes do projeto dela.
+ */
+function projetoDe(pasta, raiz = process.cwd(), detectar = detectarComandos) {
+  const topo = path.resolve(raiz);
+  let p = path.resolve(topo, pasta);
+  const dentro = p === topo || p.startsWith(topo.endsWith(path.sep) ? topo : topo + path.sep);
+  for (;;) {
+    if (detectar(p).length) return p;
+    if (!dentro || p === topo) return null;
+    p = path.dirname(p);
+  }
+}
+
 async function execute(name, args) {
   if (name !== 'run_checks') throw new Error(`Ferramenta de verificação desconhecida: ${name}`);
   args = args || {};
   if (args.cwd != null && typeof args.cwd !== 'string') return 'Erro: "cwd" precisa ser texto (a pasta do projeto).';
   if (args.sandbox != null && typeof args.sandbox !== 'boolean') return 'Erro: "sandbox" precisa ser true ou false.';
-  const cwd = args.cwd || process.cwd();
-  if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
-    return `Erro: diretório não existe: ${cwd}`;
+  const pedida = args.cwd || process.cwd();
+  if (!fs.existsSync(pedida) || !fs.statSync(pedida).isDirectory()) {
+    return `Erro: diretório não existe: ${pedida}`;
   }
   // v0.84.0 (do ramo): o convidado não escolhe outra pasta (a HOME, outro projeto) para rodar os scripts
-  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(cwd);
+  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(pedida);
   if (foraDoWorkspace) return `run_checks bloqueado: ${foraDoWorkspace}`;
+  // numa subpasta sem testes (src/), valem os do projeto dela; a confiança e a pergunta são as da pasta que vai rodar
+  const acima = projetoDe(pedida);
+  const subiu = acima !== null && acima !== path.resolve(pedida);
+  const cwd = subiu ? acima : pedida;
   // um projeto marcado como não confiável não roda os scripts dele, nem com a pessoa aprovando
   if (require('../trust').estado(cwd) === 'negar') {
     return 'run_checks bloqueado: este projeto foi marcado como não confiável ("gemini-code confianca negar"). Os scripts dele não rodam.';
@@ -384,8 +403,8 @@ async function execute(name, args) {
     return (
       'Nenhum comando de teste/lint reconhecido neste diretório (procurei os scripts "test" e "lint" do package.json, ' +
       'testes de node:test, pytest, unittest, Rust, Go, Java, .NET, Deno, PHP, Ruby, Dart, Swift e Elixir, e um Makefile ' +
-      'com alvo "test"). Se o projeto tiver uma forma própria de rodar testes, use run_shell; se não tiver nenhuma, confira a mudança ' +
-      'rodando o código uma vez com run_shell.'
+      'com alvo "test"). Se o projeto tiver uma forma própria de rodar testes, use run_shell; se não tiver nenhuma, confira cada regra ' +
+      'do pedido rodando o código com run_shell, com casos diferentes do exemplo dado (o vazio, os limites, uma entrada errada).'
     );
   }
 
@@ -425,10 +444,11 @@ async function execute(name, args) {
     : algumFalhou
       ? '\n[sandbox: sem rede e gravando só na pasta do projeto; .env e chaves do projeto ficam invisíveis. Se a falha veio disso (ex.: o teste baixa algo ou lê o .env), rode o comando com run_shell e fora_da_sandbox: true — o usuário confirma.]'
       : '\n[rodou na sandbox]';
-  return `${cabecalho}\n\n${partes.join('\n\n')}${nota}`;
+  const onde = subiu ? ` (Em "${args.cwd}" não há testes: rodei os do projeto, em ${cwd}.)` : '';
+  return `${cabecalho}${onde}\n\n${partes.join('\n\n')}${nota}`;
 }
 
 module.exports = {
   declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS,
-  localizarExecutavel,
+  localizarExecutavel, projetoDe,
 };

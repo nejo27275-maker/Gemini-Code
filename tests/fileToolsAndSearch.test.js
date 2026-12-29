@@ -37,10 +37,11 @@ test('read_file avisa quando o arquivo não existe (em vez de lançar exceção 
   assert.match(resultado, /não existe/);
 });
 
-test('read_file avisa quando o caminho é um diretório', async () => {
+test('read_file numa pasta avisa e já mostra o que há nela (v0.112.0: antes era um passo perdido)', async () => {
   const dir = pastaTemp();
-  const resultado = await fileTools.execute('read_file', { path: dir });
-  assert.match(resultado, /diretório/);
+  assert.match(await fileTools.execute('read_file', { path: dir }), /é uma pasta, não um arquivo\. O que há nela:\n\(vazio\)$/);
+  fs.mkdirSync(path.join(dir, 'src')); fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+  assert.match(await fileTools.execute('read_file', { path: dir }), /O que há nela:\nsrc\/\na\.txt$/);
 });
 
 test('read_file detecta conteúdo binário e não tenta ler como texto', async () => {
