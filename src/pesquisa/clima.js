@@ -115,4 +115,4 @@ async function noRelogio(buscar, { consulta }, agora) {
   }];
 }
 
-module.exports = { LUGARES, PREVISAO, lerLugar, lugarDaHora, noTempo, noRelogio };
+module.exports = { LUGARES, PREVISAO, lerLugar, acharLugar, lugarDaHora, noTempo, noRelogio };

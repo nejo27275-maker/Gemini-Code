@@ -40,8 +40,8 @@ const ABERTURA = '[PESQUISA NA INTERNET: ';
 const FIM = '[fim da pesquisa]';
 
 /**
- * Um tropeço da fonte (`passageiro`: ela caiu no meio, respondeu "estou com um problema") ganha mais uma tentativa, dentro do
- * mesmo prazo. Uma recusa, o "espere um pouco" e a demora, não.
+ * Um tropeço da fonte (`passageiro`: a conexão não abriu ou caiu no meio, ela respondeu "estou com um problema") ganha mais uma
+ * tentativa, dentro do mesmo prazo. Uma recusa, o "espere um pouco" e a demora, não.
  */
 const comOutraTentativa = (buscar) => async (url, o = {}) => {
   const ate = Date.now() + (o.prazoMs || LIMITES.prazoMs);

@@ -45,7 +45,7 @@ async function buscarNaRede(url, { signal = null, prazoMs = P.LIMITES.prazoMs, m
   let r;
   try {
     r = await fetchFn(url, { headers: { accept: 'application/json, text/xml;q=0.9, */*;q=0.5', 'user-agent': 'gemini-code (pesquisar)', 'cache-control': 'no-cache' }, signal: signal ? AbortSignal.any([prazo, signal]) : prazo });
-  } catch { throw new Error(signal && signal.aborted ? 'parado' : prazo.aborted ? 'demorou demais' : 'sem conexão'); }
+  } catch { throw signal && signal.aborted ? new Error('parado') : prazo.aborted ? new Error('demorou demais') : Object.assign(new Error('sem conexão'), { passageiro: true }); }
   if (!r.ok) {
     if (r.body && typeof r.body.cancel === 'function') await r.body.cancel().catch(() => {});
     throw P.erroHttp(r.status);

@@ -7,6 +7,7 @@
 const P = require('../src/pesquisa');
 const N = require('../src/pesquisa/noticias');
 const M = require('../src/pesquisa/numeros');
+const C = require('../src/pesquisa/clima');
 const { json } = require('../src/pesquisa/texto');
 const { antesDaIA } = require('../src/pesquisa/antes');
 const { buscarNaRede } = require('../src/tools/pesquisaTools');
@@ -40,6 +41,15 @@ const CASOS = [
   ['notícias do mundo', { consulta: 'notícias do mundo', ingles: 'world news' }, (x) => /pela Wikipédia/.test(x.site)],
   ['notícias de tecnologia', { consulta: 'novidades de inteligência artificial', ingles: 'AI model release', tipo: 'noticias' }, (x) => /Hacker News/.test(x.site)],
   ['números do país', { consulta: 'notícias do desemprego no Brasil' }, de('IBGE')],
+];
+
+// um lugar do jeito que a pessoa escreve -> o fuso da cidade que ela quis dizer
+const LUGARES = [
+  ['Nova York', 'America/New_York'], ['Moscou', 'Europe/Moscow'], ['Amsterdã', 'Europe/Amsterdam'], ['Madri', 'Europe/Madrid'], ['Cingapura', 'Asia/Singapore'], ['Copenhague', 'Europe/Copenhagen'],
+  ['Seul', 'Asia/Seoul'], ['Nova Délhi', 'Asia/Kolkata'], ['Cidade do México', 'America/Mexico_City'], ['Santiago', 'America/Santiago'], ['Londres', 'Europe/London'], ['Lisboa', 'Europe/Lisbon'],
+  ['Miami', 'America/New_York'], ['Los Angeles', 'America/Los_Angeles'], ['Dubai', 'Asia/Dubai'], ['Pequim', 'Asia/Shanghai'], ['Berlim', 'Europe/Berlin'], ['Buenos Aires', 'America/Argentina/Buenos_Aires'],
+  ['Rio', 'America/Sao_Paulo'], ['Floripa', 'America/Sao_Paulo'], ['BH', 'America/Sao_Paulo'], ['Fernando de Noronha', 'America/Noronha'], ['Rio Branco', 'America/Rio_Branco'], ['Santa Cruz, RN', 'America/Fortaleza'],
+  ['Japão', 'Asia/Tokyo'], ['Portugal', 'Europe/Lisbon'], ['Nova Zelândia', 'Pacific/Auckland'], ['Itália', 'Europe/Rome'], ['Havaí', 'Pacific/Honolulu'], ['China', 'Asia/Shanghai'], ['Londrina', 'America/Sao_Paulo'],
 ];
 
 async function aceitaNavegador(nome, url) {
@@ -88,6 +98,37 @@ async function aceitaNavegador(nome, url) {
     const [desemprego] = (await serie(24369, 1)).slice(-1);
     conferir('o desemprego é o que o IBGE noticiou', (await doIbge('desocupação')).includes(`${pct(desemprego, 1)}%`), `${pct(desemprego, 1)}%`);
   } catch (e) { conferir('as séries', false, e.message); }
+
+  console.log('\nOs lugares, do jeito que a pessoa escreve:');
+  for (const [nome, fuso] of LUGARES) {
+    crus.clear();
+    const lugar = await C.acharLugar(buscar, C.lerLugar(nome)).catch((e) => ({ nome: e.message }));
+    conferir(nome, Boolean(lugar) && lugar.fuso === fuso, lugar ? [lugar.nome, lugar.estado, lugar.pais, lugar.fuso, lugar.gente].filter(Boolean).join(', ') : 'não achou');
+    if (!lugar || lugar.fuso !== fuso) {
+      for (const t of crus.values()) { for (const x of JSON.parse(t).results || []) console.log(`    ${[x.name, x.admin1, x.country, x.feature_code, x.population, x.timezone].join(' | ')}`); }
+    }
+    await pausa(150);
+  }
+
+  console.log('\nExploração: o que cada busca do Stack Overflow traz');
+  const doStack = async (caminho, campos) => {
+    try {
+      const j = JSON.parse(await umaVez(`${P.ENDERECOS.codigo}/2.3${caminho}?${new URLSearchParams({ site: 'stackoverflow', order: 'desc', pagesize: '8', ...campos })}`));
+      return `[restam ${j.quota_remaining}] ${(j.items || []).slice(0, 6).map((x) => `${x.score} "${String(x.title).slice(0, 80)}"${x.item_type ? ` (${x.item_type})` : ''}`).join(' | ') || '(nada)'}`;
+    } catch (e) { return e.message; }
+  };
+  for (const [frase, tag, resto] of [['javascript fetch abort after timeout', 'javascript', 'fetch abort timeout'], ['python read file line by line', 'python', 'read file line by line'], ['git undo last commit', 'git', 'undo last commit'],
+    ['postgres upsert on conflict', 'postgresql', 'upsert on conflict'], ['react useEffect infinite loop', 'reactjs', 'useEffect infinite loop']]) {
+    console.log(`  ${frase}`);
+    console.log(`    parecidas: ${await doStack('/similar', { sort: 'relevance', title: frase })}`);
+    console.log(`    parecidas por votos: ${await doStack('/similar', { sort: 'votes', title: frase })}`);
+    console.log(`    avançada: ${await doStack('/search/advanced', { sort: 'relevance', q: frase, answers: '1' })}`);
+    console.log(`    avançada por votos: ${await doStack('/search/advanced', { sort: 'votes', q: frase, answers: '1' })}`);
+    console.log(`    avançada com a etiqueta, por votos: ${await doStack('/search/advanced', { sort: 'votes', q: resto, tagged: tag, answers: '1' })}`);
+    console.log(`    avançada com a etiqueta: ${await doStack('/search/advanced', { sort: 'relevance', q: resto, tagged: tag, answers: '1' })}`);
+    console.log(`    trechos: ${await doStack('/search/excerpts', { sort: 'relevance', q: frase })}`);
+    await pausa(300);
+  }
 
   // antes da IA: a mensagem inteira da pessoa, do jeito que ela escreve, já traz o dado
   console.log('\nAntes da IA (a mensagem da pessoa -> o dado, num pedido só):');
