@@ -2413,6 +2413,8 @@
             : (doAparelho.length ? SISTEMA_SEM_IMAGEM.replace(SEM_INTERNET, 'aqui você não tem internet') : SISTEMA_SEM_IMAGEM);
           const sistemaPara = (comPesquisa) => (design ? SISTEMA_DESIGN : extra ? `${SISTEMA}\n\n${extra}` : daBiblia ? SISTEMA_BIBLIA : ferramentas ? doChatSemContradicao
             : comPesquisa ? `${SISTEMA.replace(SEM_FERRAMENTAS, COM_PESQUISA)}\n\n${NOTA_PESQUISA}` : SISTEMA) +
+            // v0.112.0: a IA daqui não sabia que dia é hoje (a do aparelho já sabia)
+            (design || doWidget ? '' : `\n\nHoje é ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' }).format(new Date())}.`) +
             (design ? '' : `\n\n${R.regras({ tamanho: aj.tamanho, voz: corpo.voz === true })}`) +
             (notas && notas.fixo ? `\n\n${notas.fixo}` : '') +
             (figurinhas ? `\n\n${window.BichinhoNucleo.INSTRUCAO_FIGURINHAS}` : '') +

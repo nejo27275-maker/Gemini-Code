@@ -8,11 +8,16 @@ const P = require('../src/pesquisa');
 const N = require('../src/pesquisa/noticias');
 const M = require('../src/pesquisa/numeros');
 const { json } = require('../src/pesquisa/texto');
+const { antesDaIA } = require('../src/pesquisa/antes');
 const { buscarNaRede } = require('../src/tools/pesquisaTools');
 
+const pausa = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 const de = (site, minimo = 40) => (x) => x.site.startsWith(site) && x.trecho.length >= minimo;
 const CASOS = [
   ['tempo', { consulta: 'Campinas, SP', tipo: 'tempo' }, (x) => x.site === 'Open-Meteo' && /Hoje, .+°/.test(x.trecho)],
+  ['a hora num lugar', { consulta: 'que horas são em Tóquio?' }, (x) => /^Agora são \d\d:\d\d de .*Japão \(Asia\/Tokyo, UTC\+9\)/.test(x.trecho)],
+  ['a hora no Brasil', { consulta: 'que horas são em Manaus' }, (x) => /America\/Manaus, UTC-4/.test(x.trecho)],
+  ['uma conversão', { consulta: 'quanto é 100 dólares em reais?' }, (x) => /\. 100 USD = R\$ \d{3},\d\d\./.test(x.trecho)],
   ['cotação do dólar', { consulta: 'cotação do dólar hoje' }, (x) => /1 USD = R\$ \d/.test(x.trecho)],
   ['duas moedas', { consulta: 'dólar e euro' }, (x) => /1 EUR = R\$ \d/.test(x.trecho)],
   ['juros', { consulta: 'quanto está a selic?' }, (x) => /básicos\), definida pelo Copom: \d+,\d\d% ao ano/.test(x.trecho)],
@@ -48,13 +53,14 @@ async function aceitaNavegador(nome, url) {
 (async () => {
   let ruins = 0;
   const crus = new Map();
-  const buscar = async (url, o) => { const t = await buscarNaRede(url, o); crus.set(url, t); return t; };
+  const umaVez = async (url, o) => { const t = await buscarNaRede(url, o); crus.set(url, t); return t; };
+  const buscar = P.comOutraTentativa(umaVez); // (o pesquisarAberto já tenta de novo sozinho; as contas daqui, não)
   const conferir = (nome, bom, dito) => { if (!bom) ruins++; console.log(`${bom ? 'ok   ' : 'FALHA'} ${nome}: ${dito}`); };
   for (const [nome, args, serve, avisa] of CASOS) {
     crus.clear();
     const pedido = P.lerPedido(args);
     const comecou = Date.now();
-    const r = await P.pesquisarAberto(pedido, { buscar });
+    const r = await P.pesquisarAberto(pedido, { buscar: umaVez });
     const bom = r.itens.some(serve);
     if (!bom && !avisa) ruins++;
     console.log(`\n${bom ? 'ok   ' : avisa ? 'aviso' : 'FALHA'} ${nome}: "${args.consulta}" (${pedido.tipo}, ${Date.now() - comecou} ms)${r.falhas.length ? ` — ${r.falhas.join('; ')}` : ''}`);
@@ -83,15 +89,14 @@ async function aceitaNavegador(nome, url) {
     conferir('o desemprego é o que o IBGE noticiou', (await doIbge('desocupação')).includes(`${pct(desemprego, 1)}%`), `${pct(desemprego, 1)}%`);
   } catch (e) { conferir('as séries', false, e.message); }
 
-  console.log('\nO nome de cada série, no próprio Banco Central:');
-  for (const [n, nome] of [[432, /selic/i], [4389, /CDI/], [433, /IPCA/], [13522, /IPCA.*12|12.*IPCA/], [188, /INPC/], [195, /savings|poupan/i], [1619, /minimum wage|sal[áa]rio m[íi]nimo/i], [24369, /unemployment|desocupa/i]]) {
-    try {
-      const pagina = Buffer.from(await (await fetch(M.paginaDaSerie(n), { headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) gemini-code' }, signal: AbortSignal.timeout(20000) })).arrayBuffer()).toString('latin1');
-      const texto = pagina.replace(/<script[^]*?<\/script>|<style[^]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
-      const onde = texto.search(new RegExp(`\\b${n}\\b`));
-      const trecho = onde < 0 ? texto.slice(0, 200) : texto.slice(onde, onde + 200);
-      console.log(`${nome.test(texto) ? 'ok   ' : 'aviso'} ${n}: ${trecho}`);
-    } catch (e) { console.log(`aviso ${n}: ${e.message}`); }
+  // antes da IA: a mensagem inteira da pessoa, do jeito que ela escreve, já traz o dado
+  console.log('\nAntes da IA (a mensagem da pessoa -> o dado, num pedido só):');
+  for (const [fala, certo] of [['oi, quanto está o dólar hoje?', /1 USD = R\$/], ['vai chover amanhã em Campinas?', /Amanhã, .+°/], ['que horas são agora em Nova York?', /America\/New_York/], ['qual a última versão do node?', /A mais nova: \d/], ['de onde é o CEP 01001-000?', /Praça da Sé/], ['quais as notícias de hoje?', /Agência Brasil/]]) {
+    const a = antesDaIA(fala);
+    const comecou = Date.now();
+    const r = a ? await P.pesquisarAberto(P.lerPedido(a), { buscar: umaVez }) : { itens: [], falhas: ['não reconheceu a pergunta'] };
+    const achou = r.itens.find((x) => certo.test(`${x.trecho} ${x.site}`));
+    conferir(`"${fala}"`, Boolean(achou), achou ? `${Date.now() - comecou} ms, ${achou.trecho.split('\n')[0].slice(0, 120)}` : r.falhas.join('; ') || 'veio outra coisa');
   }
 
   console.log('\nOs canais da Agência Brasil e as páginas que a pessoa abre:');
@@ -109,7 +114,7 @@ async function aceitaNavegador(nome, url) {
     IBGE: `${E.ibge}/api/v3/noticias/?qtd=1`, 'Hacker News': `${E.tecnologia}/api/v1/search?tags=front_page&hitsPerPage=1`, PTAX: `${E.moeda}/olinda/servico/PTAX/versao/v1/odata/Moedas?%24top=3&%24format=json`,
     'Séries do BC': `${E.series}/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json`, 'Mercado Bitcoin': `${E.cripto}/api/v4/tickers?symbols=BTC-BRL`, 'Open-Meteo (lugares)': `${E.lugar}/v1/search?name=Recife&count=1&language=pt&format=json`,
     'Open-Meteo (tempo)': `${E.tempo}/v1/forecast?latitude=-8.05&longitude=-34.88&current=temperature_2m`, 'endoflife.date': `${E.versoes}/api/v1/products/nodejs/`, npm: `${E.npm}/react/latest`, PyPI: `${E.pypi}/rss/project/django/releases.xml`, ViaCEP: `${E.cep}/ws/01001000/json/`,
-  })) await aceitaNavegador(nome, url);
+  })) { await aceitaNavegador(nome, url); await pausa(400); } // (pedidos colados fazem a Wikipédia mandar esperar)
   console.log(ruins ? `\n${ruins} fonte(s) não responderam como o código espera.` : '\nAs fontes respondem como o código espera.');
   process.exit(ruins ? 1 : 0);
 })();

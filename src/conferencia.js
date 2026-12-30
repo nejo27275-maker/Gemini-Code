@@ -148,6 +148,7 @@ function criar({ pedido, liberada, revisar = false, regras = false, cwd = proces
       `«${p.length > MAX_PEDIDO ? `${p.slice(0, MAX_PEDIDO)}…` : p}»\n\n` +
       'Separe cada exigência dele. Para cada uma que você ainda não viu funcionando com um caso DIFERENTE do exemplo do pedido, rode agora um caso que tente quebrá-la, todos num comando só com run_shell: ' +
       'entrada vazia, nos limites e errada; textos com acentos e símbolos; outra ordem e outros tempos; um erro no meio; outra pasta de trabalho. ' +
+      'Use o próprio arquivo do projeto, sem copiar nem reescrever o código. Para outra pasta de trabalho, crie uma (mktemp -d) e chame o programa pelo caminho inteiro no mesmo comando: o /tmp some quando ele acaba. ' +
       'Compare com o que o PEDIDO diz, não com o que o código faz. Conserte o que estiver errado, rode de novo e escreva a resposta final outra vez, dizendo só o que ficou.';
   };
 

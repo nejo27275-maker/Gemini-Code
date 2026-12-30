@@ -117,6 +117,8 @@ Quem abre o site pela primeira vez vê a página pronta antes de os scripts cheg
   para um erro no navegador apontar o lugar certo do código.
 - **O essencial primeiro:** no chat e no modo voz, o que só serve depois de tocar em alguma coisa carrega depois da página.
 - **Uma descrição em cada página,** a que aparece no Google e em quem recebe o link.
+- **Se um arquivo não chegar** (a internet caiu no meio), a página se abre de novo sozinha, uma vez. Se ainda faltar, uma faixa avisa e
+  oferece tentar outra vez, em vez de ficar com botões que não respondem.
 
 Medido numa rede de celular simulada, com uma cópia do site numa máquina de testes: a tabela está em `docs/EVALS.md`.
 

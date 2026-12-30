@@ -16,7 +16,8 @@ gemini-code automacao historico [ID]          # as últimas execuções
 gemini-code automacao ativar ID | pausar ID | remover ID | ver ID
 gemini-code automacao exportar ID --saida minha.json   # e: importar minha.json [--ativar]
 gemini-code routines service                  # o serviço que roda o que foi agendado (deixe ligado)
-gemini-code routines boot                     # v0.64.0: ele liga sozinho junto com o celular (app Termux:Boot)
+gemini-code routines ligar                    # v0.111.0: o mesmo, em segundo plano, sem prender o terminal
+gemini-code routines boot                     # ele liga sozinho junto com o celular (Termux:Boot) ou com o computador
 gemini-code routines parar                    # para o serviço
 ```
 
@@ -25,14 +26,20 @@ gemini-code routines parar                    # para o serviço
 Ativar uma automação cria uma rotina do tipo `fluxo`. Quem roda as rotinas no horário é o
 **`gemini-code routines service`**. Sem ele ligado, nada roda sozinho.
 
-Três jeitos de ligar (v0.64.0):
+Quatro jeitos de ligar:
 
 - **Pela página:** com uma automação ativa e o serviço desligado, aparece uma faixa vermelha com o botão **Ligar
   agora**. O site roda o serviço em segundo plano (o comando é fixo; nada da página entra nele).
-- **No Termux:** abra outra sessão (deslize da esquerda, "New session") e rode `gemini-code routines service`.
+- **Pelo terminal:** `gemini-code routines ligar` põe o serviço em segundo plano. `routines reiniciar` troca para a versão nova depois de
+  atualizar o gemini-code.
 - **Junto com o celular:** `gemini-code routines boot` cria `~/.termux/boot/gemini-code-rotinas` (pergunta antes).
   - Precisa do app **Termux:Boot**, da mesma loja do Termux, aberto uma vez depois de instalado.
   - Para tirar: `gemini-code routines boot remover`.
+- **Junto com o computador (v0.111.0; Windows, Mac e Linux):** o mesmo comando, ou o botão **Ligar junto com o computador** das páginas
+  Automações e Meu dia. Ele cria um arquivo só, na sua conta e sem senha de administrador: um atalho na pasta Inicializar (Windows), um
+  LaunchAgent (Mac) ou um arquivo em `~/.config/autostart` (Linux). Tirar não para o serviço que está rodando agora: isso é o
+  `routines parar`. Conferido em Windows, Mac e Linux nas máquinas do GitHub, com uma entrada no sistema simulada: ninguém reiniciou um
+  computador de verdade ainda.
 
 O que o serviço faz por você (v0.64.0):
 

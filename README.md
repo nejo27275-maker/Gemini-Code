@@ -46,7 +46,7 @@ Na primeira vez a página pede a chave: pegue a sua, de graça, em <https://aist
 
 | | |
 | --- | --- |
-| **Conversar e programar** | Chat com arquivos, código, comandos e outras IAs (Claude, GPT, DeepSeek e mais) |
+| **Conversar e programar** | Chat com arquivos, código, comandos, busca na internet com as fontes e outras IAs (Claude, GPT, DeepSeek e mais) |
 | **Estudar** | Cartões, quiz, plano até a prova e tutor do 6º ao 9º ano |
 | **Criar** | Site, app, slides, documento, foto, vídeo, música e modelo 3D |
 | **Falar** | Modo voz, voz ao vivo com câmera, a sua própria voz |

@@ -426,7 +426,8 @@ async function execute(name, args) {
     const avisos = prep.avisos.length ? `[sandbox] ${prep.avisos.join('; ')}\n` : '';
     if (args.em_segundo_plano === true) return avisos + iniciarSegundoPlano(args.command, args.cwd, prep, segredos);
     const r = mascarar(await rodarNaSandbox(prep, { timeoutMs: cfg.shellTimeoutMs, maxBuffer: 1024 * 1024 * 10 }));
-    const dica = r.startsWith('Erro')
+    // a explicação inteira só quando o erro pode ter vindo do isolamento: num teste que falhou ela era só texto a mais
+    const dica = r.startsWith('Erro') && sandbox.podeSerDoIsolamento(r)
       ? `\n[sandbox: ${sandbox.descrever(prep)}. Se o erro veio disso, repita com fora_da_sandbox: true — o usuário confirma.]`
       : `\n[sandbox: ${prep.rede ? 'com rede' : 'sem rede'}; /tmp descartável]`;
     return avisos + r + dica;

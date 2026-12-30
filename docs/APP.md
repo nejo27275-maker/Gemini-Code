@@ -1,7 +1,8 @@
-# O Gemini Code como app no celular — v0.107.0
+# O Gemini Code como app no celular e no computador — v0.111.0
 
-Há quatro jeitos de ter o Gemini Code na tela inicial. No **APK do Android** (3), o app funciona sozinho e tem o widget
+No celular há quatro jeitos de ter o Gemini Code na tela inicial. No **APK do Android** (3), o app funciona sozinho e tem o widget
 que pergunta e responde. No site instalado (1) e nos atalhos (2), o gemini-code roda no Termux e o app é a janela dele.
+No **computador** (6), um ícone abre a janela dele, sem terminal.
 
 ## 1. Instalar o site (Android, no Chrome)
 
@@ -116,3 +117,26 @@ Compartilhar › **Adicionar à Tela de Início**.
 
 **Não é da App Store:** um app nativo de iPhone precisa de um Mac com o Xcode e de uma conta de desenvolvedor da Apple.
 O gemini-code inteiro (o agente) não roda no iPhone, porque o iOS não tem um Termux.
+
+## 6. No computador (Windows, Mac e Linux)
+
+```bash
+gemini-code app atalho                      # os ícones no menu de programas e na área de trabalho
+gemini-code app atalho --todos              # um para cada página: Design, Voz, Estudo, Xadrez...
+gemini-code app atalho --pasta ~/Projetos   # a pasta em que ele trabalha (sem isso, GeminiCode, na sua pasta)
+gemini-code app atalho remover              # tira só os que ele criou
+```
+
+- **O toque no ícone** abre a janela do Gemini Code, sem terminal nenhum. Se ele já está ligado, só abre a janela. No Mac, o ícone é um
+  aplicativo: aparece no Launchpad e no Spotlight, e tocar de novo abre outra janela.
+- **Ele se desliga sozinho** depois de uma hora sem nenhuma página aberta. `gemini-code app desligar` desliga na hora.
+- **Nenhuma senha de administrador,** e nada seu é trocado: cada arquivo leva a marca do gemini-code, e um com o mesmo nome e sem ela
+  fica como está.
+- **Só você abre:** o ícone usa um endereço que vale uma vez, por três minutos. Se um navegador abre mas não chega à página, ele tenta o
+  seguinte.
+- **Os mesmos programas do terminal:** ele anota as pastas de programas do terminal em que os ícones foram criados. Instalou algo novo e o
+  ícone não acha? Rode `gemini-code app atalho` de novo.
+
+Para os lembretes e as automações ligarem junto com o computador, veja `docs/AUTOMACOES.md`.
+
+**Conferido** em Windows, Mac e Linux de verdade, nas máquinas do GitHub: criar, abrir pelo ícone, a página chegar e tirar.

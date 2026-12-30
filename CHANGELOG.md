@@ -1,4 +1,4 @@
-## 0.112.0 — um visual novo, e um agente que confere o próprio trabalho
+## 0.112.0 — um visual novo, a IA que pesquisa na internet, e um agente que confere o próprio trabalho
 
 **O visual novo** (o site do celular e do computador, a versão web e o app)
 
@@ -11,6 +11,24 @@
 - **Mais fácil de ler:** conferi TODAS as páginas (antes, 24 ficavam de fora) em celular, computador, claro e escuro. Consertei textos com
   pouco contraste no treino, um link pequeno demais para o dedo e um cartão sem sinal de foco no modo VTuber.
 
+**A IA pesquisa na internet, com as fontes embaixo da resposta** (terminal, celular e computador; guia: `docs/PESQUISA.md`)
+
+- **O que é de hoje:** dólar e outras moedas, Selic e inflação, bitcoin, o tempo e a hora em qualquer cidade, a última versão de um programa,
+  um CEP, notícias, e dúvidas de código no Stack Overflow. São fontes abertas, sem chave e sem custo.
+- **O resto vai ao Google** quando a sua chave do Gemini tem a pesquisa; sem ela, à Wikipédia, ao IBGE e à Agência Brasil.
+- **Uma pergunta, um pedido:** "quanto está o dólar?" é reconhecida no aparelho, e o dado vai junto da mensagem. A IA responde de
+  primeira, em vez de gastar um pedido só para pedir a busca.
+- **Só o texto da busca sai do aparelho,** para endereços fixos; uma chave ou senha no meio impede o envio. Uma IA local pergunta antes.
+  `config set-pesquisa abertas` não usa a sua chave; `off` desliga.
+
+**A versão web abre pronta**
+
+- **Na primeira visita a página já vem desenhada,** e nada muda de lugar quando o resto chega. Numa medida com um celular simulado, o chat
+  foi de 4,3 para 1,0 segundo até aparecer inteiro, e o "Meu dia" parou de pular (`docs/EVALS.md`).
+- **Um quinto mais leve:** os arquivos vão sem os comentários, e o que só serve depois de um toque carrega depois.
+- **Se um arquivo não chega,** a página se abre de novo sozinha, uma vez; se ainda faltar, uma faixa avisa. Antes, os botões não respondiam.
+- **A IA do site sabe que dia é hoje.**
+
 **O agente trabalha melhor**
 
 - **Roda os testes do projeto antes de dizer "pronto".** Passou: a resposta diz o que foi conferido, sem gastar outro pedido. Falhou: ele
@@ -21,13 +39,17 @@
 - **Lê arquivo grande sem se perder:** recebe o começo, o mapa das funções com as linhas e o aviso do que falta.
   Antes, um arquivo grande chegava cortado sem dizer, e podia ser regravado sem o fim.
 - **Acha a falha no meio de uma saída longa:** as linhas de erro ficam; o que sai é o resto, e ele é avisado.
-- **Sabe a data de hoje e o mapa do projeto** desde o começo da conversa.
+- **Confere cada regra do pedido** quando o projeto não tem testes: um caso diferente do exemplo para cada uma, num comando só.
+- **Roda os testes certos de dentro de uma subpasta,** e abrir uma pasta como se fosse um arquivo mostra o que há nela.
+- **Sabe a data de hoje, a pasta de trabalho e o mapa do projeto** desde o começo da conversa.
 
 **Mais leve:** um pedido de código saía com umas 36 mil letras de texto fixo; agora são umas 20 mil. As ferramentas grandes e raras só vão
 quando o assunto pede, ou quando a IA precisa delas. `gemini-code config set-pedido completo` volta ao jeito de antes.
 
 **Medir de verdade:** `evals/comparar.js` compara duas versões do gemini-code com o mesmo modelo aberto e na mesma máquina, sem chave nem
-cota. Como fazer e os resultados: `docs/EVALS.md`.
+cota. Com um modelo pequeno, a nota **não subiu**: 14 a 12 para a versão antiga na primeira rodada, empate de 8 a 8 na segunda. O que melhorou
+foi o peso, perto de 30% menos texto por pedido. Tudo em `docs/EVALS.md`, com o que cada uma errou. São 24 tarefas agora, oito delas
+reservadas: nunca servem para ajustar o agente.
 
 ## 0.111.0 — a Central que funciona, tudo ligando junto com o computador, e os testes verdes de novo
 

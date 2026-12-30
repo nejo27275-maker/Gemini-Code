@@ -50,6 +50,7 @@ test('a Wikipédia: o começo de cada artigo, na ordem da busca, com o pedaço q
 
 test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blocos', async () => {
   const { buscar, pedidos } = rede(
+    ['/2.3/similar', { items: [] }],
     ['/search/advanced', { items: [{ question_id: 11, title: 'Fetch &amp; timeout', link: 'https://mau.exemplo' }, { question_id: 12, title: 'Sem resposta boa' }, { question_id: 13, title: 'Pergunta mal avaliada', score: -3 }] }],
     ['/questions/11;12/answers', { items: [
       { question_id: 11, is_accepted: false, score: 45, body: '<p>outra</p>', creation_date: 1500000000 },
@@ -65,6 +66,7 @@ test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blo
 test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto', async () => {
   // o que o serviço mandou de verdade: a primeira era de 2013, sobre outra biblioteca e sem votos
   const { buscar, pedidos } = rede(
+    ['/2.3/similar', { items: [] }],
     ['/search/advanced', { items: [
       { question_id: 1, title: 'Mobile Client browser aborting an ajax call after certain timeout', score: 0 }, { question_id: 2, title: 'do any browsers support setting a timeout on an XmlHttpRequest that is in progress?', score: 1 },
       { question_id: 3, title: 'Outra coisa', score: 4 }, { question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 5, title: 'How to abort a fetch request?', score: 210 }] }],
@@ -78,13 +80,29 @@ test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto
   assert.deepStrictEqual(itens.map((x) => [x.titulo, x.trecho]), [
     ['Fetch API request timeout?', 'Resposta mais votada (400 votos):\nAbortSignal.timeout'], ['How to abort a fetch request?', 'Resposta mais votada (1 voto):\nAbortController'],
   ], 'a que tem muito mais votos passa a aceita; uma resposta negativa não entra');
-  assert.strictEqual(pedidos.length, 2);
+  assert.strictEqual(pedidos.length, 3);
+});
+
+test('o Stack Overflow: a busca das perguntas parecidas vai junto da que exige todas as palavras, e uma que falha não derruba a outra', async () => {
+  // o que aconteceu de verdade: a que exige todas as palavras só achou duas perguntas fracas, sem o AbortController
+  const fraca = { items: [{ question_id: 1, title: 'Jest: abort a pending timeout', score: 1, answer_count: 1 }] };
+  const boa = { items: [{ question_id: 1, title: 'Jest: abort a pending timeout', score: 1 }, { question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 9, title: 'Fetch sem resposta', score: 900, answer_count: 0 }] };
+  const respostas = (url) => ({ items: [...url.matchAll(/(\d+)(?=[;/])/g)].map(([, id]) => ({ question_id: Number(id), score: 3, body: `<p>resposta da ${id}</p>` })) });
+  let r = rede(['/2.3/similar', boa], ['/search/advanced', fraca], ['/answers', respostas]);
+  assert.deepStrictEqual((await S.noStackOverflow(r.buscar, { consulta: 'fetch timeout' })).map((x) => x.uri), ['https://stackoverflow.com/q/4', 'https://stackoverflow.com/q/1']);
+  assert.deepStrictEqual(r.pedidos.map((u) => new URL(u).pathname), ['/2.3/similar', '/2.3/search/advanced', '/2.3/questions/4;1/answers'], 'cada pergunta uma vez só');
+  assert.strictEqual(new URL(r.pedidos[0]).searchParams.get('title'), 'fetch timeout');
+  // uma fora do ar: vale a outra; as duas: o motivo
+  r = rede(['/2.3/similar', boa], ['/answers', respostas]);
+  assert.strictEqual((await S.noStackOverflow(r.buscar, { consulta: 'fetch timeout' }))[0].uri, 'https://stackoverflow.com/q/4');
+  r = rede(['/2.3/similar', new Error('respondeu com erro (HTTP 429)')]);
+  await assert.rejects(S.noStackOverflow(r.buscar, { consulta: 'fetch timeout' }), /HTTP 429/);
 });
 
 test('uma busca de código sem o texto em inglês também pergunta ao Stack Overflow em português', async () => {
   const { buscar, pedidos } = rede(
-    ['site=pt.stackoverflow&q=', { items: [{ question_id: 7, title: 'Como cancelar um fetch?', score: 12 }] }], ['/questions/7/answers?site=pt.stackoverflow', { items: [{ question_id: 7, is_accepted: true, score: 9, body: '<p>Com o AbortController.</p>' }] }],
-    ['site=stackoverflow&q=', { items: [] }],
+    ['/search/advanced?site=pt.stackoverflow&', { items: [{ question_id: 7, title: 'Como cancelar um fetch?', score: 12 }] }], ['/questions/7/answers?site=pt.stackoverflow', { items: [{ question_id: 7, is_accepted: true, score: 9, body: '<p>Com o AbortController.</p>' }] }],
+    ['site=pt.stackoverflow', { items: [] }], ['site=stackoverflow', { items: [] }],
     ['en.wikipedia.org', { query: { search: [], pages: [{ title: 'Constrained Application Protocol', index: 1, extract: 'An Internet application protocol for constrained devices.' }] } }]);
   const r = await P.pesquisarAberto({ consulta: 'cancelar um fetch', tipo: 'codigo' }, { buscar, agora: AGORA });
   assert.deepStrictEqual(r.itens.map((x) => [x.titulo, x.uri, x.site]), [['Como cancelar um fetch?', 'https://pt.stackoverflow.com/q/7', 'Stack Overflow em português']], 'e um artigo que só passou perto fica de fora');
@@ -299,6 +317,35 @@ test('o tempo: a cidade certa entre as de mesmo nome, agora e nos próximos dias
 // ---------------------------------------------------------------------------
 // as versões
 // ---------------------------------------------------------------------------
+test('a hora: a do lugar (o fuso vem do Open-Meteo, a conta é daqui) e, sem lugar, a do aparelho, sem internet', async () => {
+  const lugar = (nome, pais, fuso) => ({ results: [{ name: nome, country: pais, latitude: 1, longitude: 1, population: 9e6, timezone: fuso }] });
+  const { buscar, pedidos } = rede(['name=T%C3%B3quio', lugar('Tóquio', 'Japão', 'Asia/Tokyo')], ['name=Katmandu', lugar('Katmandu', 'Nepal', 'Asia/Kathmandu')], ['name=Nova+York', lugar('Nova York', 'Estados Unidos', 'America/New_York')], ['name=Marte', lugar('Marte', 'Longe', 'Lua/Base')], ['name=Nada', {}]);
+  const em = async (consulta) => (await C.noRelogio(buscar, { consulta }, AGORA))[0];
+  const toquio = await em('que horas são em Tóquio?');
+  assert.strictEqual(toquio.titulo, 'A hora em Tóquio, Japão');
+  assert.match(toquio.trecho, /^Agora são 00:00 de quarta, 30\/12\/2026 em Tóquio, Japão \(Asia\/Tokyo, UTC\+9\)\./);
+  assert.match((await em('hora em Katmandu')).trecho, /20:45 de terça, 29\/12\/2026.*UTC\+5:45/);
+  assert.match((await em('que horas são agora em Nova York')).trecho, /10:00 de terça, 29\/12\/2026.*UTC-5/);
+  assert.strictEqual(await em('que horas são em Marte'), undefined, 'um fuso que não existe não vira hora nenhuma');
+  assert.strictEqual(await em('que horas são em Nada'), undefined);
+  pedidos.length = 0;
+  for (const t of ['que horas são?', 'hora certa', 'que horas são agora', 'que horas são aqui?']) { const r = await em(t); assert.match(r.trecho, /^Agora são \d\d:\d\d de /, t); assert.strictEqual(r.uri, '', t); }
+  assert.deepStrictEqual(pedidos, []);
+});
+
+test('a conta da conversão vem pronta, na cotação do dia, e só quando a pessoa disse quanto', async () => {
+  const { buscar } = rede(['CotacaoMoedaPeriodo', { value: [{ cotacaoCompra: 5.6791, cotacaoVenda: 5.68, dataHoraCotacao: '2026-12-29 13:07:26.5', tipoBoletim: 'Fechamento' }] }], ['tickers?symbols=BTC-BRL', [{ pair: 'BTC-BRL', last: '270000', open: '270000', high: '271000', low: '269000', date: 1798545600 }]]);
+  const de = async (consulta) => (await M.nosNumeros(buscar, { consulta }, AGORA)).itens[0].trecho;
+  assert.match(await de('quanto é 100 dólares em reais?'), / 100 USD = R\$ 568,00\./);
+  assert.match(await de('500 reais em dólar'), / R\$ 500,00 = 88,03 USD\./);
+  assert.match(await de('quanto dá R$ 1.500,50 em dólares'), / R\$ 1\.500,50 = 264,17 USD\./);
+  assert.match(await de('2 mil dólares'), / 2\.000 USD = R\$ 11\.360,00\./);
+  assert.match(await de('0,005 bitcoin em reais'), / 0,005 BTC = R\$ 1\.350,00\./);
+  for (const t of ['quanto está o dólar?', '1 dólar', 'dólar hoje', 'dólar em 29/12']) assert.doesNotMatch(await de(t), /\d USD = R\$ [\d.]+,\d\d\.|= [\d.,]+ USD\./, t);
+  for (const [t, n] of [['1.500,50', 1500.5], ['10.000', 10000], ['1,5', 1.5], ['0,005', 0.005], ['1.000.000', 1e6], ['2,50', 2.5], ['0', null], ['', null], ['1a', null], ['9'.repeat(30), null]]) assert.strictEqual(M.lerNumero(t), n, t);
+  assert.strictEqual(M.lerNumero('1,5', 'mil'), 1500);
+});
+
 test('o que a busca de versão pergunta: o programa, o pacote com a linguagem dele, a linha', () => {
   const casos = {
     'qual a última versão do Node.js?': ['', 'node.js', ''], 'npm react': ['npm', 'react', ''], 'npm @angular/core': ['npm', '@angular/core', ''], '@angular/core': ['npm', '@angular/core', ''],

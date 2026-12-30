@@ -109,11 +109,11 @@ test('edita dois arquivos (duas edições somadas no mesmo arquivo) e informa ba
   assert.equal(linhas.length, 2, r);
   assert.match(r, /^-\s*1\tconst nome = "velho";$/m, 'o diff mostra a linha que saiu, com o número');
   assert.match(r, /^\+\s*1\tconst nome = "novo";$/m, 'e a que entrou');
-  assert.match(linhas[0], new RegExp(`^Editado: ${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(2 edições; backup do conteúdo anterior em `));
-  assert.match(linhas[1], /\(1 edição; backup do conteúdo anterior em /);
-  const backupA = linhas[0].match(/backup do conteúdo anterior em (.+)\)$/)[1];
-  assert.equal(ler(backupA), 'const nome = "velho";\nfunction velho() {}\n');
-  assert.ok(backupA.startsWith(path.join(HOME_DIR, 'backups')));
+  assert.match(linhas[0], new RegExp(`^Editado: ${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(2 edições; backup guardado\\)$`));
+  assert.match(linhas[1], /\(1 edição; backup guardado\)$/);
+  const [backupA] = require('../src/tools/backup').listarBackups(a);
+  assert.equal(ler(backupA.caminho), 'const nome = "velho";\nfunction velho() {}\n');
+  assert.ok(!r.includes(HOME_DIR), 'o caminho do backup não vai para a IA (ela já o confundiu com a pasta do projeto)');
 });
 
 test('caminho relativo funciona (resolvido a partir do cwd)', async () => {

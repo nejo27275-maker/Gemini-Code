@@ -163,7 +163,7 @@ const MODULOS_DA_BIBLIA = Object.freeze({
 const MODULOS_DOS_SERVICOS = Object.freeze({
   'datas.js': path.join(RAIZ, 'datas.js'), 'ui/textoSeguro.js': path.join(RAIZ, 'ui', 'textoSeguro.js'),
   'google/servicos.js': path.join(RAIZ, 'google', 'servicos.js'), 'google/meuDia.js': path.join(RAIZ, 'google', 'meuDia.js'),
-  'google/avisos.js': path.join(RAIZ, 'google', 'avisos.js'), 'tempo.js': path.join(RAIZ, 'tempo.js'),
+  'google/avisos.js': path.join(RAIZ, 'google', 'avisos.js'), 'tempo.js': path.join(RAIZ, 'tempo.js'), 'condicaoDoTempo.js': path.join(RAIZ, 'condicaoDoTempo.js'),
   'automacoes/nos.js': path.join(RAIZ, 'automacoes', 'nos.js'), 'automacoes/fluxos.js': path.join(RAIZ, 'automacoes', 'fluxos.js'),
   'automacoes/motor.js': path.join(RAIZ, 'automacoes', 'motor.js'), 'plugins.js': path.join(RAIZ, 'plugins.js'),
   'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),

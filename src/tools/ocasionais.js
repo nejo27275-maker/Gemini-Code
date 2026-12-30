@@ -8,6 +8,8 @@
 // Aqui não entra nenhuma ferramenta sob demanda (câmera, saúde, redes, computador...): essas, só a pessoa liga.
 'use strict';
 
+const { separarBusca } = require('../site/publico/conversas-nucleo');
+
 const OCASIONAIS = Object.freeze(['imagem', 'adb', 'browser', 'print_site', 'pedir_segredo', 'run_workflow']);
 const NOME = 'mais_ferramentas';
 
@@ -55,7 +57,7 @@ function ligadas(historico, { imagens = false } = {}) {
       if (!p || typeof p !== 'object') continue;
       if (p.inlineData) s.add('imagem');
       if (typeof p.text === 'string' && m.role === 'user') {
-        const t = p.text.slice(0, MAX_TEXTO);
+        const t = separarBusca(p.text).fala.slice(0, MAX_TEXTO); // (o que a busca na internet trouxe não é assunto da pessoa)
         for (const n of OCASIONAIS) if (!s.has(n) && PELO_ASSUNTO[n].test(t)) s.add(n);
       }
       const c = p.functionCall;

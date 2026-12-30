@@ -1,9 +1,10 @@
-// src/pesquisa/clima.js (v0.112.0) — o tempo agora e nos próximos dias em qualquer cidade, para a busca na internet
-// (src/pesquisa.js): o Open-Meteo, sem chave (CC BY 4.0). Da pessoa só sai o nome da cidade que ela perguntou.
+// src/pesquisa/clima.js (v0.112.0) — o tempo agora e nos próximos dias em qualquer cidade, e que horas são nela, para a busca
+// na internet (src/pesquisa.js): o Open-Meteo, sem chave (CC BY 4.0). Da pessoa só sai o nome da cidade que ela perguntou;
+// a hora daqui é a do próprio aparelho, sem internet.
 'use strict';
 
-const { condicao } = require('../tempo');
-const { comoTexto, linha, objeto, lista, numero, semAcento, DIAS, comBusca, json } = require('./texto');
+const { condicao } = require('../condicaoDoTempo');
+const { comoTexto, linha, objeto, lista, numero, semAcento, DIAS, dois, comBusca, json } = require('./texto');
 
 const LUGARES = 'https://geocoding-api.open-meteo.com';
 const PREVISAO = 'https://api.open-meteo.com';
@@ -26,19 +27,24 @@ function lerLugar(texto) {
   return { nome: nome.slice(0, 80), regiao: ESTADOS[regiao] || regiao };
 }
 
-/** O tempo agora e nos próximos dias, em qualquer cidade. */
-async function noTempo(buscar, { consulta }) {
-  const { nome, regiao } = lerLugar(consulta);
-  if (nome.length < 2) return [];
+/** O lugar que a pessoa quis dizer: { nome, estado, pais, lat, lon, fuso } (null: não achou). */
+async function acharLugar(buscar, { nome, regiao }) {
+  if (nome.length < 2) return null;
   const g = await json(buscar, comBusca(LUGARES, '/v1/search', { name: nome, count: '10', language: 'pt', format: 'json' }));
   const achados = lista(objeto(g) ? g.results : null).map((r) => ({
     nome: linha(r.name, 80), estado: linha(r.admin1, 80), pais: linha(r.country, 80), sigla: comoTexto(r.country_code).toUpperCase(),
-    lat: numero(r.latitude, -90, 90), lon: numero(r.longitude, -180, 180), gente: numero(r.population, 0, 1e9) || 0,
+    lat: numero(r.latitude, -90, 90), lon: numero(r.longitude, -180, 180), gente: numero(r.population, 0, 1e9) || 0, fuso: linha(r.timezone, 60),
   })).filter((r) => r.nome && r.lat !== null && r.lon !== null);
   const daRegiao = regiao ? achados.filter((r) => [r.estado, r.pais, r.sigla].some((x) => semAcento(x) === regiao)) : [];
   // entre cidades de mesmo nome vale a maior; a do Brasil só perde para uma dez vezes maior ("Santiago" é a do Chile)
   const peso = (r) => (semAcento(r.nome) === semAcento(nome) ? 1e9 : 0) + r.gente * (r.sigla === 'BR' ? 10 : 1);
-  const lugar = (daRegiao.length ? daRegiao : achados).sort((a, b) => peso(b) - peso(a))[0];
+  return (daRegiao.length ? daRegiao : achados).sort((a, b) => peso(b) - peso(a))[0] || null;
+}
+const ondeFica = (lugar) => [lugar.nome, lugar.estado, lugar.pais].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+
+/** O tempo agora e nos próximos dias, em qualquer cidade. */
+async function noTempo(buscar, { consulta }) {
+  const lugar = await acharLugar(buscar, lerLugar(consulta));
   if (!lugar) return [];
   const p = await json(buscar, comBusca(PREVISAO, '/v1/forecast', {
     latitude: lugar.lat.toFixed(2), longitude: lugar.lon.toFixed(2), timezone: 'auto', forecast_days: '7',
@@ -67,8 +73,46 @@ async function noTempo(buscar, { consulta }) {
     linhas.push(`${i === 0 ? 'Hoje, ' : i === 1 ? 'Amanhã, ' : ''}${DIAS[new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay()]} ${m[3]}/${m[2]}: ${partes.filter(Boolean).join(', ')}.`);
   });
   if (!linhas.length) return [];
-  const onde = [lugar.nome, lugar.estado, lugar.pais].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
-  return [{ titulo: `O tempo em ${onde}`, uri: 'https://open-meteo.com/', site: 'Open-Meteo', trecho: linhas.join('\n') }];
+  return [{ titulo: `O tempo em ${ondeFica(lugar)}`, uri: 'https://open-meteo.com/', site: 'Open-Meteo', trecho: linhas.join('\n') }];
 }
 
-module.exports = { LUGARES, PREVISAO, lerLugar, noTempo };
+// ---------------------------------------------------------------------------
+// que horas são
+// ---------------------------------------------------------------------------
+/** O relógio num fuso: { texto: "17:55 de terça, 29/12/2026", minutos: -180 } (null: o aparelho não conhece esse fuso). */
+function relogioEm(fuso, agora) {
+  let partes;
+  try {
+    partes = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: fuso, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+      .formatToParts(new Date(agora)).map((p) => [p.type, Number(p.value)]));
+  } catch { return null; }
+  const { year, month, day, hour, minute } = partes;
+  const la = Date.UTC(year, month - 1, day, hour, minute);
+  if (!Number.isFinite(la)) return null;
+  return { texto: `${dois(hour)}:${dois(minute)} de ${DIAS[new Date(la).getUTCDay()]}, ${dois(day)}/${dois(month)}/${year}`, minutos: Math.round((la - agora) / 60000 / 15) * 15 };
+}
+const comoUtc = (minutos) => { const m = Math.abs(minutos); return `UTC${minutos < 0 ? '-' : '+'}${Math.floor(m / 60)}${m % 60 ? `:${dois(m % 60)}` : ''}`; };
+const emHoras = (minutos) => { const h = Math.floor(minutos / 60); const m = minutos % 60; return [h && `${h} hora${h > 1 ? 's' : ''}`, m && `${m} minutos`].filter(Boolean).join(' e '); };
+const fusoDaqui = () => { try { return new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+/** O lugar de "que horas são em Tóquio?" ('' quando a pergunta é a hora daqui). */
+function lugarDaHora(texto) {
+  const t = linha(texto, 120).replace(/^(?:(?:que|qual) (?:(?:s[ãa]o|[ée]|eh) )?(?:as |a )?)?horas?(?!\p{L})(?:\s+(?:s[ãa]o|[ée]|eh|certa|atual|agora|neste momento)(?!\p{L}))*/iu, '').replace(/^[\s,?!.]*(?:(?:em|no|na|nos|nas|de|do|da)\s+)?/iu, '');
+  const { nome, regiao } = lerLugar(t);
+  return /^(?:|aqui|agora|hoje|local|certa|atual|neste momento|meu (?:celular|aparelho|computador))$/.test(semAcento(nome)) ? { nome: '', regiao: '' } : { nome, regiao };
+}
+/** Que horas são: no lugar que a busca diz, ou neste aparelho (sem internet). */
+async function noRelogio(buscar, { consulta }, agora) {
+  const pedido = lugarDaHora(consulta);
+  const aqui = relogioEm(fusoDaqui(), agora);
+  if (!pedido.nome) return aqui ? [{ titulo: 'A hora neste aparelho', uri: '', site: 'o relógio do aparelho', trecho: `Agora são ${aqui.texto} (${fusoDaqui()}, ${comoUtc(aqui.minutos)}).` }] : [];
+  const lugar = await acharLugar(buscar, pedido);
+  const la = lugar && lugar.fuso ? relogioEm(lugar.fuso, agora) : null;
+  if (!la) return [];
+  const mais = aqui ? la.minutos - aqui.minutos : 0;
+  return [{
+    titulo: `A hora em ${ondeFica(lugar)}`, uri: 'https://open-meteo.com/', site: 'Open-Meteo (o fuso) e o relógio do aparelho',
+    trecho: `Agora são ${la.texto} em ${ondeFica(lugar)} (${lugar.fuso}, ${comoUtc(la.minutos)}).${!aqui ? '' : mais ? `\nNo aparelho da pessoa são ${aqui.texto} (${comoUtc(aqui.minutos)}): lá são ${emHoras(Math.abs(mais))} a ${mais > 0 ? 'mais' : 'menos'}.` : '\nÉ a mesma hora do aparelho da pessoa.'}`,
+  }];
+}
+
+module.exports = { LUGARES, PREVISAO, lerLugar, lugarDaHora, noTempo, noRelogio };

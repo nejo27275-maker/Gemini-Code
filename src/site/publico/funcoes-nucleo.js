@@ -32,6 +32,7 @@
       sub: [
         { nome: 'Chat', funcoes: [
           pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio ou vídeo', '/chat'),
+          pedido('Pesquisar na internet', 'A resposta de hoje, com as fontes embaixo: preço, notícia, tempo, versão de um programa', 'Pesquise '),
           pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/', { caminhoWeb: '/voz' }),
           pagina('Voz ao vivo', 'Como numa ligação: a IA ouve, responde falando e vê a câmera ou a tela', '/aovivo', { soWeb: true }),
           pagina('Modo medicina', 'Explica doenças, exames e o corpo, sem diagnosticar', '/chat?modo=medicina', { soWeb: true }),
@@ -184,7 +185,7 @@
   const DESENHO_DA_CATEGORIA = Object.freeze({ __proto__: null, conversar: 'conversa', criar: 'pincel', estudar: 'capelo', 'corpo-fe': 'halter', organizar: 'agenda' });
   const DESENHO = Object.freeze({
     __proto__: null,
-    Conversar: 'conversa', 'Modo voz': 'esfera', 'Voz ao vivo': 'aovivo', 'Modo medicina': 'medicina', 'Modo cyber': 'escudo', 'Modo ciência': 'ciencia', 'Conversas guardadas': 'guardadas',
+    Conversar: 'conversa', 'Pesquisar na internet': 'lupa', 'Modo voz': 'esfera', 'Voz ao vivo': 'aovivo', 'Modo medicina': 'medicina', 'Modo cyber': 'escudo', 'Modo ciência': 'ciencia', 'Conversas guardadas': 'guardadas',
     Bichinho: 'bichinho', Aliados: 'aliados',
     'Criar imagem': 'imagem', 'Editar foto': 'editarfoto', 'Ajustar foto sem IA': 'ajustes', Holograma: 'holograma',
     Quadro: 'quadro', Formas: 'formas', Texto: 'texto', Caneta: 'caneta', Lápis: 'lapis', Pincel: 'pincel', 'Marca-texto': 'marcador', Borracha: 'borracha', 'Imagem no quadro': 'porimagem',

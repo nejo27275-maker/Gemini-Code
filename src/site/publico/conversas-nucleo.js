@@ -41,6 +41,17 @@
     return `${(espaco > 30 ? corte.slice(0, espaco) : corte).replace(/[\s,.;:!?-]+$/, '')}…`;
   }
 
+  // v0.112.0: a busca na internet feita antes da IA (src/pesquisa/antes.js) vai no mesmo texto, depois da fala da pessoa: é
+  // texto de terceiros, e não aparece como se ela tivesse escrito
+  const MARCA_BUSCA = '\n\n[PESQUISA NA INTERNET: ';
+  const FIM_BUSCA = '[fim da pesquisa]';
+  /** @returns {{ fala: string, busca: string }} */
+  function separarBusca(texto) {
+    const t = comoTexto(texto);
+    const i = t.indexOf(MARCA_BUSCA);
+    return i < 0 || !t.includes(FIM_BUSCA, i) ? { fala: t, busca: '' } : { fala: t.slice(0, i), busca: t.slice(i + 2) };
+  }
+
   const historicoOk = (h) => Array.isArray(h) && h.every((m) => m && typeof m === 'object' && ['user', 'model'].includes(m.role) && Array.isArray(m.parts));
 
   /** O que a pessoa escreveu (o texto das mensagens dela), para a prévia e a busca. */
@@ -49,7 +60,7 @@
     for (const m of historico) {
       if (m.role !== 'user' || m.parts.some((p) => p && p.functionResponse)) continue;
       // v0.74.0: só o que a pessoa escreveu (o pedido melhorado que foi junto para a IA fica de fora)
-      const t = Mel.separar(m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ')).original;
+      const t = Mel.separar(separarBusca(m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ')).fala).original;
       if (t.trim() && !t.startsWith('[')) out.push(t);
     }
     return out;
@@ -237,6 +248,14 @@
   function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null, midiaDe = null, chaves = false } = {}) {
     const out = [];
     let agente = null;
+    let daFala = null; // as fontes da busca feita antes da IA: vão com a resposta que vem depois
+    const porFontes = (f) => {
+      for (const [campo, igual, teto] of [['fontes', (a, b) => a.titulo === b.titulo && a.uri === b.uri, MAX_FONTES], ['consultas', (a, b) => a === b, 6]]) {
+        const antes = agente[campo] || [];
+        const todas = [...antes, ...f[campo].filter((x) => !antes.some((y) => igual(x, y)))].slice(0, teto);
+        if (todas.length) agente[campo] = todas;
+      }
+    };
     const fecharAgente = () => {
       if (agente && (agente.texto || agente.ferramentas.length || agente.midias.length || agente.interrompido || agente.erro || agente.encerrada)) out.push(agente);
       agente = null;
@@ -247,13 +266,9 @@
       if (m.role === 'user') {
         if (m.parts.some((p) => p && p.functionResponse)) {
           for (const p of agente ? m.parts : []) {
-            const f = p && p.functionResponse && p.functionResponse.name === 'pesquisar' && p.functionResponse.response ? fontesDaPesquisa(p.functionResponse.response.result) : null;
-            if (!f) continue;
-            for (const [campo, igual, max] of [['fontes', (a, b) => a.titulo === b.titulo && a.uri === b.uri, MAX_FONTES], ['consultas', (a, b) => a === b, 6]]) {
-              const antes = agente[campo] || [];
-              const todas = [...antes, ...f[campo].filter((x) => !antes.some((y) => igual(x, y)))].slice(0, max);
-              if (todas.length) agente[campo] = todas;
-            }
+            const r = p && p.functionResponse && p.functionResponse.name === 'pesquisar' ? p.functionResponse.response : null;
+            const f = r ? fontesDaPesquisa(comoTexto(r.result) || comoTexto(r.resultado)) : null; // ("resultado": a versão web)
+            if (f) porFontes(f);
           }
           // resultado de ferramenta: não é fala de ninguém (v0.96.0: a imagem que ele trouxe vai para a resposta do agente)
           if (typeof midiaDe === 'function' && agente) {
@@ -264,7 +279,7 @@
           }
           continue;
         }
-        const t = textos.join('\n');
+        const { fala: t, busca } = separarBusca(textos.join('\n'));
         // v0.101.0: as fotos que a pessoa mandou junto (a versão web guarda a referência ao lado do texto, lida por
         // `midiaDe`): elas aparecem na fala dela, e uma fala só de fotos também aparece
         const fotos = [];
@@ -276,6 +291,7 @@
         }
         if ((!t.trim() && !fotos.length) || NAO_E_FALA.some((x) => t.startsWith(x))) continue;
         fecharAgente();
+        daFala = busca ? fontesDaPesquisa(busca) : null;
         if (t.startsWith('[...histórico do meio da conversa foi omitido')) { out.push({ quem: 'aviso', texto: 'O meio desta conversa foi resumido para caber.' }); continue; }
         // o que foi junto do pedido (o contexto de uma página, o design aberto) não é fala da pessoa
         const cortes = marcas.map((x) => t.indexOf(x)).filter((i) => i >= 0);
@@ -283,7 +299,11 @@
         const { original, melhorado } = Mel.separar(cortes.length ? t.slice(0, Math.min(...cortes)) : t);
         out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}), ...(fotos.length ? { midias: fotos } : {}) });
       } else if (m.role === 'model') {
-        if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [], midias: [] };
+        if (!agente) {
+          agente = { quem: 'agente', texto: '', ferramentas: [], midias: [] };
+          if (daFala) porFontes(daFala);
+          daFala = null;
+        }
         for (const p of m.parts) {
           const nome = p && p.functionCall && p.functionCall.name;
           if (comoTexto(nome) && agente.ferramentas.length < 20 && !agente.ferramentas.includes(comoTexto(nome).slice(0, 80))) agente.ferramentas.push(comoTexto(nome).slice(0, 80));
@@ -347,6 +367,6 @@
   return Object.freeze({
     ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, MAX_MIDIAS_POR_RESPOSTA, AVISO_CORTE, AVISO_INTERROMPIDO, AVISO_ERRO,
     semControlesInvisiveis, limpar, semAcento, tituloDe, historicoOk, falasDaPessoa, mensagensDoTurno, juntarHistoricos, bytesDe, encurtar, validar, entradaDe,
-    filtrarLista, podar, paraExibicao, paraMarkdown, novoId, resumo53, CHAVE_RESPOSTA_OK, marcarChaves,
+    filtrarLista, podar, separarBusca, paraExibicao, paraMarkdown, novoId, resumo53, CHAVE_RESPOSTA_OK, marcarChaves,
   });
 });

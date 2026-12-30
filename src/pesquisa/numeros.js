@@ -31,8 +31,37 @@ function citadas(tabela, texto) {
 const moedasDe = (texto) => citadas(MOEDAS, texto);
 const criptosDe = (texto) => citadas(CRIPTOS, texto);
 
+/** Um número escrito por gente: "1.500,50" -> 1500.5, "1,5 mil" -> 1500, "10.000" -> 10000 (null: não é um). */
+function lerNumero(texto, vezes = '') {
+  const t = comoTexto(texto).replace(/[.,]$/, '');
+  if (!/^\d[\d.,]{0,20}$/.test(t)) return null;
+  // o último sinal é a vírgula dos centavos, a não ser que venha antes de três algarismos ("10.000"; mas "0,005" é menos que 1)
+  const m = /^0[.,](\d{1,10})$/.test(t) ? ['', '0', t.slice(2)] : /^([\d.,]*?)(?:[.,](\d{1,2}|\d{4,8}))?$/.exec(t);
+  const n = Number(`${m[1].replace(/[.,]/g, '')}${m[2] ? `.${m[2]}` : ''}`) * (/^mil$/i.test(vezes) ? 1e3 : /^mi/i.test(vezes) ? 1e6 : /^bi/i.test(vezes) ? 1e9 : 1);
+  return Number.isFinite(n) && n > 0 && n <= 1e13 ? n : null;
+}
+const QUANTIA = '(\\d[\\d.,]*)\\s*(mil(?:h[õo]es|h[ãa]o)?|bi(?:lh[õo]es|lh[ãa]o))?(?!\\p{L})\\s*(?:de\\s+)?';
+/** Quanto a pessoa quer converter: { valor, deReais } ("500 reais em euro": deReais) ou null. */
+function quantiaDe(texto, re) {
+  const t = comoTexto(texto).slice(0, 200);
+  const daMoedaDela = new RegExp(`${QUANTIA}(?:${re.source})|(?:us\\$|€|£)\\s*(\\d[\\d.,]*)`, 'iu').exec(t);
+  const emReais = new RegExp(`r\\$\\s*(\\d[\\d.,]*)\\s*(mil(?:h[õo]es|h[ãa]o)?|bi(?:lh[õo]es|lh[ãa]o))?|${QUANTIA}(?:reais|real)(?!\\p{L})`, 'iu').exec(t);
+  if (daMoedaDela) { const valor = lerNumero(daMoedaDela[1] || daMoedaDela[3], daMoedaDela[2]); if (valor) return { valor, deReais: false }; }
+  if (emReais) { const valor = lerNumero(emReais[1] || emReais[3], emReais[2] || emReais[4]); if (valor) return { valor, deReais: true }; }
+  return null;
+}
+const comPontos = (n, casas) => dinheiro(n, casas).slice(3);
+/** A conta pronta, no preço do dia (uma IA erra a multiplicação). */
+function convertido(texto, [codigo, , re], preco) {
+  const q = quantiaDe(texto, re);
+  if (!q || (q.valor === 1 && !q.deReais)) return '';
+  const escrito = (n) => (Number.isInteger(n) ? comPontos(n, 0) : n < 1 ? comPontos(n, 8).replace(/0+$/, '') : comPontos(n, 2));
+  return q.deReais ? ` ${dinheiro(q.valor)} = ${escrito(q.valor / preco)} ${codigo}.` : ` ${escrito(q.valor)} ${codigo} = ${dinheiro(q.valor * preco)}.`;
+}
+
 /** A cotação oficial (PTAX) mais nova de uma moeda e a do dia útil anterior. */
-async function daMoeda(buscar, [codigo, nome], agora) {
+async function daMoeda(buscar, moeda, agora, consulta = '') {
+  const [codigo, nome] = moeda;
   const dia = (ms) => { const d = new Date(ms); return `'${dois(d.getMonth() + 1)}-${dois(d.getDate())}-${d.getFullYear()}'`; };
   // o OData pede os @parâmetros assim, no endereço; um período de 12 dias passa por qualquer feriado
   const j = await json(buscar, `${PTAX}/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?`
@@ -49,7 +78,7 @@ async function daMoeda(buscar, [codigo, nome], agora) {
   const variou = antes ? ((ultima.venda / antes.venda) - 1) * 100 : 0;
   return {
     titulo: `Cotação oficial (PTAX): ${nome}`, uri: 'https://dadosabertos.bcb.gov.br/dataset/taxas-de-cambio-todos-os-boletins-diarios', site: 'Banco Central do Brasil', quando: `${ultima.data} às ${ultima.hora}`,
-    trecho: `1 ${codigo} = ${dinheiro(ultima.compra, 4)} (compra) e ${dinheiro(ultima.venda, 4)} (venda)${ultima.boletim ? `, boletim "${ultima.boletim}"` : ''}.`
+    trecho: `1 ${codigo} = ${dinheiro(ultima.compra, 4)} (compra) e ${dinheiro(ultima.venda, 4)} (venda)${ultima.boletim ? `, boletim "${ultima.boletim}"` : ''}.${convertido(consulta, moeda, ultima.venda)}`
       + `${antes ? ` No dia útil anterior (${antes.data}), a venda era ${dinheiro(antes.venda, 4)}: ${variou >= 0 ? 'alta' : 'queda'} de ${porCento(Math.abs(variou))}.` : ''}`
       + ' É a taxa de referência do Banco Central; a do cartão e a da casa de câmbio são mais altas.',
   };
@@ -88,9 +117,10 @@ async function doIndice(buscar, indice, agora) {
 // ---------------------------------------------------------------------------
 // as criptomoedas
 // ---------------------------------------------------------------------------
-async function nasCriptos(buscar, moedas) {
+async function nasCriptos(buscar, moedas, consulta = '') {
   const j = await json(buscar, `${CRIPTO}/api/v4/tickers?symbols=${moedas.map(([c]) => `${c}-BRL`).join(',')}`);
-  return moedas.map(([codigo, nome]) => {
+  return moedas.map((moeda) => {
+    const [codigo, nome] = moeda;
     const t = lista(j).find((x) => x.pair === `${codigo}-BRL`);
     const de = (campo) => (t ? numeroEmTexto(t[campo], 1e-9, 1e10) : null);
     const [agora, abriu, alto, baixo] = ['last', 'open', 'high', 'low'].map(de);
@@ -100,7 +130,7 @@ async function nasCriptos(buscar, moedas) {
     const em = Number.isSafeInteger(t.date) && t.date > 0 && t.date < 1e11 ? new Date(t.date * 1000) : null;
     return {
       titulo: `Preço do ${nome} em reais`, uri: 'https://www.mercadobitcoin.com.br/', site: 'Mercado Bitcoin (corretora)', ...(em ? { quando: `${dataDe(em.getTime())} às ${dois(em.getHours())}:${dois(em.getMinutes())}` } : {}),
-      trecho: `1 ${codigo} = ${dinheiro(agora, casas)} (última negociação nesta corretora).${variou === null ? '' : ` Nas últimas 24 horas: ${variou >= 0 ? 'alta' : 'queda'} de ${porCento(Math.abs(variou))}`}${variou !== null && alto && baixo ? `, entre ${dinheiro(baixo, casas)} e ${dinheiro(alto, casas)}.` : variou === null ? '' : '.'} O preço muda a cada minuto e de uma corretora para outra.`,
+      trecho: `1 ${codigo} = ${dinheiro(agora, casas)} (última negociação nesta corretora).${convertido(consulta, moeda, agora)}${variou === null ? '' : ` Nas últimas 24 horas: ${variou >= 0 ? 'alta' : 'queda'} de ${porCento(Math.abs(variou))}`}${variou !== null && alto && baixo ? `, entre ${dinheiro(baixo, casas)} e ${dinheiro(alto, casas)}.` : variou === null ? '' : '.'} O preço muda a cada minuto e de uma corretora para outra.`,
     };
   }).filter(Boolean);
 }
@@ -115,17 +145,23 @@ async function nosNumeros(buscar, { consulta, ingles = '' }, agora) {
   const de = (fn) => { const a = fn(consulta); return a.length ? a : fn(ingles); };
   const criptos = de(criptosDe);
   const partes = await Promise.all([
-    ...de(moedasDe).map((m) => tentar('Banco Central', () => daMoeda(buscar, m, agora))), ...de(indicesDe).map((i) => tentar('Banco Central', () => doIndice(buscar, i, agora))),
-    ...(criptos.length ? [tentar('Mercado Bitcoin', () => nasCriptos(buscar, criptos))] : []),
+    ...de(moedasDe).map((m) => tentar('Banco Central', () => daMoeda(buscar, m, agora, consulta))), ...de(indicesDe).map((i) => tentar('Banco Central', () => doIndice(buscar, i, agora))),
+    ...(criptos.length ? [tentar('Mercado Bitcoin', () => nasCriptos(buscar, criptos, consulta))] : []),
   ]);
   return { itens: partes.flat().filter(Boolean), falhas: [...new Set(falhas)] };
 }
 const temNumero = (texto) => Boolean(moedasDe(texto).length || indicesDe(texto).length || criptosDe(texto).length);
-/** A busca é só o nome de um número ou de vários ("dólar e euro", "taxa selic")? */
-function soNumeros(texto) {
+/** O texto sem os nomes dos números que ele cita (null: não cita nenhum). */
+function semNumeros(texto) {
+  if (!temNumero(texto)) return null;
   let t = comoTexto(texto).slice(0, 200);
   for (const re of [...MOEDAS.map((m) => m[2]), ...CRIPTOS.map((m) => m[2]), ...INDICES.map((i) => i.re)]) t = t.replace(re, ' ');
-  return temNumero(texto) && !t.replace(/[?!.,;/+-]/g, ' ').split(/\s+/).some((p) => p && !/^(?:e|ou|o|a|os|as|do|da|de|taxa|rendimento|comercial)$/i.test(p));
+  return t;
+}
+/** A busca é só o nome de um número ou de vários ("dólar e euro", "taxa selic")? */
+function soNumeros(texto) {
+  const t = semNumeros(texto);
+  return t !== null && !t.replace(/[?!.,;/+-]/g, ' ').split(/\s+/).some((p) => p && !/^(?:e|ou|o|a|os|as|do|da|de|taxa|rendimento|comercial)$/i.test(p));
 }
 
-module.exports = { PTAX, SERIES, CRIPTO, INDICES, moedasDe, criptosDe, indicesDe, temNumero, soNumeros, nosNumeros, daSerie, paginaDaSerie };
+module.exports = { PTAX, SERIES, CRIPTO, INDICES, moedasDe, criptosDe, indicesDe, temNumero, semNumeros, soNumeros, nosNumeros, lerNumero, quantiaDe, daSerie, paginaDaSerie };

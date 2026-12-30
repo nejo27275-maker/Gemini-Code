@@ -152,7 +152,8 @@ function buildSystemInstruction(extra, { cwd = process.cwd(), resposta = true, v
     'escrever arquivos, rodar comandos de shell, chamar ferramentas de MCP ' +
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +
-    `sistema, e prefira soluções simples e corretas. Hoje é ${dataDeHoje()}.\n\n` +
+    `sistema, e prefira soluções simples e corretas. Hoje é ${dataDeHoje()}. A pasta de trabalho é ${textoPromptSeguro(cwd, 300)}: ` +
+    'todo comando e todo caminho relativo já partem dela.\n\n' +
     // v0.104.0: a qualidade do que é feito (o pedido do dono: rápida e certa); como a resposta é escrita vem logo abaixo,
     // em COMO RESPONDER
     'Qualidade: antes de afirmar um fato, uma conta, um comando ou uma API, confira; se não tiver certeza, diga. Em ' +
@@ -177,7 +178,7 @@ function buildSystemInstruction(extra, { cwd = process.cwd(), resposta = true, v
     'documentos soltos), chame run_checks para rodar os testes/lint do projeto que está sendo ' +
     'editado. Se algo falhar, leia a saída, corrija e rode run_checks de novo antes de dizer que a ' +
     'tarefa está concluída — não pare no primeiro erro. Se run_checks disser que não há verificação ' +
-    'reconhecida, siga em frente normalmente.\n\n' +
+    'reconhecida, siga em frente normalmente. Ao testar à mão, junte vários casos num comando só, em vez de um comando por caso.\n\n' +
     // v0.76.0: o print do que fez (a pessoa vê no chat) e os erros do console, para conferir o próprio trabalho
     (tem('print_site') ? 'Depois de criar ou mudar um site ou uma página do projeto, use print_site: o print aparece no chat para a pessoa ' +
     '(como uma foto) e você recebe os erros do console da página e uma revisão do visual do print, para corrigir antes ' +
@@ -447,9 +448,9 @@ async function runOnce(userMessage, opts = {}) {
   envio.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook UserPromptSubmit] ${a}`)));
   if (envio.bloqueado) return { text: `Pedido bloqueado por hook do usuário (UserPromptSubmit): ${envio.mensagem}`, history: [...history] };
   const notas = typeof aprendido.junto === 'string' ? aprendido.junto : '';
-  const mensagemFinal = (envio.saidas.length ? `${userMessage}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : userMessage) + notas;
+  const doPedido = envio.saidas.length ? `${userMessage}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : userMessage;
 
-  const convo = podarHistorico([...history, { role: 'user', parts: partesComImagens(mensagemFinal, imagens) }]);
+  const convo = podarHistorico([...history, { role: 'user', parts: partesComImagens(doPedido + notas, imagens) }]);
   // v0.112.0: as fontes que a busca na internet achar neste pedido (src/tools/pesquisaTools.js) vão com o resultado: quem
   // mostra a resposta põe embaixo dela
   const pesquisa = require('./tools/pesquisaTools');
@@ -550,6 +551,17 @@ async function runOnce(userMessage, opts = {}) {
       },
     };
   };
+
+  // v0.112.0: uma pergunta que uma fonte responde inteira ("quanto está o dólar?") já vai com o dado junto, depois da fala
+  // (src/pesquisa/antes.js): a IA responde no primeiro pedido, em vez de gastar um só para pedir a busca
+  const adiantada = !dentroDeSubagente && !imagens.length && declarations.some((d) => d.name === pesquisa.NOME) ? pesquisa.adiantar(userMessage, cfg) : null;
+  if (adiantada) {
+    achado.prazoMs = pesquisa.PRAZO_ADIANTADA_MS;
+    const { result } = (await executarChamada({ name: pesquisa.NOME, args: adiantada })).functionResponse.response;
+    achado.prazoMs = 0;
+    // (sem resposta, a mensagem vai como veio e a IA ainda pode buscar de outro jeito)
+    if (pesquisa.achou(result)) convo[convo.length - 1] = { role: 'user', parts: [{ text: `${doPedido}\n\n${result}${notas}` }] };
+  }
 
   for (let step = 0; step < maxSteps; step++) {
     if (parado()) return interromper();

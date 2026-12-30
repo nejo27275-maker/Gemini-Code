@@ -266,8 +266,8 @@ async function editar(edicoes, { unica = false } = {}) {
     }
     const diff = resumoDiff(arq.texto, arq.novo, { maxLinhas: Math.max(8, Math.min(MAX_LINHAS_DIFF, orcamento)) });
     orcamento -= diff.texto.split('\n').length;
-    const backup = arq.backup ? `backup do conteúdo anterior em ${arq.backup}` : 'sem backup';
-    // a 1ª linha mantém o formato de antes (quem lê o caminho do backup no fim dela continua funcionando)
+    // (sem o caminho do backup: ele ia em cada edição, a IA não usa e já o confundiu com a pasta do projeto; quem desfaz é o rewind)
+    const backup = arq.backup ? 'backup guardado' : 'sem backup';
     linhas.push(unica ? `Editado: ${arq.exibir} (${backup})` : `Editado: ${arq.exibir} (${plural(arq.edicoes.length)}; ${backup})`);
     for (const a of arq.ajustes) linhas.push(`Nota: ${a}.`);
     if (arq.mudouDesdeLeitura) linhas.push('Aviso: este arquivo tinha mudado no disco desde a última vez que você o leu (outra pessoa ou um comando mexeu); a troca foi feita no conteúdo atual — confira o trecho abaixo.');

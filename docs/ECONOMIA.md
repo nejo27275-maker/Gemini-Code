@@ -32,7 +32,12 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
   - Um pedido de código saía com cerca de 36 mil letras de texto fixo; agora sai com cerca de 20 mil.
   - Se o agente precisar de uma que não foi, ele a liga sozinho com a `mais_ferramentas`: a lista cresce no fim, uma vez, e o começo
     do pedido continua igual (é o que o cache precisa).
+  - O que uma ferramenta devolve também encurtou: o caminho do backup não vai mais em cada edição, e a explicação da sandbox só vai
+    junto de um erro que pode ter vindo dela.
   - `gemini-code config set-pedido completo` manda todas sempre, como antes.
+- **Uma pergunta com dado de hoje é um pedido, não dois (v0.112.0):** "quanto está o dólar?", "vai chover amanhã em Campinas?" e "qual a
+  última versão do node?" são reconhecidas no aparelho; o dado vem da fonte aberta e vai junto da mensagem. Antes, o primeiro pedido
+  servia só para a IA pedir a busca. Veja `docs/PESQUISA.md`.
 - **Os testes antes de encerrar (v0.112.0) não gastam pedido:** quem roda é o gemini-code, e a IA só é chamada de novo se algo falhar.
   A revisão do que mudou gasta um pedido, e só quando você limitou a mudança e ela passou de um lugar. A conferência de cada regra
   também gasta um, e só num projeto sem testes, com um pedido de várias exigências.

@@ -299,7 +299,7 @@ async function execute(name, args) {
         const diff = require('./edicao').resumoDiff(atual.toString('utf8'), conteudo, { maxLinhas: 40 });
         diffTexto = diff.texto;
         partes.push(`Arquivo salvo: ${args.path} (substituiu o conteúdo anterior: +${diff.mais} -${diff.menos} linhas` +
-          `${backupW ? `; backup do conteúdo anterior em ${backupW}` : ''})`);
+          `${backupW ? '; backup guardado' : ''})`);
       } else {
         partes.push(`Arquivo salvo: ${args.path} (arquivo novo, ${linhasNovas} ${linhasNovas === 1 ? 'linha' : 'linhas'})`);
       }

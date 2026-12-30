@@ -143,7 +143,7 @@ test('edit_file: o resultado traz o diff com números de linha; replace_all troc
   const dir = projeto();
   const p = criar(dir, 'app.js', 'const porta = 3000;\nconsole.log(porta);\n');
   const r = await editar({ path: p, old_text: '3000', new_text: '8080' });
-  assert.match(r, /^Editado: .*app\.js \(backup do conteúdo anterior em /);
+  assert.match(r, /^Editado: .*app\.js \(backup guardado\)$/m);
   assert.match(r, /^-1\tconst porta = 3000;$/m);
   assert.match(r, /^\+1\tconst porta = 8080;$/m);
   const n = criar(dir, 'nomes.js', 'velho(); velho(); velho();\n');
@@ -234,7 +234,7 @@ test('write_file: não sobrescreve um arquivo que o agente não leu; depois de l
   assert.equal(ler(p), 'um\ndois\ntrês\n', 'nada foi gravado');
   await fileTools.execute('read_file', { path: p });
   const r = await gravar({ path: p, content: 'um\nDOIS\ntrês\n' });
-  assert.match(r, /^Arquivo salvo: .*notas\.txt \(substituiu o conteúdo anterior: \+1 -1 linhas; backup do conteúdo anterior em /);
+  assert.match(r, /^Arquivo salvo: .*notas\.txt \(substituiu o conteúdo anterior: \+1 -1 linhas; backup guardado\)$/m);
   assert.match(r, /^-2\tdois$/m);
   assert.match(r, /^\+2\tDOIS$/m);
   // o que o próprio agente gravou ele conhece: pode gravar de novo sem ler

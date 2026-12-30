@@ -10,6 +10,7 @@ de verdade na suíte (`tests/guia.test.js`): se um deles parar de funcionar, o t
 | Quero... | Parte |
 | --- | --- |
 | Conversar, programar, mexer em arquivos | [Chat](#chat-) |
+| Saber de algo de hoje, com as fontes | [Pesquisar na internet](#pesquisar-na-internet) |
 | Estudar para a prova | [Estudo](#estudo) |
 | Ensinar uma coisa para a IA lembrar | [Aprende com você](#aprende-com-você) |
 | Um ajudante só para um assunto | [Aliados](#aliados) |
@@ -31,6 +32,18 @@ Conversa, explica, escreve e roda código, lê e muda arquivos. Pergunta antes d
 ```bash
 gemini-code chat
 gemini-code run "explique este erro: TypeError: x is not a function"
+```
+
+## Pesquisar na internet
+
+Preço, notícia, tempo, a hora em outra cidade, a versão de um programa: a IA procura na hora e mostra as fontes embaixo da resposta.
+
+- **No site:** pergunte no chat, ou Funções → **Pesquisar na internet**.
+- **Desligar ou usar só as fontes abertas:** `gemini-code config set-pesquisa off` ou `abertas`. De onde vem cada resposta e o que sai
+  do aparelho: [PESQUISA.md](PESQUISA.md).
+
+```bash
+gemini-code run "quanto está o dólar?"
 ```
 
 ## Outras IAs 🔑

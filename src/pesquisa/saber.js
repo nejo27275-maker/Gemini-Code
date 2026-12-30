@@ -30,19 +30,32 @@ async function naWikipedia(buscar, { consulta, idioma = 'pt', quantos = 3 }) {
 
 const votosDe = (x) => numero(x.score, -1e6, 1e7) || 0;
 /**
- * O Stack Overflow: as perguntas que mais falam do assunto e a melhor resposta de cada uma. Só pela ordem do serviço vinha na
- * frente uma pergunta parecida e sem votos: aqui contam a ordem dele, as palavras do título e os votos.
+ * O Stack Overflow: as perguntas que mais falam do assunto e a melhor resposta de cada uma. Há duas buscas lá: a das perguntas
+ * parecidas com uma frase e a que exige todas as palavras (de uma frase inteira ela acha pouco); vão as duas juntas. Só pela
+ * ordem do serviço vinha na frente uma pergunta parecida e sem votos: aqui contam a ordem dele, as palavras do título e os votos.
  */
 async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos = 3 }) {
   const site = emPortugues ? 'pt.stackoverflow' : 'stackoverflow';
-  const j = await json(buscar, comBusca(STACK, '/2.3/search/advanced', { site, q: consulta, answers: '1', order: 'desc', sort: 'relevance', pagesize: '12' }));
+  const comum = { site, order: 'desc', sort: 'relevance', pagesize: '12' };
+  const listas = await Promise.allSettled([
+    json(buscar, comBusca(STACK, '/2.3/similar', { ...comum, title: consulta })), json(buscar, comBusca(STACK, '/2.3/search/advanced', { ...comum, q: consulta, answers: '1' })),
+  ]);
+  if (listas.every((l) => l.status === 'rejected')) throw listas[0].reason;
   const palavras = palavrasDe(consulta);
   const noTitulo = (titulo) => palavras.filter((p) => pontos([p], titulo, '') > 0).length;
-  const perguntas = lista(objeto(j) ? j.items : null).filter((x) => Number.isSafeInteger(x.question_id) && x.question_id > 0)
-    .map((x, i) => ({ id: x.question_id, titulo: linha(semEntidades(comoTexto(x.title)), 160), i, votos: votosDe(x) }))
-    .filter((x) => x.titulo && x.votos >= 0)
-    .map((x) => ({ ...x, vale: Math.log2(1 + x.votos) + noTitulo(x.titulo) - x.i / 2 }))
-    .sort((a, b) => b.vale - a.vale || a.i - b.i).slice(0, quantos);
+  const melhores = new Map();
+  for (const l of listas) {
+    if (l.status === 'rejected') continue;
+    lista(objeto(l.value) ? l.value.items : null).forEach((x, i) => {
+      const titulo = linha(semEntidades(comoTexto(x.title)), 160);
+      if (!Number.isSafeInteger(x.question_id) || x.question_id <= 0 || !titulo || votosDe(x) < 0 || x.answer_count === 0) return;
+      // cada palavra do assunto no título vale mais do que dobrar os votos: uma pergunta famosa de outro assunto não passa na frente
+      const vale = Math.log2(1 + votosDe(x)) + 2 * noTitulo(titulo) - i / 2 + (melhores.has(x.question_id) ? 1 : 0);
+      const antes = melhores.get(x.question_id);
+      if (!antes || vale > antes.vale) melhores.set(x.question_id, { id: x.question_id, titulo, vale });
+    });
+  }
+  const perguntas = [...melhores.values()].sort((a, b) => b.vale - a.vale).slice(0, quantos);
   if (!perguntas.length) return [];
   const r = await json(buscar, comBusca(STACK, `/2.3/questions/${perguntas.map((x) => x.id).join(';')}/answers`, { site, order: 'desc', sort: 'votes', filter: 'withbody', pagesize: '30' }));
   const respostas = lista(objeto(r) ? r.items : null);

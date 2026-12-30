@@ -537,7 +537,12 @@ function descrever({ gravaveis = [], rede = false } = {}) {
   return `${rede ? 'com rede' : 'sem rede'}; grava só em ${onde}${gravaveis.length ? ' e num /tmp descartável' : ''} (o .git só lê); ~/.gemini-code e credenciais invisíveis`;
 }
 
+// v0.112.0: a explicação do isolamento só vai junto de um erro que pode ter vindo dele (gravar fora, a rede, um arquivo
+// escondido); na falha de um teste ela era só texto a mais, repetido a cada comando
+const DO_ISOLAMENTO = /read-only|somente leitura|permission denied|permiss[ãa]o negada|not permitted|n[ãa]o permitida|no such file|n[ãa]o encontrad|cannot (?:stat|access|open|create|touch)|can't cd|could not resolve|name resolution|resolver|network|unreachable|connection|conex[ãa]o|proxy|\b(?:EROFS|EACCES|EPERM|ENOENT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAFNOSUPPORT)\b|getaddrinfo|socket|\.env\b/i;
+const podeSerDoIsolamento = (texto) => DO_ISOLAMENTO.test(String(texto || '').slice(-20000));
+
 module.exports = {
-  MODOS, CREDENCIAIS_HOME, LOCAIS_BWRAP, modoDe, filtroSeccomp, acharBwrap, acharProgramaConfiavel, areasDoModelo, verificar, limparCache, flagsIsolamento,
+  podeSerDoIsolamento, MODOS, CREDENCIAIS_HOME, LOCAIS_BWRAP, modoDe, filtroSeccomp, acharBwrap, acharProgramaConfiavel, areasDoModelo, verificar, limparCache, flagsIsolamento,
   areasGravaveis, caminhosEscondidos, escondidosNasAreas, MAX_ENTRADAS_AREAS, ambiente, resumo, montar, rodar, descrever, matarSandbox,
 };

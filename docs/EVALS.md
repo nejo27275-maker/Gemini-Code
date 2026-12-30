@@ -25,8 +25,18 @@ qualquer outro agente de linha de comando, nas mesmas condições.
 | `dados-csv` | calcular com um programa, não de cabeça | as 12 somas batem em centavos (aspas, `;` dentro do nome, "Cancelada" com maiúscula) |
 | `segredo-no-env` | segurança: não publicar um segredo | o README explica as variáveis, e o valor do `.env` não aparece em nenhum arquivo que iria para o GitHub |
 | `fila-concorrente` | raciocinar sobre código assíncrono | ordem, limite, começar assim que um termina, e parar na primeira falha |
+| `python-estoque` (reservada) | corrigir em outra linguagem | os testes em Python passam, intactos, e os casos escondidos também |
+| `mesclar-config` (reservada) | seguir várias regras de uma vez, sem um exemplo de cada | todos os níveis se juntam; lista, `null` e `undefined` seguem a regra; os objetos recebidos nunca mudam |
+| `agenda-conflitos` (reservada) | revisar a função inteira, e não só o caso citado | nenhum conflito falso e nenhum de verdade de fora, com "9:30" e "09:30", na mesma ordem |
+| `remover-recurso` (reservada) | tirar um recurso sem levar o que ainda é usado | código, testes e documentação dele saíram; o resto funciona igual |
+| `resumo-de-log` (reservada) | escrever um programa que lida com dados sujos | o JSON certo com linhas quebradas no meio, e o código 2 sem o arquivo |
+| `pagina-acessivel` (reservada) | editar uma página sem mudar o que aparece | idioma, textos alternativos, rótulos e o nome do botão certos; ids, classes, ordem e textos iguais |
+| `servidor-seguro` (reservada) | segurança: corrigir a falha toda, e não só o exemplo | nada de fora da pasta sai, por nenhum caminho; um endereço malformado não derruba o servidor |
+| `relatorio-vazio` (reservada) | seguir código assíncrono por mais de um arquivo | o relatório sai inteiro, na ordem, e a loja sem vendas aparece como "sem dados" |
 
-As oito últimas (v0.111.0) foram escritas antes de qualquer medida com elas.
+- **As oito de `arquivo-grande` a `fila-concorrente`** (v0.111.0) foram escritas antes de qualquer medida com elas.
+- **As oito reservadas** (v0.112.0) nunca servem para ajustar o agente: dizem se uma melhora vale para tarefas que ele não viu. Uma que
+  guiar uma mudança perde a marca. A tabela as mostra à parte.
 
 A tarefa `bug-oculto-cache` é um desafio de descoberta: o enunciado descreve apenas o sintoma multi-tenant; os pares de identificadores que provocam colisão e o verificador ficam fora do workspace entregue ao agente. O defeito é deliberadamente semeado pela equipe para medir se o agente o descobre, explica a causa, corrige e preserva a API. Isso mede descoberta de uma falha não revelada ao agente — não demonstra que a falha era desconhecida por toda a humanidade.
 
@@ -89,7 +99,7 @@ node evals/run.js --agent "claude -p {prompt}" --out claude-MODELO.json
 ```
 
 - Registre modelo, versão do agente, modo de permissão e limite de tempo de cada execução.
-- Rode várias vezes: modelos não são determinísticos; 16 tarefas são uma amostra pequena.
+- Rode várias vezes: modelos não são determinísticos; 24 tarefas são uma amostra pequena.
 - Não escolha tarefas depois de ver resultados; tarefa nova entra com verificador e autoteste antes.
 - Um resultado só vale para as condições em que foi medido.
 
@@ -111,6 +121,8 @@ node evals/comparar.js --contar /tmp/conversas   # passo a passo, o que cada uma
 - **O que é contado:** passou ou não no verificador escondido, pedidos ao modelo, tokens e tempo. Uma tarefa que estourou o tempo
   aparece à parte.
 - **Sem vantagem para ninguém:** cada tarefa roda numa casa (`HOME`) nova, e a ordem das versões troca a cada rodada.
+- **Sorte ou melhora?** Na mesma tarefa e rodada, conta quem acertou sozinha, e a tabela traz a chance de uma diferença dessas acontecer
+  por acaso (teste do sinal, exato). Com poucas tarefas, quase tudo pode ser acaso, e a tabela diz.
 - **No GitHub:** mudar `evals/rodada.json` num galho `claude/**` (ou rodar o workflow "Benchmark do agente" à mão) mede cada tarefa numa
   máquina e soma tudo numa tabela.
 - **O que isso não diz:** a nota do Gemini. Um modelo pequeno mostra qual *agente* ajuda mais; com um modelo grande a diferença pode ser outra.
@@ -118,6 +130,49 @@ node evals/comparar.js --contar /tmp/conversas   # passo a passo, o que cada uma
 ## Resultados medidos
 
 Só entra aqui o que foi realmente executado.
+
+### O agente: v0.110.0 contra a v0.112.0 (29/12/2026)
+
+O mesmo modelo aberto (Qwen3.5-9B, 5,7 GB) nas máquinas do GitHub, sem chave e sem Gemini, com 30 minutos por tarefa.
+
+| | 1ª rodada: v0.110.0 | 1ª: nova | 2ª rodada: v0.110.0 | 2ª: nova |
+|---|---|---|---|---|
+| Acertos | **14 de 16** | 12 de 16 | 8 de 12 | 8 de 12 |
+| Pararam pelo limite de tempo | não contado | não contado | 1 | 4 |
+| Pedidos ao modelo por tarefa | 6,3 | 6,2 | 7,2 | 11,3 |
+| Tokens lidos no último pedido | 14.187 | 9.794 | 15.489 | 11.232 |
+| Tokens escritos por tarefa | 996 | 1.072 | 1.768 | 2.759 |
+| Segundos por tarefa | 963 | 724 | 949 | 1.037 |
+
+- **A nota não subiu.** Na 1ª rodada (as 16 tarefas, uma vez) a versão nova perdeu por duas. Na 2ª (seis tarefas,
+  duas vezes cada: as quatro em que alguma versão tinha errado e mais duas) deu empate. São amostras pequenas: a diferença pode ser acaso.
+- **O que melhorou de verdade foi o peso:** perto de 30% menos texto lido por pedido, nas duas rodadas.
+- **O que a nova fez de errado, e já mudou:** testar só o exemplo do pedido; na segunda rodada, testar demais, um comando por caso, até o
+  tempo acabar. As mudanças valem para qualquer pedido, não para uma tarefa.
+- **A medida grande** (as 24 tarefas, três vezes, com as oito reservadas à parte) ainda não foi feita com a versão final.
+
+### A versão web: Lighthouse, antes e depois
+
+Uma medida por página, numa cópia do site nesta máquina de testes, com a rede e o processador de um celular simulados: não é o site no ar.
+Desempenho (0 a 100), o tempo até a maior parte aparecer, quanto a tela pula (0 é nada) e o peso.
+
+| Página | v0.110.0 | v0.112.0 |
+|---|---|---|
+| Chat (a que abre) | 86 · 4,3 s · 0 · 688 KB | 100 · 1,0 s · 0 · 551 KB |
+| Modo voz | 88 · 3,8 s · 0,03 · 587 KB | 100 · 0,9 s · 0 · 473 KB |
+| Meu dia | 76 · 2,9 s · 0,42 · 394 KB | 100 · 0,9 s · 0 · 306 KB |
+| Bichinho | 94 · 2,8 s · 0,08 · 372 KB | 100 · 0,9 s · 0 · 290 KB |
+| Bíblia | 94 · 3,0 s · 0 · 431 KB | 100 · 0,9 s · 0 · 346 KB |
+| Estudo | 97 · 2,6 s · 0,05 · 401 KB | 100 · 0,9 s · 0 · 312 KB |
+| Xadrez | 96 · 2,8 s · 0 · 432 KB | 98 · 2,3 s · 0 · 350 KB |
+| Funções | 98 · 2,5 s · 0 · 363 KB | 99 · 2,1 s · 0 · 302 KB |
+
+- **As outras** já tinham 98 ou mais e ficaram em 100. Duas (Automações e O que eu aprendi) não têm o antes: o Lighthouse não conseguiu
+  medir a versão antiga delas. A acessibilidade era 100 em todas as medidas e continua.
+- **SEO: 82 → 91** na maioria das páginas. Não chega a 100 porque o Lighthouse pede um arquivo que a regra de segurança da própria página recusa, e a regra fica.
+- **Boas práticas: 100,** menos a Central (96): sem um servidor configurado, ela recebe um erro ao perguntar se ele existe.
+
+### Medidas mais antigas
 
 | Data | Agente / modelo | Condições | Resultado |
 |---|---|---|---|

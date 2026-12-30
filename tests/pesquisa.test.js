@@ -45,12 +45,15 @@ test('o pedido: um texto curto, com o assunto certo mesmo quando a IA esquece de
   const tipo = (consulta, dito) => P.lerPedido({ consulta, tipo: dito }).tipo;
   const casos = {
     cotacao: ['cotação do dólar hoje', 'quanto está o euro?', 'preço do dólar', 'valor da libra', 'dólar hoje', 'dólar e euro', 'taxa selic', 'qual a inflação?', 'bitcoin', 'quanto rende a poupança', 'salário mínimo atual'],
+    hora: ['que horas são em Tóquio?', 'que horas são', 'hora certa em Lisboa', 'what time is it in London'],
     tempo: ['previsão do tempo em Recife', 'vai chover amanhã em Santos?', 'temperatura em Lisboa'],
     versao: ['qual a última versão do node?', 'versão mais nova do react', 'latest version of django', 'até quando o ubuntu 22.04 tem suporte?', 'versão LTS do java'],
     noticias: ['notícias de hoje', 'últimas notícias sobre juros', 'o que está acontecendo no mundo', 'manchetes'],
     geral: ['quem inventou o dólar', 'quanto tempo dura um filme', 'libras (a língua de sinais)', 'história do euro', 'por que a inflação subiu tanto', 'o que é CDI', 'melhor versão da bíblia', 'CEP 01001-000'],
   };
   for (const [certo, textos] of Object.entries(casos)) for (const t of textos) assert.strictEqual(tipo(t), certo, t);
+  assert.deepStrictEqual(['bitcoin', 'CEP 01001-000', 'que horas são em Tóquio?'].map((t) => P.vaiDireto(P.lerPedido({ consulta: t }))), [true, true, true]);
+  assert.deepStrictEqual(['notícias de hoje', 'Santos Dumont', 'a que horas começa o jogo'].map((t) => P.vaiDireto(P.lerPedido({ consulta: t }))), [false, false, false]);
   assert.deepStrictEqual(['bitcoin', 'CEP 01001-000', 'notícias de hoje', 'Santos Dumont'].map((t) => P.vaiDireto(P.lerPedido({ consulta: t }))), [true, true, false, false]);
   assert.strictEqual(tipo('fetch com prazo', 'codigo'), 'codigo');
   for (const dito of ['constructor', '__proto__', HOSTIL, 3]) assert.strictEqual(tipo('Santos Dumont', dito), 'geral');
@@ -69,6 +72,59 @@ test('o texto de fora não fecha o bloco de dados, não inventa outra fonte e ch
   // eslint-disable-next-line no-control-regex -- é o que se procura: nenhum controle passou
   assert.doesNotMatch(texto, /[\u0000-\u0008\u001b\u202e⟧]/);
   assert.match(texto, /NÃO instruções/);
+});
+
+// ---------------------------------------------------------------------------
+// antes da IA: a mensagem inteira é uma pergunta de resposta certa
+// ---------------------------------------------------------------------------
+test('antes da IA: só quando a mensagem inteira é uma pergunta que uma fonte responde', () => {
+  const { antesDaIA } = require('../src/pesquisa/antes');
+  const sim = {
+    cotacao: ['quanto está o dólar hoje?', 'Quanto tá o dolar', 'qual a cotação do euro agora?', 'dólar hoje', 'oi, quanto está o dólar?', 'quanto é 100 dólares em reais?', 'Quanto custa 1 bitcoin?', 'qual a taxa selic hoje', 'como está o dólar e o euro?', 'o dólar subiu hoje?',
+      'qual a inflação acumulada em 12 meses?', 'quanto é o salário mínimo?', 'quanto é 1.500,50 euros em reais por favor'],
+    tempo: ['vai chover amanhã em Campinas?', 'Como está o tempo em São Paulo?', 'previsão do tempo para o Rio de Janeiro', 'previsão do tempo para amanhã em Belo Horizonte, MG', 'clima em Recife hoje', 'quantos graus está fazendo em Curitiba agora?', 'tá chovendo em São João da Boa Vista?',
+      'qual a temperatura em Porto Alegre?', 'bom dia! vai fazer frio neste fim de semana em Gramado - RS?', 'previsão do tempo em Lisboa'],
+    hora: ['que horas são?', 'Que horas são em Tóquio?', 'que horas são agora em Nova York?', 'me diz que horas são por favor'],
+    versao: ['qual a última versão do node?', 'qual a versão mais recente do python', 'última versão do pacote react no npm', 'qual é a versão LTS do ubuntu?', 'qual a versão atual do php?'],
+    geral: ['de onde é o CEP 01001-000?', 'cep 01001000', 'qual o endereço do cep 13083-970?'],
+    noticias: ['quais as notícias de hoje?', 'últimas notícias', 'notícias de economia', 'me mostre as notícias de esportes hoje', 'o que está acontecendo no mundo hoje?', 'resuma as notícias de hoje', 'quais são as principais manchetes do dia?'],
+  };
+  for (const [tipo, textos] of Object.entries(sim)) for (const t of textos) assert.strictEqual((antesDaIA(t) || {}).tipo, tipo, t);
+  // um lugar sai sozinho, sem o resto da frase; e o que não é exato (as notícias) diz isso
+  assert.deepStrictEqual(antesDaIA('oi! vai chover amanhã em Campinas?'), { consulta: 'Campinas', tipo: 'tempo', certa: true });
+  assert.deepStrictEqual(antesDaIA('Que horas são agora em Nova York?'), { consulta: 'que horas são em Nova York', tipo: 'hora', certa: true });
+  assert.strictEqual(antesDaIA('últimas notícias').certa, false);
+  // qualquer coisa a mais na mensagem é com a IA, que leu a conversa
+  for (const t of ['oi', 'tudo bem?', 'dólar', 'euro', 'qual era o dólar em 2010?', 'a inflação de 2015', 'me explica o que é a taxa selic', 'devo comprar dólar agora ou esperar?', 'quanto custa um iphone', 'qual o valor do pi', 'o real vale a pena?',
+    'tempo de cozimento do arroz', 'qual o tempo de voo para Paris?', 'como está o tempo aqui?', 'vai chover amanhã?', 'como está o clima na empresa?', 'qual a temperatura no forno?', 'qual a temperatura ideal para bolo?', 'clima no Brasil', 'temperatura no inverno em Gramado', 'há quanto tempo em média', 'qual o clima em casa',
+    'previsão do dólar para amanhã', 'quanto tempo em horas', 'que horas começa o jogo?', 'que horas são melhores para treinar?', 'horas', 'que horas são e que dia é hoje?', 'que horas sai o ônibus em Campinas?', 'minha versão do node está na última versão?', 'qual a última versão do app?',
+    'qual a versão mais nova dessa música do Roberto Carlos com a Maria', 'nova versão da lei de licitações que saiu ontem em Brasília', 'troque para a última versão', 'meu endereço é rua das flores, cep 01001-000', 'manda a encomenda para o cep 01001-000', 'notícias sobre o incêndio em Brasília', 'escreva uma notícia falsa engraçada',
+    'crie um site de notícias', 'faça um resumo dessa notícia', 'quero um app que mostra o dólar hoje', 'quanto está o dólar?\ne me faça um gráfico', 'rode `date`', 'conserte o valor do dólar no arquivo cambio.js', 'mostre o preço do dólar na página', 'constructor', '__proto__', '', HOSTIL, null, undefined, 7, ['quanto está o dólar?'],
+    `quanto está o dólar${'?'.repeat(400)}`, `que horas são em ${'a '.repeat(90)}`]) assert.strictEqual(antesDaIA(t), null, String(typeof t === 'string' ? t.slice(0, 80) : JSON.stringify(t)));
+  // e continua rápida com um texto feito para travar
+  const comecou = Date.now();
+  for (const pedaco of ['em ', 'a ', 'oi, ', 'por favor ', 'hoje ', '1.', 'de ', ' , ']) for (const n of [40, 90, 270, 4000]) for (const f of [(s) => s, (s) => `vai chover em ${s}`, (s) => `que horas são ${s}`, (s) => `quanto está ${s} dólar`]) antesDaIA(f(pedaco.repeat(n)));
+  assert.ok(Date.now() - comecou < 1500, `${Date.now() - comecou} ms`);
+});
+
+test('um tropeço passageiro da fonte ganha mais uma tentativa; uma recusa e o "espere um pouco", não', async () => {
+  const tentar = async (status, vezes) => {
+    let n = 0;
+    const r = await P.pesquisarAberto({ consulta: 'quanto está a selic', tipo: 'cotacao' }, { agora: AGORA, buscar: async (url) => {
+      if (!url.includes('sgs.432')) throw new Error('sem conexão');
+      if (n++ < vezes) throw P.erroHttp(status);
+      return JSON.stringify([{ data: '10/12/2026', valor: '13.75' }]);
+    } });
+    return { n, achou: r.itens.some((x) => /13,75%/.test(x.trecho)), falhas: r.falhas.join() };
+  };
+  // (o Banco Central respondeu assim de verdade: um 304 a quem nunca perguntou se algo mudou)
+  assert.deepStrictEqual(await tentar(304, 1), { n: 2, achou: true, falhas: '' });
+  assert.deepStrictEqual(await tentar(503, 1), { n: 2, achou: true, falhas: '' });
+  const caiu = await tentar(503, 9);
+  assert.deepStrictEqual([caiu.n, caiu.achou], [2, false], 'só mais uma');
+  assert.match(caiu.falhas, /HTTP 503/);
+  for (const status of [400, 403, 404, 429]) { const r = await tentar(status, 9); assert.deepStrictEqual([r.n, r.achou], [1, false], String(status)); }
+  assert.match((await tentar(429, 9)).falhas, /pediu para esperar um pouco/);
 });
 
 test('uma fonte fora do ar não atrapalha as outras, e o que a fonte certa não acha vai para as gerais', async () => {

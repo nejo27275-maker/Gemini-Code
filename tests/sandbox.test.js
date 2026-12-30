@@ -299,11 +299,16 @@ test('off: nunca usa a sandbox; sem sandbox disponível, auto se comporta como a
   assert.equal(chamadasFalso().length, 0);
 });
 
-test('falha dentro da sandbox: a saída explica o isolamento e como sair dele', { skip: !linux }, async () => {
+test('falha dentro da sandbox: a saída explica o isolamento e como sair dele, só quando o erro pode ter vindo dele', { skip: !linux }, async () => {
   cenario({ cfg: { confirmShell: false } });
-  const r = await shell.execute('run_shell', { command: 'echo ops >&2; exit 3' });
-  assert.match(r, /^Erro ao executar \(exit code 3\):/);
-  assert.match(r, /\[sandbox: sem rede; grava só em .*Se o erro veio disso, repita com fora_da_sandbox: true/);
+  for (const erro of ["touch: cannot touch '/etc/x': Read-only file system", 'getaddrinfo EAI_AGAIN registry.npmjs.org', 'cp: cannot stat /home/x: No such file or directory']) {
+    const r = await shell.execute('run_shell', { command: `echo "${erro}" >&2; exit 3` });
+    assert.match(r, /^Erro ao executar \(exit code 3\):/);
+    assert.match(r, /\[sandbox: sem rede; grava só em .*Se o erro veio disso, repita com fora_da_sandbox: true/, erro);
+  }
+  // um teste que falhou: a nota curta (a comprida ia em cada comando que falhava)
+  const r = await shell.execute('run_shell', { command: 'echo "esperava 2, veio 3" >&2; exit 1' });
+  assert.match(r, /^Erro ao executar \(exit code 1\):[^]*\n\[sandbox: sem rede; \/tmp descartável\]$/);
 });
 
 test('segundo plano também vai para a sandbox', { skip: !linux }, async () => {

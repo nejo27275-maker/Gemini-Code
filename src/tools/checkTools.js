@@ -441,7 +441,7 @@ async function execute(name, args) {
     : rodaram ? 'Todas as verificações passaram.'
       : 'Nenhuma verificação rodou (os testes deste projeto não funcionam neste aparelho): não diga que os testes passaram.';
   const nota = !decisao.naSandbox ? ''
-    : algumFalhou
+    : algumFalhou && sandbox.podeSerDoIsolamento(partes.join('\n'))
       ? '\n[sandbox: sem rede e gravando só na pasta do projeto; .env e chaves do projeto ficam invisíveis. Se a falha veio disso (ex.: o teste baixa algo ou lê o .env), rode o comando com run_shell e fora_da_sandbox: true — o usuário confirma.]'
       : '\n[rodou na sandbox]';
   const onde = subiu ? ` (Em "${args.cwd}" não há testes: rodei os do projeto, em ${cwd}.)` : '';

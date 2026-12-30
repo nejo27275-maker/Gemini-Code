@@ -71,6 +71,8 @@ const CANAIS = Object.freeze([
 const canaisDe = (consulta) => { const t = semAcento(consulta); return CANAIS.filter(([, re]) => re.test(t)).map(([c]) => c).slice(0, 2); };
 /** Os canais que a busca pediu pelo nome ("notícias do mundo", "esportes hoje"), com a palavra que os diz. */
 const pedidosDe = (consulta) => { const t = pedacos(consulta); return CANAIS.filter(([, , nome]) => t.some((p) => nome.test(p))).slice(0, 2); };
+/** As palavras de uma busca, menos o nome de um canal. */
+const semCanais = (palavras) => palavras.filter((p) => !CANAIS.some(([, , nome]) => nome.test(p)));
 
 async function naAgenciaBrasil(buscar, { consulta, quantos = 6, prazoMs }) {
   // pedido pelo nome, o canal já é o assunto: as dele vêm todas, e as últimas de tudo não entram na frente
@@ -160,4 +162,4 @@ const E_DO_MUNDO = /\bmundo\b|mundia|internaciona|world|global/;
 /** Precisa olhar o mundo? Sem assunto, com um assunto de fora do país, ou quando a IA mandou a busca em inglês. */
 const olharOMundo = (consulta, ingles) => { const t = semAcento(consulta); return !palavrasDe(consulta).length || Boolean(ingles) || E_DO_MUNDO.test(t) || canaisDe(t).includes('internacional'); };
 
-module.exports = { AGENCIA, IBGE, HACKER, CANAIS_DE_NOTICIA: CANAIS.map(([c]) => c), escolher, lerRss, canaisDe, naAgenciaBrasil, assuntoDoIbge, noIbge, lerAcontecimentos, noMundo, noHackerNews, olharOMundo };
+module.exports = { AGENCIA, IBGE, HACKER, CANAIS_DE_NOTICIA: CANAIS.map(([c]) => c), escolher, lerRss, canaisDe, semCanais, naAgenciaBrasil, assuntoDoIbge, noIbge, lerAcontecimentos, noMundo, noHackerNews, olharOMundo };
