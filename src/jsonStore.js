@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { trocarArquivo } = require('./trocarArquivo');
 
 function lerJson(caminho, valido, vazio) {
   let bruto;
@@ -47,7 +48,7 @@ function escreverJson(caminho, dados, { mode } = {}) {
     if (mode && process.platform !== 'win32') fs.fchmodSync(fd, mode);
     fs.closeSync(fd);
     fd = null;
-    fs.renameSync(tmp, caminho);
+    trocarArquivo(tmp, caminho); // v0.113.0: no Windows, espera o antivírus soltar o arquivo
   } catch (error) {
     if (fd !== null) {
       try { fs.closeSync(fd); } catch { /* preserva o erro original */ }

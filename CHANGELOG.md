@@ -23,6 +23,13 @@
 - **A Oficina no computador** tem as ferramentas numa coluna do lado, e as setas do teclado trocam entre elas.
 - **O Editor no computador** mantém o vídeo à vista enquanto você mexe nos ajustes.
 
+**Consertos**
+
+- **Uma conversa podia sumir da lista no Windows** quando duas janelas gravavam no mesmo instante (ela continuava no disco). A gravação agora
+  espera a vez certa, e a lista nunca mais esconde uma conversa que existe.
+- **Apagar uma conversa** que o disco não deixa apagar avisa, em vez de só tirá-la da lista.
+- No Windows, gravar um ajuste espera o antivírus soltar o arquivo, em vez de falhar na hora.
+
 ## 0.112.0 — um visual novo, a IA que pesquisa na internet, e um agente que confere o próprio trabalho
 
 **O visual novo** (o site do celular e do computador, a versão web e o app)

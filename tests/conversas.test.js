@@ -487,6 +487,99 @@ test('duas gravações ao mesmo tempo (o site e o widget): nenhuma conversa some
   assert.equal(fs.existsSync(path.join(s.pasta(), '.trava')), false);
 });
 
+/** Roda `fn` como se fosse no Windows, com `trocas` no lugar de funções do fs. */
+function noWindows(trocas, fn) {
+  const antes = Object.getOwnPropertyDescriptor(process, 'platform');
+  const reais = Object.fromEntries(Object.keys(trocas).map((n) => [n, fs[n]]));
+  Object.defineProperty(process, 'platform', { ...antes, value: 'win32' });
+  try { for (const [n, f] of Object.entries(trocas)) fs[n] = f(reais[n]); return fn(); } finally { Object.assign(fs, reais); Object.defineProperty(process, 'platform', antes); }
+}
+const recusa = (code) => Object.assign(new Error(`${code}: operation not permitted`), { code });
+
+test('no Windows, a trava que o outro programa acabou de apagar ("sem permissão" por um instante) continua valendo: ninguém grava sem ela', () => {
+  const s = nova();
+  s.salvar(null, { historico: [fala('base'), resposta('ok')], titulo: 'base' });
+  const trava = path.join(s.pasta(), '.trava');
+  let recusadas = 0;
+  let semTrava = 0;
+  noWindows({
+    openSync: (real) => (p, ...r) => { if (p === trava && recusadas < 4) { recusadas++; throw recusa('EPERM'); } return real(p, ...r); },
+    renameSync: (real) => (de, para) => { if (!fs.existsSync(trava)) semTrava++; return real(de, para); },
+  }, () => s.salvar(null, { historico: [fala('x'), resposta('ok')], titulo: 'x' }));
+  assert.deepEqual([recusadas, semTrava], [4, 0]);
+  assert.equal(s.listar().length, 2);
+  assert.equal(fs.existsSync(trava), false);
+});
+
+test('a troca do arquivo: ocupado por um instante no Windows, ela espera; ocupado de vez, diz o erro e não deixa o temporário; nos outros sistemas, o erro sobe na hora', () => {
+  const s = nova();
+  const a = s.salvar(null, { historico: [fala('base'), resposta('ok')], titulo: 'base' });
+  let vezes = 0;
+  noWindows({ renameSync: (real) => (de, para) => { if (vezes++ < 3) throw recusa(['EPERM', 'EACCES', 'EBUSY'][vezes - 1]); return real(de, para); } }, () => s.renomear(a.id, 'outro nome'));
+  assert.equal(s.listar()[0].titulo, 'outro nome');
+  const { trocarArquivo } = require('../src/trocarArquivo');
+  const comecou = Date.now();
+  noWindows({ renameSync: () => () => { throw recusa('EPERM'); } }, () => assert.throws(() => trocarArquivo('a', 'b', { esperaMs: 60 }), { code: 'EPERM' }));
+  assert.ok(Date.now() - comecou < 1000);
+  // nos outros sistemas (ou outro erro), sem esperar
+  let uma = 0;
+  noWindows({ renameSync: () => () => { uma++; throw recusa('ENOSPC'); } }, () => assert.throws(() => trocarArquivo('a', 'b'), { code: 'ENOSPC' }));
+  assert.equal(uma, 1);
+  assert.deepEqual(fs.readdirSync(s.pasta()).filter((n) => n.includes('.tmp-')), []);
+});
+
+test('uma conversa que ficou fora do índice aparece na lista (e volta para ele); a que não existe mais sai; um arquivo estragado não é relido a cada lista', () => {
+  const s = nova();
+  const a = s.salvar(null, { historico: [fala('a'), resposta('ok')], titulo: 'a' });
+  const b = s.salvar(null, { historico: [fala('b'), resposta('ok')], titulo: 'b' });
+  const indice = path.join(s.pasta(), 'indice.json');
+  const ler = () => JSON.parse(fs.readFileSync(indice, 'utf8')).conversas.map((e) => e.titulo).sort();
+  // outro programa gravou o índice por cima, sem a b
+  const d = JSON.parse(fs.readFileSync(indice, 'utf8'));
+  fs.writeFileSync(indice, JSON.stringify({ ...d, conversas: d.conversas.filter((e) => e.id !== b.id) }));
+  assert.deepEqual(s.listar().map((e) => e.titulo).sort(), ['a', 'b']);
+  s.salvar(null, { historico: [fala('c'), resposta('ok')], titulo: 'c' });
+  assert.deepEqual(ler(), ['a', 'b', 'c']);
+  // apagada por fora
+  fs.rmSync(path.join(s.pasta(), `${a.id}.json`));
+  assert.deepEqual(s.listar().map((e) => e.titulo).sort(), ['b', 'c']);
+  // um arquivo estragado, e um com o nome trocado: fora da lista, e lidos uma vez só
+  fs.writeFileSync(path.join(s.pasta(), 'c_estragada_1.json'), '{ "versao": 1,');
+  fs.copyFileSync(path.join(s.pasta(), `${b.id}.json`), path.join(s.pasta(), 'c_copia_1.json'));
+  const lidos = [];
+  const real = fs.readFileSync;
+  fs.readFileSync = (p, ...r) => { lidos.push(path.basename(String(p))); return real(p, ...r); };
+  try { for (let i = 0; i < 3; i++) assert.deepEqual(s.listar().map((e) => e.titulo).sort(), ['b', 'c']); } finally { fs.readFileSync = real; }
+  assert.deepEqual(lidos.filter((n) => n !== 'indice.json').sort(), ['c_copia_1.json', 'c_estragada_1.json']);
+});
+
+test('apagar: se o disco não deixa, a pessoa fica sabendo e a conversa continua na lista (nunca some dela ficando no disco)', () => {
+  const s = nova();
+  const a = s.salvar(null, { historico: [fala('a'), resposta('ok')], titulo: 'a' });
+  const arquivo = path.join(s.pasta(), `${a.id}.json`);
+  const real = fs.rmSync;
+  fs.rmSync = (p, ...r) => { if (p === arquivo) throw recusa('EPERM'); return real(p, ...r); };
+  try { assert.throws(() => s.apagar(a.id), { status: 409, message: /não consegui apagar.*continua na lista/ }); } finally { fs.rmSync = real; }
+  assert.equal(s.listar().length, 1);
+  assert.equal(fs.existsSync(path.join(s.pasta(), '.trava')), false, 'a trava sai mesmo com o erro');
+  s.apagar(a.id);
+  assert.deepEqual(fs.readdirSync(s.pasta()), ['indice.json']);
+});
+
+test('de verdade: outro programa com o arquivo aberto por um instante não impede a gravação', async () => {
+  const s = nova();
+  const a = s.salvar(null, { historico: [fala('base'), resposta('ok')], titulo: 'base' });
+  // outro programa lê a lista sem parar (como o antivírus e outra janela do site); no Windows isso recusava a troca do arquivo
+  const { spawn } = require('child_process');
+  const leitor = spawn(process.execPath, ['-e', `const fs = require('fs'); const p = process.argv[1]; process.stdout.write('pronto'); const ate = Date.now() + 1500; while (Date.now() < ate) { try { const fd = fs.openSync(p, 'r'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3); fs.closeSync(fd); } catch { /* trocando */ } }`, path.join(s.pasta(), 'indice.json')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const saiu = new Promise((ok) => leitor.on('close', ok));
+  await new Promise((ok) => leitor.stdout.once('data', ok));
+  for (let i = 0; i < 25; i++) s.renomear(a.id, `nome ${i}`);
+  assert.equal(s.listar()[0].titulo, 'nome 24');
+  await saiu;
+  assert.deepEqual(fs.readdirSync(s.pasta()).filter((n) => n.includes('.tmp-') || n === '.trava'), []);
+});
+
 test('site: o widget responde na conversa aberta — a página fica sabendo, a próxima fala continua de lá e nada se perde nos dois lados', async (t) => {
   let durante = null;
   const { api, conversa, store, s, porta, token } = await subirSite(t, {

@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { trocarArquivo, apagarArquivo, passaLogo, dormir } = require('./trocarArquivo');
 // v0.88.0: o que não mexe no disco (o título, o corte, a lista, a busca, o que a página mostra e o Markdown) é o núcleo
 // comum, o mesmo da versão web (que guarda cifrado no navegador)
 const N = require('./site/publico/conversas-nucleo');
@@ -26,7 +27,6 @@ const ESPERA_TRAVA_MS = 3000;
 const TRAVA_VELHA_MS = 10000;
 /** A versão de um arquivo: cada gravação cria outro (o inode e a hora mudam; o rename não muda nenhum dos dois). */
 const versaoDoStat = (st) => `${st.ino}-${st.mtimeNs}-${st.size}`;
-const dormir = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 const { ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, AVISO_CORTE, limpar, tituloDe, historicoOk, falasDaPessoa, encurtar, validar, entradaDe, paraMarkdown } = N;
 
@@ -65,7 +65,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
     const tmp = `${p}.tmp-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
     fs.writeFileSync(tmp, JSON.stringify(valor), { mode: 0o600 });
     const versao = versaoDoStat(fs.lstatSync(tmp, { bigint: true })); // antes do rename: a do arquivo que ESTE programa escreveu
-    fs.renameSync(tmp, p);
+    try { trocarArquivo(tmp, p); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
     return versao;
   }
 
@@ -73,6 +73,8 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
    * v0.107.0: uma gravação por vez entre programas (quem lê o índice e grava de novo perdia a conversa que o outro acabou
    * de pôr). A trava de um programa que fechou no meio vence sozinha; sem conseguir a trava, grava assim mesmo: perder a
    * resposta seria pior.
+   * v0.113.0: no Windows, uma trava que o outro acabou de apagar ainda responde "sem permissão" por um instante. Isso também
+   * é uma trava ocupada: antes, quem caía nesse instante gravava sem ela, e uma conversa podia sumir da lista.
    */
   let travado = false;
   function comTrava(fn) {
@@ -82,33 +84,52 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
     const ate = Date.now() + ESPERA_TRAVA_MS;
     let minha = false;
     for (;;) {
-      try { fs.closeSync(fs.openSync(trava, 'wx', 0o600)); minha = true; break; } catch (e) { if (e.code !== 'EEXIST') break; }
+      try { fs.closeSync(fs.openSync(trava, 'wx', 0o600)); minha = true; break; } catch (e) { if (e.code !== 'EEXIST' && !passaLogo(e)) break; }
       try {
         if (Date.now() - fs.lstatSync(trava).mtimeMs > TRAVA_VELHA_MS) { fs.rmSync(trava, { force: true }); continue; }
-      } catch { continue; } // sumiu agora: tenta de novo
+      } catch { /* sumiu agora, ou ainda está sumindo */ }
       if (Date.now() >= ate) break;
       dormir(15);
     }
     travado = true;
     try { return fn(); } finally {
       travado = false;
-      if (minha) { try { fs.rmSync(trava, { force: true }); } catch { /* vence sozinha */ } }
+      if (minha) { try { apagarArquivo(trava, { esperaMs: 500 }); } catch { /* vence sozinha */ } }
     }
   }
 
-  /** O índice; se sumiu ou estragou, é refeito a partir dos arquivos das conversas. */
+  const estragados = new Map(); // o nome → a versão do arquivo que não é uma conversa (não é lido de novo a cada lista)
+  /** O que a lista mostra de um arquivo de conversa, ou null: estragado, ou sumiu agora. */
+  function entradaDoArquivo(nome) {
+    const p = path.join(dir(), nome);
+    let versao = null;
+    try {
+      versao = versaoDoStat(fs.lstatSync(p, { bigint: true }));
+      if (estragados.get(nome) === versao) return null;
+      const c = validar(lerArquivo(p, 64 * 1024 * 1024));
+      if (c && `${c.id}.json` === nome) return entradaDe(c);
+    } catch (e) { if (e.code) return null; } // o disco não deixou ler agora: a próxima lista tenta de novo
+    estragados.set(nome, versao);
+    return null;
+  }
+
+  /**
+   * O índice. Se sumiu ou estragou, é refeito a partir dos arquivos das conversas. v0.113.0: e ele nunca esconde uma conversa:
+   * um arquivo que ficou fora dele (duas gravações no mesmo instante) entra na lista, e o que já não existe sai.
+   */
   function lerIndice() {
+    let nomes;
+    try { nomes = new Set(fs.readdirSync(dir()).filter((n) => /^c_[a-z0-9_]+\.json$/.test(n))); } catch { return []; }
+    let lista = null;
     try {
       const d = lerArquivo(arquivoIndice(), 16 * 1024 * 1024);
-      if (d && d.versao === 1 && Array.isArray(d.conversas)) return d.conversas.filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id));
+      if (d && d.versao === 1 && Array.isArray(d.conversas)) lista = d.conversas.filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id) && nomes.has(`${e.id}.json`));
     } catch { /* refaz abaixo */ }
-    let nomes;
-    try { nomes = fs.readdirSync(dir()).filter((n) => /^c_[a-z0-9_]+\.json$/.test(n)); } catch { return []; }
-    const lista = [];
-    for (const n of nomes) {
-      try { const c = validar(lerArquivo(path.join(dir(), n), 64 * 1024 * 1024)); if (c) lista.push(entradaDe(c)); } catch { /* arquivo estragado: fica de fora */ }
-    }
-    if (lista.length) { try { gravar(arquivoIndice(), { versao: 1, conversas: lista }); } catch { /* sem gravar: a lista ainda aparece */ } }
+    const refazer = !lista;
+    lista = lista || [];
+    for (const e of lista) nomes.delete(`${e.id}.json`);
+    for (const n of nomes) { const e = entradaDoArquivo(n); if (e) lista.push(e); }
+    if (refazer && lista.length) { try { gravar(arquivoIndice(), { versao: 1, conversas: lista }); } catch { /* sem gravar: a lista ainda aparece */ } }
     return lista;
   }
   const gravarIndice = (lista) => gravar(arquivoIndice(), { versao: 1, conversas: lista });
@@ -157,7 +178,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
     const entrada = entradaDe(conversa);
     // muitas: as mais antigas que não estão fixadas saem
     const { lista: nova, sair } = N.podar([...lista.filter((e) => e.id !== novoId), entrada], maxConversas, novoId);
-    for (const x of sair) { try { fs.unlinkSync(arquivoDe(x)); } catch { /* já saiu */ } }
+    for (const x of sair) { try { apagarArquivo(arquivoDe(x)); } catch { /* sai na próxima gravação */ } }
     gravarIndice(nova);
     return { entrada, versao };
   }
@@ -255,7 +276,10 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
       const lista = lerIndice();
       const existia = lista.some((e) => e.id === id) || fs.existsSync(arquivoDe(id));
       if (!existia) throw Object.assign(new Error('essa conversa não existe mais'), { status: 404 });
-      try { fs.unlinkSync(arquivoDe(id)); } catch { /* já saiu */ }
+      // se o disco não deixa, a pessoa fica sabendo (antes a conversa saía da lista e o arquivo continuava no disco)
+      try { apagarArquivo(arquivoDe(id)); } catch (e) {
+        throw Object.assign(new Error('não consegui apagar esta conversa agora: outro programa está com o arquivo dela aberto. Ela continua na lista; tente de novo daqui a pouco', { cause: e }), { status: 409 });
+      }
       gravarIndice(lista.filter((e) => e.id !== id));
       return true;
     });
