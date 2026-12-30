@@ -7,6 +7,8 @@
 const P = require('../src/pesquisa');
 const N = require('../src/pesquisa/noticias');
 const M = require('../src/pesquisa/numeros');
+const S = require('../src/pesquisa/saber');
+const { palavrasDe } = require('../src/pesquisa/palavras');
 const C = require('../src/pesquisa/clima');
 const { json } = require('../src/pesquisa/texto');
 const { antesDaIA } = require('../src/pesquisa/antes');
@@ -17,7 +19,8 @@ const de = (site, minimo = 40) => (x) => x.site.startsWith(site) && x.trecho.len
 const CASOS = [
   ['tempo', { consulta: 'Campinas, SP', tipo: 'tempo' }, (x) => x.site === 'Open-Meteo' && /Hoje, .+°/.test(x.trecho)],
   ['a hora num lugar', { consulta: 'que horas são em Tóquio?' }, (x) => /^Agora são \d\d:\d\d de .*Japão \(Asia\/Tokyo, UTC\+9\)/.test(x.trecho)],
-  ['a hora no Brasil', { consulta: 'que horas são em Manaus' }, (x) => /America\/Manaus, UTC-4/.test(x.trecho)],
+  ['a hora fora da nossa lista', { consulta: 'que horas são em Itacoatiara' }, (x) => /America\/Manaus, UTC-4/.test(x.trecho)],
+  ['o tempo num país', { consulta: 'previsão do tempo no Japão', tipo: 'tempo' }, (x) => /Tóquio, Japão/.test(x.titulo) && /Hoje, .+°/.test(x.trecho)],
   ['uma conversão', { consulta: 'quanto é 100 dólares em reais?' }, (x) => /\. 100 USD = R\$ \d{3},\d\d\./.test(x.trecho)],
   ['cotação do dólar', { consulta: 'cotação do dólar hoje' }, (x) => /1 USD = R\$ \d/.test(x.trecho)],
   ['duas moedas', { consulta: 'dólar e euro' }, (x) => /1 EUR = R\$ \d/.test(x.trecho)],
@@ -43,13 +46,17 @@ const CASOS = [
   ['números do país', { consulta: 'notícias do desemprego no Brasil' }, de('IBGE')],
 ];
 
-// um lugar do jeito que a pessoa escreve -> o fuso da cidade que ela quis dizer
+// lugares que não estão na nossa lista (src/pesquisa/lugares.js): o que o serviço de cidades tem que trazer (nome, estado ou país, fuso)
 const LUGARES = [
-  ['Nova York', 'America/New_York'], ['Moscou', 'Europe/Moscow'], ['Amsterdã', 'Europe/Amsterdam'], ['Madri', 'Europe/Madrid'], ['Cingapura', 'Asia/Singapore'], ['Copenhague', 'Europe/Copenhagen'],
-  ['Seul', 'Asia/Seoul'], ['Nova Délhi', 'Asia/Kolkata'], ['Cidade do México', 'America/Mexico_City'], ['Santiago', 'America/Santiago'], ['Londres', 'Europe/London'], ['Lisboa', 'Europe/Lisbon'],
-  ['Miami', 'America/New_York'], ['Los Angeles', 'America/Los_Angeles'], ['Dubai', 'Asia/Dubai'], ['Pequim', 'Asia/Shanghai'], ['Berlim', 'Europe/Berlin'], ['Buenos Aires', 'America/Argentina/Buenos_Aires'],
-  ['Rio', 'America/Sao_Paulo'], ['Floripa', 'America/Sao_Paulo'], ['BH', 'America/Sao_Paulo'], ['Fernando de Noronha', 'America/Noronha'], ['Rio Branco', 'America/Rio_Branco'], ['Santa Cruz, RN', 'America/Fortaleza'],
-  ['Japão', 'Asia/Tokyo'], ['Portugal', 'Europe/Lisbon'], ['Nova Zelândia', 'Pacific/Auckland'], ['Itália', 'Europe/Rome'], ['Havaí', 'Pacific/Honolulu'], ['China', 'Asia/Shanghai'], ['Londrina', 'America/Sao_Paulo'],
+  ['Santa Cruz, RN', /^Santa Cruz, Rio Grande do Norte, .*America\/Fortaleza/], ['Londrina', /^Londrina, Paraná/], ['Santa Maria', /^Santa Maria, Rio Grande do Sul/], ['Juiz de Fora', /^Juiz de Fora, Minas Gerais/],
+  ['Paris, Texas', /^Paris, Texas, .*America\/Chicago/], ['Colombo', /^Colombo, Paraná/], ['Sri Lanka', /Sri Lanka, .*Asia\/Colombo/], ['Zâmbia', /Zâmbia, .*Africa\//], ['Porto Seguro', /^Porto Seguro, Bahia/],
+  ['São José', /^São José, Santa Catarina/], ['Campinas, RJ', /^Campinas, São Paulo/], ['Nova Iorque, MA', /^Nova Iorque, Maranhão/], ['Valência, Espanha', /^Val[êe]ncia, .*Espanha/], ['Xique-Xique', /^Xique-Xique, Bahia/],
+];
+// perguntas de código como a IA as escreve em inglês: a melhor resposta tem que ter votos e falar do assunto
+const DE_CODIGO = [
+  ['javascript fetch abort after timeout', /AbortController|AbortSignal|setTimeout/], ['python read file line by line', /for line in|readline/], ['git undo last commit', /git reset/], ['postgres upsert on conflict', /ON CONFLICT/i],
+  ['react useEffect infinite loop', /depend[eê]ncy|dependencies|array/i], ['css center div vertically', /flex|align-items|grid|margin/], ['docker copy file from container to host', /docker cp/], ['regex validate email javascript', /@/],
+  ['java convert string to int', /parseInt/], ['bash check if file exists', /-f |-e /], ['sql select duplicate rows', /GROUP BY|HAVING/i], ['typescript enum to array', /Object\.(?:keys|values)/],
 ];
 
 async function aceitaNavegador(nome, url) {
@@ -100,33 +107,31 @@ async function aceitaNavegador(nome, url) {
   } catch (e) { conferir('as séries', false, e.message); }
 
   console.log('\nOs lugares, do jeito que a pessoa escreve:');
-  for (const [nome, fuso] of LUGARES) {
+  for (const [nome, certo] of LUGARES) {
     crus.clear();
-    const lugar = await C.acharLugar(buscar, C.lerLugar(nome)).catch((e) => ({ nome: e.message }));
-    conferir(nome, Boolean(lugar) && lugar.fuso === fuso, lugar ? [lugar.nome, lugar.estado, lugar.pais, lugar.fuso, lugar.gente].filter(Boolean).join(', ') : 'não achou');
-    if (!lugar || lugar.fuso !== fuso) {
-      for (const t of crus.values()) { for (const x of JSON.parse(t).results || []) console.log(`    ${[x.name, x.admin1, x.country, x.feature_code, x.population, x.timezone].join(' | ')}`); }
+    const [hora] = await C.noRelogio(buscar, { consulta: `que horas são em ${nome}` }, Date.now()).catch((e) => [{ titulo: e.message, trecho: '' }]);
+    const dito = hora ? `${hora.titulo.replace(/^A hora em /, '')}, ${(/\(([^()]*)\)\./.exec(hora.trecho) || [])[1] || ''}` : 'não achou';
+    conferir(nome, certo.test(dito), dito);
+    if (!certo.test(dito)) {
+      for (const t of crus.values()) { for (const x of (JSON.parse(t).results || []).slice(0, 20)) console.log(`    ${[x.name, x.admin1, x.country, x.feature_code, x.population, x.timezone].join(' | ')}`); }
     }
-    await pausa(150);
+    await pausa(700);
   }
 
-  console.log('\nExploração: o que cada busca do Stack Overflow traz');
-  const doStack = async (caminho, campos) => {
-    try {
-      const j = JSON.parse(await umaVez(`${P.ENDERECOS.codigo}/2.3${caminho}?${new URLSearchParams({ site: 'stackoverflow', order: 'desc', pagesize: '8', ...campos })}`));
-      return `[restam ${j.quota_remaining}] ${(j.items || []).slice(0, 6).map((x) => `${x.score} "${String(x.title).slice(0, 80)}"${x.item_type ? ` (${x.item_type})` : ''}`).join(' | ') || '(nada)'}`;
-    } catch (e) { return e.message; }
-  };
-  for (const [frase, tag, resto] of [['javascript fetch abort after timeout', 'javascript', 'fetch abort timeout'], ['python read file line by line', 'python', 'read file line by line'], ['git undo last commit', 'git', 'undo last commit'],
-    ['postgres upsert on conflict', 'postgresql', 'upsert on conflict'], ['react useEffect infinite loop', 'reactjs', 'useEffect infinite loop']]) {
-    console.log(`  ${frase}`);
-    console.log(`    parecidas: ${await doStack('/similar', { sort: 'relevance', title: frase })}`);
-    console.log(`    parecidas por votos: ${await doStack('/similar', { sort: 'votes', title: frase })}`);
-    console.log(`    avançada: ${await doStack('/search/advanced', { sort: 'relevance', q: frase, answers: '1' })}`);
-    console.log(`    avançada por votos: ${await doStack('/search/advanced', { sort: 'votes', q: frase, answers: '1' })}`);
-    console.log(`    avançada com a etiqueta, por votos: ${await doStack('/search/advanced', { sort: 'votes', q: resto, tagged: tag, answers: '1' })}`);
-    console.log(`    avançada com a etiqueta: ${await doStack('/search/advanced', { sort: 'relevance', q: resto, tagged: tag, answers: '1' })}`);
-    console.log(`    trechos: ${await doStack('/search/excerpts', { sort: 'relevance', q: frase })}`);
+  console.log('\nAs perguntas de código:');
+  for (const [frase, certo] of DE_CODIGO) {
+    crus.clear();
+    const comecou = Date.now();
+    const achadas = await S.noStackOverflow(buscar, { consulta: frase }).catch((e) => [{ titulo: e.message, trecho: '' }]);
+    const votos = achadas.map((x) => Number((/\((-?\d+) votos?\)/.exec(x.trecho) || [])[1] || 0));
+    conferir(frase, achadas.some((x, i) => votos[i] >= 10 && certo.test(x.trecho)), `${Date.now() - comecou} ms, ${crus.size} pedidos: ${achadas.map((x, i) => `${votos[i]} "${x.titulo}"`).join(' | ')}`);
+    await pausa(300);
+  }
+  for (const [url, t] of crus) if (/quota_remaining/.test(t)) { console.log(`  (a cota do Stack Exchange deste endereço: restam ${JSON.parse(t).quota_remaining}; ${url.length} letras no último pedido)`); break; }
+  console.log('\nE em português:');
+  for (const frase of ['como ler um arquivo linha por linha em python', 'como centralizar uma div com css', 'converter string para int em java']) {
+    for (const x of await S.noStackOverflow(buscar, { consulta: frase, emPortugues: true, quantos: 2 }).catch((e) => [{ titulo: e.message, trecho: '' }])) console.log(`  ${frase} -> "${x.titulo}" ${x.trecho.split('\n')[0]}`);
+    for (const x of await S.noStackOverflow(buscar, { consulta: palavrasDe(frase).join(' '), emPortugues: true, quantos: 2 }).catch((e) => [{ titulo: e.message, trecho: '' }])) console.log(`    só as palavras (${palavrasDe(frase).join(' ')}) -> "${x.titulo}" ${x.trecho.split('\n')[0]}`);
     await pausa(300);
   }
 

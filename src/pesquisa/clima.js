@@ -5,15 +5,11 @@
 
 const { condicao } = require('../condicaoDoTempo');
 const { comoTexto, linha, objeto, lista, numero, semAcento, DIAS, dois, comBusca, json } = require('./texto');
+const { ESTADOS, conhecidos, siglaDoPais } = require('./lugares');
 
 const LUGARES = 'https://geocoding-api.open-meteo.com';
 const PREVISAO = 'https://api.open-meteo.com';
 
-const ESTADOS = Object.freeze({
-  __proto__: null, ac: 'acre', al: 'alagoas', ap: 'amapa', am: 'amazonas', ba: 'bahia', ce: 'ceara', df: 'distrito federal', es: 'espirito santo', go: 'goias', ma: 'maranhao',
-  mt: 'mato grosso', ms: 'mato grosso do sul', mg: 'minas gerais', pa: 'para', pb: 'paraiba', pr: 'parana', pe: 'pernambuco', pi: 'piaui', rj: 'rio de janeiro', rn: 'rio grande do norte',
-  rs: 'rio grande do sul', ro: 'rondonia', rr: 'roraima', sc: 'santa catarina', sp: 'sao paulo', se: 'sergipe', to: 'tocantins',
-});
 /** "previsão do tempo em Campinas SP amanhã" -> { nome: 'Campinas', regiao: 'sao paulo' } */
 function lerLugar(texto) {
   let t = linha(texto, 120);
@@ -27,25 +23,43 @@ function lerLugar(texto) {
   return { nome: nome.slice(0, 80), regiao: ESTADOS[regiao] || regiao };
 }
 
-/** O lugar que a pessoa quis dizer: { nome, estado, pais, lat, lon, fuso } (null: não achou). */
-async function acharLugar(buscar, { nome, regiao }) {
+/** Um lugar que não está na nossa lista, no serviço de cidades: { nome, estado, pais, lat, lon, fuso } (null: não achou). */
+async function noServicoDeCidades(buscar, { nome, regiao }) {
   if (nome.length < 2) return null;
-  const g = await json(buscar, comBusca(LUGARES, '/v1/search', { name: nome, count: '10', language: 'pt', format: 'json' }));
-  const achados = lista(objeto(g) ? g.results : null).map((r) => ({
-    nome: linha(r.name, 80), estado: linha(r.admin1, 80), pais: linha(r.country, 80), sigla: comoTexto(r.country_code).toUpperCase(),
-    lat: numero(r.latitude, -90, 90), lon: numero(r.longitude, -180, 180), gente: numero(r.population, 0, 1e9) || 0, fuso: linha(r.timezone, 60),
+  // com o estado ou o país dito, a lista inteira: "Santa Cruz, RN" não está entre as dez primeiras Santa Cruz do mundo
+  const g = await json(buscar, comBusca(LUGARES, '/v1/search', { name: nome, count: regiao ? '100' : '20', language: 'pt', format: 'json' }));
+  const tudo = lista(objeto(g) ? g.results : null).map((r) => ({
+    nome: linha(r.name, 80), estado: linha(r.admin1, 80), pais: linha(r.country, 80), sigla: comoTexto(r.country_code).toUpperCase(), tipo: comoTexto(r.feature_code),
+    lat: numero(r.latitude, -90, 90), lon: numero(r.longitude, -180, 180), gente: numero(r.population, 0, 2e9) || 0, fuso: linha(r.timezone, 60),
   })).filter((r) => r.nome && r.lat !== null && r.lon !== null);
-  const daRegiao = regiao ? achados.filter((r) => [r.estado, r.pais, r.sigla].some((x) => semAcento(x) === regiao)) : [];
-  // entre cidades de mesmo nome vale a maior; a do Brasil só perde para uma dez vezes maior ("Santiago" é a do Chile)
-  const peso = (r) => (semAcento(r.nome) === semAcento(nome) ? 1e9 : 0) + r.gente * (r.sigla === 'BR' ? 10 : 1);
-  return (daRegiao.length ? daRegiao : achados).sort((a, b) => peso(b) - peso(a))[0] || null;
+  const daGente = tudo.filter((r) => /^(?:|PPL.*|PCL.*|ADM.*|ISL.*)$/.test(r.tipo)); // sem os aeroportos e as montanhas de mesmo nome
+  const mesmoNome = (r) => semAcento(r.nome) === semAcento(nome);
+  let achados = daGente.length ? daGente : tudo;
+  if (regiao) {
+    const pais = siglaDoPais(regiao);
+    const daRegiao = achados.filter((r) => (pais && r.sigla === pais) || [r.estado, r.pais, r.sigla].some((x) => semAcento(x) === regiao));
+    // o estado errado ("Campinas, RJ"): a cidade de mesmo nome no Brasil; em outro país, não é a que a pessoa quis
+    achados = daRegiao.length ? daRegiao : achados.filter((r) => mesmoNome(r) && (Object.values(ESTADOS).includes(regiao) ? r.sigla === 'BR' : !pais));
+  }
+  // O serviço traz também os nomes que só começam igual. O nome exato vale trinta vezes a gente que tem, e o Brasil, dez:
+  // "Santa Maria" é a do Rio Grande do Sul, e um lugarejo não passa na frente da cidade grande que todo mundo quer dizer.
+  const peso = (r) => (mesmoNome(r) ? 30 * Math.max(r.gente, 500) : r.gente) * (r.sigla === 'BR' ? 10 : 1);
+  return achados.sort((a, b) => peso(b) - peso(a))[0] || null;
+}
+/** Os lugares que a pessoa quis dizer: { lugares, doPais?, daLista? } (null: não achou). */
+async function acharLugares(buscar, pedido) {
+  const daqui = conhecidos(pedido);
+  if (daqui) return { ...daqui, daLista: true };
+  const lugar = await noServicoDeCidades(buscar, pedido);
+  return lugar ? { lugares: [lugar] } : null;
 }
 const ondeFica = (lugar) => [lugar.nome, lugar.estado, lugar.pais].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
 
 /** O tempo agora e nos próximos dias, em qualquer cidade. */
 async function noTempo(buscar, { consulta }) {
-  const lugar = await acharLugar(buscar, lerLugar(consulta));
-  if (!lugar) return [];
+  const achado = await acharLugares(buscar, lerLugar(consulta));
+  if (!achado) return [];
+  const lugar = achado.lugares[0];
   const p = await json(buscar, comBusca(PREVISAO, '/v1/forecast', {
     latitude: lugar.lat.toFixed(2), longitude: lugar.lon.toFixed(2), timezone: 'auto', forecast_days: '7',
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m',
@@ -100,19 +114,37 @@ function lugarDaHora(texto) {
   const { nome, regiao } = lerLugar(t);
   return /^(?:|aqui|agora|hoje|local|certa|atual|neste momento|meu (?:celular|aparelho|computador))$/.test(semAcento(nome)) ? { nome: '', regiao: '' } : { nome, regiao };
 }
-/** Que horas são: no lugar que a busca diz, ou neste aparelho (sem internet). */
+/** O fuso de um lugar que o serviço de cidades trouxe sem ele (um país inteiro). */
+async function fusoDe(buscar, lugar) {
+  const p = await json(buscar, comBusca(PREVISAO, '/v1/forecast', { latitude: lugar.lat.toFixed(2), longitude: lugar.lon.toFixed(2), timezone: 'auto', current: 'temperature_2m' }));
+  return linha(objeto(p) ? p.timezone : '', 60);
+}
+/** Que horas são: no lugar que a busca diz, ou neste aparelho. Só um lugar fora da nossa lista precisa de internet. */
 async function noRelogio(buscar, { consulta }, agora) {
   const pedido = lugarDaHora(consulta);
   const aqui = relogioEm(fusoDaqui(), agora);
-  if (!pedido.nome) return aqui ? [{ titulo: 'A hora neste aparelho', uri: '', site: 'o relógio do aparelho', trecho: `Agora são ${aqui.texto} (${fusoDaqui()}, ${comoUtc(aqui.minutos)}).` }] : [];
-  const lugar = await acharLugar(buscar, pedido);
-  const la = lugar && lugar.fuso ? relogioEm(lugar.fuso, agora) : null;
-  if (!la) return [];
+  const NO_APARELHO = { uri: '', site: 'o relógio do aparelho' };
+  if (!pedido.nome) return aqui ? [{ titulo: 'A hora neste aparelho', ...NO_APARELHO, trecho: `Agora são ${aqui.texto} (${fusoDaqui()}, ${comoUtc(aqui.minutos)}).` }] : [];
+  const achado = await acharLugares(buscar, pedido);
+  if (!achado) return [];
+  const horas = [];
+  for (const lugar of achado.lugares) {
+    const fuso = lugar.fuso || await fusoDe(buscar, lugar);
+    const la = fuso ? relogioEm(fuso, agora) : null;
+    if (la) horas.push({ lugar, fuso, la });
+  }
+  if (!horas.length) return [];
+  const fonte = achado.daLista ? NO_APARELHO : { uri: 'https://open-meteo.com/', site: 'Open-Meteo (o fuso) e o relógio do aparelho' };
+  const daqui = aqui ? `\nNo aparelho da pessoa são ${aqui.texto} (${comoUtc(aqui.minutos)})` : '';
+  if (horas.length > 1) {
+    return [{ titulo: `A hora: ${achado.doPais}`, ...fonte, trecho: `${achado.doPais}, com mais de um fuso horário. Agora são:\n${horas.map(({ lugar, la }) => `- ${la.texto} em ${[...new Set([lugar.nome, lugar.estado].filter(Boolean))].join(', ')} (${comoUtc(la.minutos)})`).join('\n')}${daqui && `${daqui}.`}` }];
+  }
+  const [{ lugar, fuso, la }] = horas;
   const mais = aqui ? la.minutos - aqui.minutos : 0;
   return [{
-    titulo: `A hora em ${ondeFica(lugar)}`, uri: 'https://open-meteo.com/', site: 'Open-Meteo (o fuso) e o relógio do aparelho',
-    trecho: `Agora são ${la.texto} em ${ondeFica(lugar)} (${lugar.fuso}, ${comoUtc(la.minutos)}).${!aqui ? '' : mais ? `\nNo aparelho da pessoa são ${aqui.texto} (${comoUtc(aqui.minutos)}): lá são ${emHoras(Math.abs(mais))} a ${mais > 0 ? 'mais' : 'menos'}.` : '\nÉ a mesma hora do aparelho da pessoa.'}`,
+    titulo: `A hora em ${ondeFica(lugar)}`, ...fonte,
+    trecho: `Agora são ${la.texto} em ${ondeFica(lugar)} (${fuso}, ${comoUtc(la.minutos)}).${!aqui ? '' : mais ? `${daqui}: lá são ${emHoras(Math.abs(mais))} a ${mais > 0 ? 'mais' : 'menos'}.` : '\nÉ a mesma hora do aparelho da pessoa.'}`,
   }];
 }
 
-module.exports = { LUGARES, PREVISAO, lerLugar, acharLugar, lugarDaHora, noTempo, noRelogio };
+module.exports = { LUGARES, PREVISAO, lerLugar, acharLugares, lugarDaHora, noTempo, noRelogio };

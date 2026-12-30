@@ -8,6 +8,7 @@ const S = require('../src/pesquisa/saber');
 const N = require('../src/pesquisa/noticias');
 const M = require('../src/pesquisa/numeros');
 const C = require('../src/pesquisa/clima');
+const L = require('../src/pesquisa/lugares');
 const V = require('../src/pesquisa/versoes');
 const W = require('../src/pesquisa/palavras');
 
@@ -50,7 +51,7 @@ test('a Wikipédia: o começo de cada artigo, na ordem da busca, com o pedaço q
 
 test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blocos', async () => {
   const { buscar, pedidos } = rede(
-    ['/2.3/similar', { items: [] }],
+    ['/search/excerpts', { items: [] }],
     ['/search/advanced', { items: [{ question_id: 11, title: 'Fetch &amp; timeout', link: 'https://mau.exemplo' }, { question_id: 12, title: 'Sem resposta boa' }, { question_id: 13, title: 'Pergunta mal avaliada', score: -3 }] }],
     ['/questions/11;12/answers', { items: [
       { question_id: 11, is_accepted: false, score: 45, body: '<p>outra</p>', creation_date: 1500000000 },
@@ -63,40 +64,51 @@ test('o Stack Overflow: a melhor resposta de cada pergunta, com o código em blo
   assert.ok(pedidos.every((u) => u.startsWith('https://api.stackexchange.com/2.3/')));
 });
 
-test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto', async () => {
-  // o que o serviço mandou de verdade: a primeira era de 2013, sobre outra biblioteca e sem votos
+test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto, e quem decide são os votos da resposta', async () => {
+  // o que o serviço mandou de verdade: a primeira era de 2013, sobre outra biblioteca e com uma resposta sem votos
   const { buscar, pedidos } = rede(
-    ['/2.3/similar', { items: [] }],
+    ['/search/excerpts', { items: [
+      { item_type: 'question', question_id: 1, title: 'Mobile Client browser aborting an ajax call after certain timeout', score: 3 }, { item_type: 'answer', answer_id: 77, question_id: 5, title: 'How to abort a fetch request?', score: 640 }] }],
     ['/search/advanced', { items: [
-      { question_id: 1, title: 'Mobile Client browser aborting an ajax call after certain timeout', score: 0 }, { question_id: 2, title: 'do any browsers support setting a timeout on an XmlHttpRequest that is in progress?', score: 1 },
-      { question_id: 3, title: 'Outra coisa', score: 4 }, { question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 5, title: 'How to abort a fetch request?', score: 210 }] }],
+      { question_id: 1, title: 'Mobile Client browser aborting an ajax call after certain timeout', score: 3 }, { question_id: 2, title: 'do any browsers support setting a timeout on an XmlHttpRequest that is in progress?', score: 1 },
+      { question_id: 3, title: 'Outra coisa', score: 4 }, { question_id: 4, title: 'Fetch API request timeout?', score: 520 }] }],
     ['/answers', (url) => {
-      assert.match(url, /\/questions\/4;5;1\/answers\?/, 'as votadas que falam do assunto primeiro; a primeira do serviço continua entre elas');
+      assert.match(url, /\/questions\/5;4;1;2;3\/answers\?/, 'as respostas de todas as candidatas vêm num pedido só');
       return { items: [
         { question_id: 4, is_accepted: true, score: 80, body: '<p>Promise.race</p>', creation_date: 1500000000 }, { question_id: 4, is_accepted: false, score: 400, body: '<p>AbortSignal.timeout</p>', creation_date: 1700000000 },
-        { question_id: 5, is_accepted: false, score: 1, body: '<p>AbortController</p>' }, { question_id: 1, is_accepted: false, score: -2, body: '<p>ruim</p>' }] };
+        { question_id: 5, is_accepted: false, score: 640, body: '<p>AbortController</p>' }, { question_id: 1, is_accepted: false, score: 0, body: '<p>jQuery</p>' }, { question_id: 2, is_accepted: false, score: -2, body: '<p>ruim</p>' }] };
     }]);
   const itens = await S.noStackOverflow(buscar, { consulta: 'javascript fetch abort after timeout' });
   assert.deepStrictEqual(itens.map((x) => [x.titulo, x.trecho]), [
-    ['Fetch API request timeout?', 'Resposta mais votada (400 votos):\nAbortSignal.timeout'], ['How to abort a fetch request?', 'Resposta mais votada (1 voto):\nAbortController'],
-  ], 'a que tem muito mais votos passa a aceita; uma resposta negativa não entra');
+    ['How to abort a fetch request?', 'Resposta mais votada (640 votos):\nAbortController'], ['Fetch API request timeout?', 'Resposta mais votada (400 votos):\nAbortSignal.timeout'],
+  ], 'a que tem muito mais votos passa a aceita; a que ninguém votou e a negativa não entram');
   assert.strictEqual(pedidos.length, 3);
 });
 
-test('o Stack Overflow: a busca das perguntas parecidas vai junto da que exige todas as palavras, e uma que falha não derruba a outra', async () => {
+test('o Stack Overflow: sem resposta boa, procura de novo com uma palavra a menos, na etiqueta da linguagem, pelas mais votadas', async () => {
   // o que aconteceu de verdade: a que exige todas as palavras só achou duas perguntas fracas, sem o AbortController
   const fraca = { items: [{ question_id: 1, title: 'Jest: abort a pending timeout', score: 1, answer_count: 1 }] };
-  const boa = { items: [{ question_id: 1, title: 'Jest: abort a pending timeout', score: 1 }, { question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 9, title: 'Fetch sem resposta', score: 900, answer_count: 0 }] };
-  const respostas = (url) => ({ items: [...url.matchAll(/(\d+)(?=[;/])/g)].map(([, id]) => ({ question_id: Number(id), score: 3, body: `<p>resposta da ${id}</p>` })) });
-  let r = rede(['/2.3/similar', boa], ['/search/advanced', fraca], ['/answers', respostas]);
-  assert.deepStrictEqual((await S.noStackOverflow(r.buscar, { consulta: 'fetch timeout' })).map((x) => x.uri), ['https://stackoverflow.com/q/4', 'https://stackoverflow.com/q/1']);
-  assert.deepStrictEqual(r.pedidos.map((u) => new URL(u).pathname), ['/2.3/similar', '/2.3/search/advanced', '/2.3/questions/4;1/answers'], 'cada pergunta uma vez só');
-  assert.strictEqual(new URL(r.pedidos[0]).searchParams.get('title'), 'fetch timeout');
-  // uma fora do ar: vale a outra; as duas: o motivo
-  r = rede(['/2.3/similar', boa], ['/answers', respostas]);
-  assert.strictEqual((await S.noStackOverflow(r.buscar, { consulta: 'fetch timeout' }))[0].uri, 'https://stackoverflow.com/q/4');
-  r = rede(['/2.3/similar', new Error('respondeu com erro (HTTP 429)')]);
-  await assert.rejects(S.noStackOverflow(r.buscar, { consulta: 'fetch timeout' }), /HTTP 429/);
+  const respostas = (url) => ({ items: [...url.matchAll(/(\d+)(?=[;/])/g)].map(([, id]) => ({ question_id: Number(id), score: id === '4' ? 610 : 2, body: `<p>resposta da ${id}</p>` })) });
+  let r = rede(['/search/excerpts', { items: [] }], ['/search/advanced?site=stackoverflow&order=desc&sort=relevance', fraca], ['title=fetch+timeout', { items: [{ question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 9, title: 'Fetch sem resposta', score: 900, answer_count: 0 }] }],
+    ['title=', { items: [] }], ['/answers', respostas]);
+  assert.deepStrictEqual((await S.noStackOverflow(r.buscar, { consulta: 'javascript fetch abort after timeout' })).map((x) => x.uri), ['https://stackoverflow.com/q/4', 'https://stackoverflow.com/q/1']);
+  const deNovo = r.pedidos.map((u) => new URL(u).searchParams).filter((q) => q.has('title'));
+  assert.deepStrictEqual(deNovo.map((q) => [q.get('title'), q.get('tagged'), q.get('sort')]), [['abort timeout', 'javascript', 'votes'], ['fetch timeout', 'javascript', 'votes'], ['fetch abort', 'javascript', 'votes']]);
+  assert.deepStrictEqual(r.pedidos.map((u) => new URL(u).pathname).filter((x) => x.endsWith('/answers')), ['/2.3/questions/1/answers', '/2.3/questions/4/answers'], 'as respostas de cada pergunta são lidas uma vez só');
+  // em português o site é pequeno: não insiste
+  r = rede(['/search/excerpts', { items: [] }], ['/search/advanced', fraca], ['/answers', respostas]);
+  await S.noStackOverflow(r.buscar, { consulta: 'cancelar fetch com prazo', emPortugues: true });
+  assert.strictEqual(r.pedidos.length, 3);
+});
+
+test('o Stack Overflow: uma busca que falha não derruba a outra; as duas fora do ar dão o motivo', async () => {
+  const boa = { items: [{ question_id: 4, title: 'Fetch API request timeout?', score: 520 }] };
+  const respostas = { items: [{ question_id: 4, score: 610, body: '<p>AbortSignal</p>' }] };
+  for (const qual of ['/search/excerpts', '/search/advanced']) assert.strictEqual((await S.noStackOverflow(rede([qual, boa], ['/answers', respostas]).buscar, { consulta: 'fetch timeout' }))[0].uri, 'https://stackoverflow.com/q/4', qual);
+  await assert.rejects(S.noStackOverflow(rede(['/search/excerpts', new Error('respondeu com erro (HTTP 429)')]).buscar, { consulta: 'fetch timeout' }), /HTTP 429/);
+  // a segunda rodada fora do ar: vale o que já veio
+  const itens = await S.noStackOverflow(rede(['sort=relevance', { items: [{ question_id: 1, title: 'fetch', score: 1 }] }], ['/questions/1/answers', { items: [{ question_id: 1, score: 2, body: 'serve' }] }]).buscar, { consulta: 'fetch timeout' });
+  assert.deepStrictEqual(itens.map((x) => x.trecho), ['Resposta mais votada (2 votos):\nserve']);
 });
 
 test('uma busca de código sem o texto em inglês também pergunta ao Stack Overflow em português', async () => {
@@ -306,26 +318,64 @@ test('o tempo: a cidade certa entre as de mesmo nome, agora e nos próximos dias
   assert.strictEqual(mais, undefined);
   const u = new URL(pedidos[1]);
   assert.deepStrictEqual([u.searchParams.get('latitude'), u.searchParams.get('longitude')], ['-22.91', '-47.06']);
-  // "Santiago" é a do Chile (dez vezes maior), e "Campinas" sem o estado é a maior delas
-  const santiagos = [{ name: 'Santiago', admin1: 'Rio Grande do Sul', country: 'Brasil', country_code: 'BR', latitude: -29, longitude: -54, population: 49425 },
-    { name: 'Santiago', admin1: 'Região Metropolitana', country: 'Chile', country_code: 'CL', latitude: -33.4, longitude: -70.6, population: 4837295 }];
-  const outra = rede(['geocoding', { results: santiagos }], ['/v1/forecast', previsao]);
-  assert.match((await C.noTempo(outra.buscar, { consulta: 'Santiago' }))[0].titulo, /Chile/);
-  assert.match((await C.noTempo(buscar, { consulta: 'Campinas' }))[0].titulo, /São Paulo/);
+  assert.match((await C.noTempo(buscar, { consulta: 'Campinas' }))[0].titulo, /São Paulo/, 'sem o estado, a maior delas');
+  // um lugar da nossa lista é um pedido só: a previsão
+  const so = rede(['/v1/forecast', previsao]);
+  for (const [t, titulo] of [['Santiago', 'O tempo em Santiago, Chile'], ['previsão do tempo no Japão', 'O tempo em Tóquio, Japão'], ['floripa', 'O tempo em Florianópolis, Santa Catarina, Brasil'], ['vai chover em MG amanhã?', 'O tempo em Belo Horizonte, Minas Gerais, Brasil']]) assert.strictEqual((await C.noTempo(so.buscar, { consulta: t }))[0].titulo, titulo, t);
+  assert.strictEqual(so.pedidos.length, 4);
+});
+
+test('os lugares da lista: os nomes que se usam no Brasil, e cada um no seu país', () => {
+  const de = (nome, regiao) => { const r = L.conhecidos({ nome, regiao }); return r ? r.lugares.map((x) => `${x.nome}, ${x.sigla}`).join('; ') : null; };
+  for (const [nome, certo] of [['Nova York', 'Nova York, US'], ['nova iorque', 'Nova York, US'], ['NY', 'Nova York, US'], ['Moscou', 'Moscou, RU'], ['Madri', 'Madri, ES'], ['Cingapura', 'Singapura, SG'], ['COPENHAGUE', 'Copenhague, DK'], ['Nova Délhi', 'Nova Délhi, IN'],
+    ['Amsterdã', 'Amsterdã, NL'], ['Havaí', 'Honolulu, US'], ['Dubai', 'Dubai, AE'], ['Rio', 'Rio de Janeiro, BR'], ['BH', 'Belo Horizonte, BR'], ['SP', 'São Paulo, BR'], ['Acre', 'Rio Branco, BR'], ['Pará', 'Belém, BR'], ['Holanda', 'Amsterdã, NL'], ['Inglaterra', 'Londres, GB'],
+    ['China', 'Pequim, CN'], ['Itália', 'Roma, IT'], ['EUA', 'Nova York, US; Chicago, US; Denver, US; Los Angeles, US'], ['Canadá', 'Toronto, CA; Winnipeg, CA; Calgary, CA; Vancouver, CA']]) assert.strictEqual(de(nome), certo, nome);
+  for (const [nome, regiao, certo] of [['Santiago', 'chile', 'Santiago, CL'], ['Paris', 'franca', 'Paris, FR'], ['Miami', 'estados unidos', 'Miami, US'], ['Salvador', 'bahia', 'Salvador, BR'], ['Paris', 'texas', null], ['Nova Iorque', 'maranhao', null], ['Santiago', 'rio grande do sul', null]]) assert.strictEqual(de(nome, regiao), certo, `${nome}, ${regiao}`);
+  for (const nome of ['', 'Xique-Xique', '__proto__', 'constructor', 'toString', null, undefined, {}]) assert.strictEqual(de(nome), null, String(typeof nome));
+  const { lista, porSigla, cidades, capitais } = L._todos();
+  assert.deepStrictEqual(capitais.map(({ nome, lat, lon }) => ({ nome, lat, lon })), require('../src/automacoes/fluxos').CIDADES, 'as capitais são as mesmas do Meu dia e das automações');
+  for (const c of lista) {
+    assert.ok(Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180 && c.nome && c.pais, c.nome);
+    assert.doesNotThrow(() => new Intl.DateTimeFormat('en', { timeZone: c.fuso }), c.nome);
+  }
+  for (const p of porSigla.values()) for (const r of p.representantes) assert.strictEqual((cidades.get(r.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase()) || {}).sigla, p.sigla, `${p.nome}: ${r}`);
+});
+
+test('um lugar fora da lista: o que o serviço de cidades traz, sem aeroporto nem lugarejo na frente da cidade', async () => {
+  const x = (name, admin1, country_code, population, resto = {}) => ({ name, admin1, country: { BR: 'Brasil', US: 'EUA', PH: 'Filipinas', ES: 'Espanha', LK: 'Sri Lanka' }[country_code], country_code, latitude: 1, longitude: 1, feature_code: 'PPL', population, timezone: 'America/Sao_Paulo', ...resto });
+  const de = async (consulta, ...results) => { const r = rede(['geocoding', { results }]); const [h] = await C.noRelogio(r.buscar, { consulta: `que horas são em ${consulta}` }, AGORA); return [h ? h.titulo : null, r.pedidos]; };
+  const santas = [x('Santa Cruz de Tenerife', 'Canárias', 'ES', 211359), x('Santa Cruz', 'Metro Manila', 'PH', 126735), x('Santa Cruz do Sul', 'Rio Grande do Sul', 'BR', 138270), x('Santa Cruz', 'Rio Grande do Norte', 'BR', 35797)];
+  let [titulo, pedidos] = await de('Santa Cruz, RN', ...santas);
+  assert.strictEqual(titulo, 'A hora em Santa Cruz, Rio Grande do Norte, Brasil');
+  assert.strictEqual(new URL(pedidos[0]).searchParams.get('count'), '100', 'com o estado dito, a lista inteira');
+  assert.strictEqual((await de('Santa Cruz', ...santas))[0], 'A hora em Santa Cruz, Rio Grande do Norte, Brasil', 'a do Brasil, entre as de tamanho parecido');
+  assert.strictEqual((await de('Santa Cruz, RN', ...santas.slice(0, 2)))[0], null, 'não está no estado que a pessoa disse: nada, em vez da das Filipinas');
+  assert.strictEqual((await de('Campinas, RJ', x('Campinas', 'São Paulo', 'BR', 1080113)))[0], 'A hora em Campinas, São Paulo, Brasil', 'o estado errado: o título diz onde é');
+  assert.strictEqual((await de('Paris, Texas', x('Paris', 'Texas', 'US', 24782)))[0], 'A hora em Paris, Texas, EUA');
+  assert.strictEqual((await de('Colombo', x('Colombo', 'Western', 'LK', 648034), x('Colombo', 'Paraná', 'BR', 232432)))[0], 'A hora em Colombo, Paraná, Brasil');
+  assert.strictEqual((await de('Cidadezinha', x('Cidadezinha do Norte', '', 'PH', 90000), x('Aeroporto de Cidadezinha', 'Bahia', 'BR', 9e6, { feature_code: 'AIRP' }), x('Cidadezinha', 'Bahia', 'BR', undefined)))[0], 'A hora em Cidadezinha, Bahia, Brasil');
+  // um país inteiro vem sem o fuso: quem diz é a previsão
+  const pais = rede(['geocoding', { results: [x('Sri Lanka', '', 'LK', 21e6, { feature_code: 'PCLI', timezone: undefined })] }], ['/v1/forecast', { timezone: 'Asia/Colombo' }]);
+  assert.match((await C.noRelogio(pais.buscar, { consulta: 'que horas são no Sri Lanka' }, AGORA))[0].trecho, /20:30 de terça, 29\/12\/2026 em Sri Lanka \(Asia\/Colombo, UTC\+5:30\)/);
 });
 
 // ---------------------------------------------------------------------------
 // as versões
 // ---------------------------------------------------------------------------
-test('a hora: a do lugar (o fuso vem do Open-Meteo, a conta é daqui) e, sem lugar, a do aparelho, sem internet', async () => {
+test('a hora: a de um lugar da lista e a do aparelho, sem internet; a de outro lugar, com o fuso que o Open-Meteo diz', async () => {
   const lugar = (nome, pais, fuso) => ({ results: [{ name: nome, country: pais, latitude: 1, longitude: 1, population: 9e6, timezone: fuso }] });
-  const { buscar, pedidos } = rede(['name=T%C3%B3quio', lugar('Tóquio', 'Japão', 'Asia/Tokyo')], ['name=Katmandu', lugar('Katmandu', 'Nepal', 'Asia/Kathmandu')], ['name=Nova+York', lugar('Nova York', 'Estados Unidos', 'America/New_York')], ['name=Marte', lugar('Marte', 'Longe', 'Lua/Base')], ['name=Nada', {}]);
+  const { buscar, pedidos } = rede(['name=Vladimir', lugar('Vladimir', 'Rússia', 'Europe/Moscow')], ['name=Marte', lugar('Marte', 'Longe', 'Lua/Base')], ['name=Nada', {}]);
   const em = async (consulta) => (await C.noRelogio(buscar, { consulta }, AGORA))[0];
   const toquio = await em('que horas são em Tóquio?');
   assert.strictEqual(toquio.titulo, 'A hora em Tóquio, Japão');
   assert.match(toquio.trecho, /^Agora são 00:00 de quarta, 30\/12\/2026 em Tóquio, Japão \(Asia\/Tokyo, UTC\+9\)\./);
   assert.match((await em('hora em Katmandu')).trecho, /20:45 de terça, 29\/12\/2026.*UTC\+5:45/);
   assert.match((await em('que horas são agora em Nova York')).trecho, /10:00 de terça, 29\/12\/2026.*UTC-5/);
+  const eua = await em('que horas são nos Estados Unidos?');
+  assert.strictEqual(eua.titulo, 'A hora: Estados Unidos');
+  assert.match(eua.trecho, /^Estados Unidos, com mais de um fuso horário\. Agora são:\n- 10:00 de terça, 29\/12\/2026 em Nova York \(UTC-5\)\n- 09:00 .+ em Chicago, Illinois \(UTC-6\)\n- 08:00 .+ em Denver, Colorado \(UTC-7\)\n- 07:00 .+ em Los Angeles, Califórnia \(UTC-8\)\nNo aparelho/);
+  assert.deepStrictEqual([toquio.uri, toquio.site, pedidos], ['', 'o relógio do aparelho', []], 'nada disso precisou de internet');
+  assert.match((await em('que horas são em Vladimir')).trecho, /18:00 de terça, 29\/12\/2026 em Vladimir, Rússia \(Europe\/Moscow, UTC\+3\)/);
   assert.strictEqual(await em('que horas são em Marte'), undefined, 'um fuso que não existe não vira hora nenhuma');
   assert.strictEqual(await em('que horas são em Nada'), undefined);
   pedidos.length = 0;
