@@ -52,6 +52,7 @@ async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos 
   const pedir = (caminho, campos) => json(buscar, comBusca(STACK, `/2.3${caminho}`, { site, order: 'desc', ...campos }));
   const palavras = palavrasDe(consulta);
   const doAssunto = palavras.filter((p) => !(p in ETIQUETAS));
+  const etiqueta = ETIQUETAS[palavras.find((p) => p in ETIQUETAS) || ''] || '';
   /** Quantas palavras do assunto a pergunta tem, no título ou (a linguagem) na etiqueta. */
   const doTema = (x, titulo) => palavras.filter((p) => pontos([p], titulo, '') > 0 || (p in ETIQUETAS && Array.isArray(x.tags) && x.tags.includes(ETIQUETAS[p]))).length;
   const melhores = new Map(); // a pergunta -> { id, titulo, tema, vale, respostas }
@@ -93,7 +94,8 @@ async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos 
   await lerRespostas();
   let achadas = prontas();
   if (!emPortugues && doAssunto.length >= 2 && !achadas.some((p) => votosDaMelhor(p) >= VOTOS_DE_SOBRA)) {
-    juntar(await Promise.allSettled(comUmaAMenos(doAssunto).map((p) => pedir('/search/advanced', { sort: 'votes', title: p.join(' '), answers: '1', pagesize: '4' }))));
+    // (com `q`, e não `title`: no título ele exige as palavras juntas, nessa ordem, e "fetch timeout" só achava "Jenkins git fetch timeout")
+    juntar(await Promise.allSettled(comUmaAMenos(doAssunto).map((p) => pedir('/search/advanced', { sort: 'relevance', q: p.join(' '), ...(etiqueta ? { tagged: etiqueta } : {}), answers: '1', pagesize: '8' }))));
     await lerRespostas().catch(() => {}); // (o que já veio vale)
     achadas = prontas();
   }

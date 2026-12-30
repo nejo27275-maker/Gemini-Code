@@ -108,7 +108,9 @@ async function aceitaNavegador(nome, url) {
   console.log('\nOs lugares, do jeito que a pessoa escreve:');
   for (const [nome, certo] of LUGARES) {
     crus.clear();
-    const [hora] = await C.noRelogio(buscar, { consulta: `que horas são em ${nome}` }, Date.now()).catch((e) => [{ titulo: e.message, trecho: '' }]);
+    const ver = () => C.noRelogio(buscar, { consulta: `que horas são em ${nome}` }, Date.now()).catch((e) => [{ titulo: e.message, trecho: '' }]);
+    let [hora] = await ver();
+    if (hora && hora.titulo === 'demorou demais') { console.log(`aviso ${nome}: o serviço de cidades não respondeu; mais uma vez, com calma`); await pausa(3000); [hora] = await ver(); }
     const dito = hora ? `${hora.titulo.replace(/^A hora em /, '')}, ${(/\(([^()]*)\)\./.exec(hora.trecho) || [])[1] || ''}` : 'não achou';
     conferir(nome, certo.test(dito), dito);
     if (!certo.test(dito)) {
@@ -123,7 +125,9 @@ async function aceitaNavegador(nome, url) {
     const comecou = Date.now();
     const achadas = await S.noStackOverflow(buscar, { consulta: frase }).catch((e) => [{ titulo: e.message, trecho: '' }]);
     const votos = achadas.map((x) => Number((/\((-?\d+) votos?\)/.exec(x.trecho) || [])[1] || 0));
-    conferir(frase, achadas.some((x, i) => votos[i] >= 10 && certo.test(x.trecho)), `${Date.now() - comecou} ms, ${crus.size} pedidos: ${achadas.map((x, i) => `${votos[i]} "${x.titulo}"`).join(' | ')}`);
+    const boa = achadas.some((x, i) => votos[i] >= 10 && certo.test(x.trecho));
+    conferir(frase, boa, `${Date.now() - comecou} ms, ${crus.size} pedidos: ${achadas.map((x, i) => `${votos[i]} "${x.titulo}"`).join(' | ')}`);
+    if (!boa) for (const [url, t] of crus) if (/\/search\//.test(url)) console.log(`    ${new URL(url).search}\n      ${(JSON.parse(t).items || []).map((x) => `${x.score} "${x.title}" [${x.tags}]`).join('\n      ')}`);
     await pausa(300);
   }
   for (const [url, t] of crus) if (/quota_remaining/.test(t)) { console.log(`  (a cota do Stack Exchange deste endereço: restam ${JSON.parse(t).quota_remaining}; ${url.length} letras no último pedido)`); break; }

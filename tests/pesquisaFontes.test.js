@@ -85,16 +85,15 @@ test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto
   assert.strictEqual(pedidos.length, 3);
 });
 
-test('o Stack Overflow: sem resposta boa, procura de novo com uma palavra a menos, pelas mais votadas', async () => {
+test('o Stack Overflow: sem resposta boa, procura de novo com uma palavra a menos, na etiqueta da linguagem', async () => {
   // o que aconteceu de verdade: a que exige todas as palavras só achou duas perguntas fracas, sem o AbortController
   const fraca = { items: [{ question_id: 1, title: 'Jest: abort a pending timeout', score: 1, answer_count: 1 }] };
   const respostas = (url) => ({ items: [...url.matchAll(/(\d+)(?=[;/])/g)].map(([, id]) => ({ question_id: Number(id), score: id === '4' ? 610 : 2, body: `<p>resposta da ${id}</p>` })) });
-  let r = rede(['/search/excerpts', { items: [] }], ['/search/advanced?site=stackoverflow&order=desc&sort=relevance', fraca], ['title=fetch+timeout', { items: [{ question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 9, title: 'Fetch sem resposta', score: 900, answer_count: 0 }] }],
-    ['title=', { items: [] }], ['/answers', respostas]);
+  let r = rede(['/search/excerpts', { items: [] }], ['q=javascript+fetch+abort', fraca], ['q=fetch+timeout', { items: [{ question_id: 4, title: 'Fetch API request timeout?', score: 520 }, { question_id: 9, title: 'Fetch sem resposta', score: 900, answer_count: 0 }] }],
+    ['tagged=', { items: [] }], ['/answers', respostas]);
   assert.deepStrictEqual((await S.noStackOverflow(r.buscar, { consulta: 'javascript fetch abort after timeout' })).map((x) => x.uri), ['https://stackoverflow.com/q/4', 'https://stackoverflow.com/q/1']);
-  const deNovo = r.pedidos.map((u) => new URL(u).searchParams).filter((q) => q.has('title'));
-  // sem exigir a etiqueta da linguagem: a "Fetch API request timeout?" de verdade não tem a "javascript"
-  assert.deepStrictEqual(deNovo.map((q) => [q.get('title'), q.get('tagged'), q.get('sort')]), [['abort timeout', null, 'votes'], ['fetch timeout', null, 'votes'], ['fetch abort', null, 'votes']]);
+  const deNovo = r.pedidos.map((u) => new URL(u).searchParams).filter((q) => q.has('tagged'));
+  assert.deepStrictEqual(deNovo.map((q) => [q.get('q'), q.get('tagged'), q.get('sort')]), [['abort timeout', 'javascript', 'relevance'], ['fetch timeout', 'javascript', 'relevance'], ['fetch abort', 'javascript', 'relevance']]);
   assert.deepStrictEqual(r.pedidos.map((u) => new URL(u).pathname).filter((x) => x.endsWith('/answers')), ['/2.3/questions/1/answers', '/2.3/questions/4/answers'], 'as respostas de cada pergunta são lidas uma vez só');
   // em português o site é pequeno: não insiste
   r = rede(['/search/excerpts', { items: [] }], ['/search/advanced', fraca], ['/answers', respostas]);
