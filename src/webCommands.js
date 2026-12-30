@@ -40,7 +40,7 @@ const CSP_AOVIVO = CSP_PAGINA.replace('connect-src https://generativelanguage.go
 const CSP_APP_AOVIVO = `${CSP_AOVIVO}; frame-ancestors 'none'`;
 // v0.105.0: Meu dia, Chaves e Automações leem o Google da pessoa (só leitura, com o acesso que ela deu no navegador) e a
 // previsão do tempo (Open-Meteo); nenhuma outra página fala com esses endereços
-const HOSTS_SERVICOS = 'https://api.open-meteo.com https://www.googleapis.com https://gmail.googleapis.com https://tasks.googleapis.com';
+const HOSTS_SERVICOS = 'https://api.open-meteo.com https://geocoding-api.open-meteo.com https://www.googleapis.com https://gmail.googleapis.com https://tasks.googleapis.com';
 const CSP_SERVICOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_SERVICOS}`);
 const CSP_APP_SERVICOS = `${CSP_SERVICOS}; frame-ancestors 'none'`;
 // v0.111.0: a Central fala só com o servidor do próprio site (api/gc-backend, as funções da Vercel); com o Google fala ele
@@ -51,19 +51,24 @@ const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes']);
 const HOSTS_IAS = [...new Set(Object.values(require('./ias').IAS).map((ia) => new URL(ia.base).origin))].join(' ');
 // v0.107.0: aprender sozinha: o estudo lê a Wikipédia (só os dois endereços fixos do núcleo), no chat e na página dele
 const HOSTS_WIKIPEDIA = Object.values(require('./site/publico/aprender-nucleo').WIKIS).join(' ');
+// v0.114.0: a busca na internet (src/pesquisa.js) pergunta às fontes abertas direto do navegador, no chat, no modo voz e no widget
+const PESQUISA = require('./pesquisa');
+const HOSTS_PESQUISA = [...new Set(Object.values(PESQUISA.ENDERECOS))].filter((e) => !PESQUISA.SEM_SITE.includes(e) && !HOSTS_WIKIPEDIA.split(' ').includes(e)).join(' ');
 // v0.105.0: e a ponte do aparelho no 127.0.0.1 (src/ponte.js), para a IA do chat usar as ferramentas de lá com o "sim"
 // no terminal do aparelho
 const PONTE_LOCAL = 'http://127.0.0.1:*';
-const CSP_CHAT = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA} ${PONTE_LOCAL}`);
+const CSP_CHAT = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA} ${HOSTS_PESQUISA} ${PONTE_LOCAL}`);
 const CSP_APP_CHAT = `${CSP_CHAT}; frame-ancestors 'none'`;
 const CSP_CHAVES = CSP_SERVICOS.replace(HOSTS_SERVICOS, `${HOSTS_SERVICOS} ${HOSTS_IAS}`);
 const CSP_APP_CHAVES = `${CSP_CHAVES}; frame-ancestors 'none'`;
 const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
 // v0.107.0: "O que eu aprendi" fala com quem responde no chat (o estudo e a prova) e com a Wikipédia
 const CSP_APRENDIZADO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA}`);
-// v0.107.0: a página que responde o widget do Android (só dentro do APK: src/appWeb.js) fala com quem responde no chat, e
-// com mais ninguém (nem com a ponte do aparelho). v0.110.0: a página Aliados também (a IA que escreve a configuração)
-const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
+// v0.110.0: a página Aliados (a IA que escreve a configuração) fala com quem responde no chat, e com mais ninguém
+const CSP_ALIADOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
+// v0.107.0: a página que responde o widget do Android (só dentro do APK: src/appWeb.js) também (nem com a ponte do aparelho).
+// v0.114.0: e com as fontes da busca ("quanto está o dólar?" na tela inicial)
+const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA} ${HOSTS_PESQUISA}`);
 // v0.105.0: a página Aparelho (e o chat, acima) falam com a ponte do gemini-code no aparelho da pessoa (src/ponte.js), só no 127.0.0.1;
 // nenhuma outra página fala com o aparelho
 const CSP_APARELHO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${PONTE_LOCAL}`);
@@ -81,7 +86,7 @@ const ENXUGAR = require('./web/enxugar'); // v0.112.0
 const { papel } = require('./web/papel'); // v0.112.0
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_ALIADOS : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -124,27 +129,29 @@ const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'f
 const APRENDER_WEB = Object.freeze(['aprender-nucleo.js', 'web-aprender.js']); // v0.107.0: aprender sozinha
 const EXTRAS_WEB = Object.freeze(['web-extras.js']); // v0.110.0: as ferramentas grandes do chat (o código, extras-web.js, só vem quando a IA chama uma)
 const ALIADOS_WEB = Object.freeze(['web-aliados.js']); // v0.110.0: os aliados (as regras, aliados-web.js, só vêm quando há um)
+const PESQUISA_WEB = Object.freeze(['web-pesquisa.js']); // v0.114.0: a busca na internet (o código, pesquisa-web.js, só vem quando alguém procura)
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  'index.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'chat.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'voz.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'arquivos.html': ARQUIVOS_WEB,
+  ...Object.fromEntries(['index.html', 'chat.html', 'voz.html'].map((n) => [n, [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB]])), 'arquivos.html': ARQUIVOS_WEB,
   'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
   'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB],
   'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'], // v0.110.0
   'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'], // v0.110.0
-  'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
+  'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB, ...PESQUISA_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
 });
 // v0.112.0: o que o chat e o modo voz não usam para abrir (as outras IAs, as ferramentas, os aliados, o que ela aprendeu, as
 // fórmulas: um terço do que baixam) vem DEPOIS do script da página: na primeira visita ela fica pronta sem esperar por eles.
 // Quem espera é cada pedido que precisa deles (web-api.js, pedir). Da segunda visita em diante tudo já está no aparelho.
-const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB, 'formula-nucleo.js']);
+const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB, 'formula-nucleo.js']);
 const COM_O_RESTO_DEPOIS = Object.freeze(['index.html', 'chat.html', 'voz.html']);
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
 // v0.110.0: e as regras dos aliados, só quando a pessoa tem um
 // v0.110.0: e as ferramentas grandes (e os núcleos delas), só quando a IA chama uma
-const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
+// v0.114.0: e a busca na internet, só quando alguém procura
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'pesquisa-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
   'efeitos-nucleo.js', 'treino-nucleo.js', 'markdown-nucleo.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
@@ -178,7 +185,7 @@ const MODULOS_DAS_IAS = Object.freeze({
 // v0.106.0: as ferramentas que rodam direto no site, sem o aparelho (os dados no cofre do navegador)
 const MODULOS_DAS_FERRAMENTAS = Object.freeze(Object.fromEntries([
   'saude.js', 'compras.js', 'desafios.js', 'redes.js', 'datas.js', 'ui/textoSeguro.js',
-  'tools/saudeTools.js', 'tools/comprasTools.js', 'tools/desafioTools.js', 'tools/todoTools.js',
+  'tools/saudeTools.js', 'tools/comprasTools.js', 'tools/desafioTools.js', 'tools/todoTools.js', 'pesquisa/declaracao.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
 // v0.106.0: a engenharia reversa e a procura de segredos (a página Arquivos) e o modelo 3D (o chat), com o node-web.js
 const MODULOS_DOS_ARQUIVOS = Object.freeze(Object.fromEntries([
@@ -200,6 +207,10 @@ const MODULOS_DOS_EXTRAS = Object.freeze(Object.fromEntries([
   'futebol.js', 'academia.js', 'datas.js', 'treino/index.js', 'tools/futebolTools.js', 'tools/academiaTools.js', 'tools/musicaTools.js',
   'modelosDeMidia.js', 'securityScan.js', 'ui/textoSeguro.js', 'telefone.js', 'protecao/comum.js', 'protecao/golpes.js',
 ].map((n) => [`extras/${n}`, path.join(RAIZ, n)])));
+// v0.114.0: a busca na internet com as fontes (pesquisa-web.js); a declaração dela vai no ferramentas-web.js, que o chat já traz
+const MODULOS_DA_PESQUISA = Object.freeze(Object.fromEntries([
+  'pesquisa.js', 'condicaoDoTempo.js', ...fs.readdirSync(path.join(RAIZ, 'pesquisa')).filter((n) => n.endsWith('.js')).sort().map((n) => `pesquisa/${n}`),
+].map((n) => [n, path.join(RAIZ, n)])));
 const MODULOS_DO_3D = Object.freeze(Object.fromEntries([
   'model3d.js', 'model3dPrevia.js', 'png.js', 'crc32.js', 'ui/textoSeguro.js', 'tools/model3dTools.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
@@ -469,6 +480,8 @@ const pacoteDosExtras = () => pacote('extras-web.js', MODULOS_DOS_EXTRAS, {
 const pacoteDaVoz = () => pacote('voz-web.js', { 'voz/vozClonada.js': path.join(RAIZ, 'vozClonada.js') });
 /** v0.106.0: o modelo 3D para o chat (src/web/publico/model3d-web.js). */
 const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
+/** v0.114.0: a busca na internet para o navegador (src/web/publico/pesquisa-web.js). */
+const pacoteDaPesquisa = () => pacote('pesquisa-web.js', MODULOS_DA_PESQUISA);
 
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
@@ -516,6 +529,7 @@ function arquivosDaWeb({ inteiros = false } = {}) {
     'aliados-web.js': pacoteDosAliados,
     'oficina-web.js': pacoteDaOficina,
     'extras-web.js': pacoteDosExtras,
+    'pesquisa-web.js': pacoteDaPesquisa,
     'voz-web.js': pacoteDaVoz,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
@@ -782,8 +796,8 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
-  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
+  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, HOSTS_PESQUISA, MODULOS_DA_PESQUISA, pacoteDaPesquisa, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
-  DO_MOTOR_POR_PAGINA, DEPOIS_DA_PAGINA, COM_O_RESTO_DEPOIS, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_CENTRAL, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
+  DO_MOTOR_POR_PAGINA, DEPOIS_DA_PAGINA, COM_O_RESTO_DEPOIS, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_ALIADOS, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_CENTRAL, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
 };

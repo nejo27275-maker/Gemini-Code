@@ -340,11 +340,13 @@ async function testarGoogle(d, anotar) {
 async function testarTempo(d, cidade, anotar) {
   const { textoDoDia } = require('./tempo');
   try {
-    const p = await d.criarTempo().previsao(cidade);
+    const tempo = d.criarTempo();
+    // v0.114.0: um nome escrito pode ser de qualquer cidade; o lugar escolhido no "Meu dia" já vem pronto
+    const p = await tempo.previsao(typeof cidade === 'string' ? await tempo.achar(cidade) : cidade);
     anotar(resultado('ok', 'Previsão do tempo', `${p.cidade} hoje: ${textoDoDia(p.hoje) || 'sem dados'}`));
   } catch (e) {
     const msg = (e && e.message) || 'falhou';
-    anotar(resultado('falhou', 'Previsão do tempo', msg, /fora da lista/.test(msg) ? '' : 'o serviço é o api.open-meteo.com: tente de novo daqui a pouco'));
+    anotar(resultado('falhou', 'Previsão do tempo', msg, e && e.status === 404 ? '' : 'o serviço é o api.open-meteo.com: tente de novo daqui a pouco'));
   }
 }
 
@@ -520,13 +522,13 @@ async function etapa(nome, ms, fn, anotar) {
 
 /**
  * Testa tudo, na ordem; `aoTestar(r)` recebe cada linha assim que ela sai (para mostrar aos poucos).
- * @param {{ gerar?: boolean, ultra?: boolean, notificar?: boolean, cidade?: string, dicaNotificar?: string, dicaUltra?: string }} opcoes
+ * @param {{ gerar?: boolean, ultra?: boolean, notificar?: boolean, cidade?: string | { nome, lat, lon }, dicaNotificar?: string, dicaUltra?: string }} opcoes
  * @returns {Promise<Array<{ estado, nome, texto, dica? }>>}
  */
 async function testarTudo(opcoes = {}, deps = {}) {
   const o = {
     gerar: opcoes.gerar !== false, ultra: opcoes.ultra === true, notificar: opcoes.notificar === true,
-    cidade: typeof opcoes.cidade === 'string' && opcoes.cidade.trim() ? opcoes.cidade.trim().slice(0, 60) : CIDADE_PADRAO,
+    cidade: require('./tempo').lerLugar(opcoes.cidade) || (typeof opcoes.cidade === 'string' && opcoes.cidade.trim().slice(0, 60)) || CIDADE_PADRAO,
     // as dicas de "não testado" na página (lá são caixas para marcar, não opções do comando)
     ...(typeof opcoes.dicaNotificar === 'string' ? { dicaNotificar: opcoes.dicaNotificar } : {}),
     ...(typeof opcoes.dicaUltra === 'string' ? { dicaUltra: opcoes.dicaUltra } : {}),

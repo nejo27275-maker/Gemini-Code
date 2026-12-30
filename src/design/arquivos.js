@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('../trocarArquivo');
 const { abrirSemLink } = require('../caminhos');
 
 const N = require('../site/publico/design-nucleo');
@@ -167,9 +168,9 @@ function criarArquivos({ pasta = process.cwd() } = {}) {
         const bak = `${destino}.bak`;
         let ok = true;
         try { const s = fs.lstatSync(bak); ok = s.isFile(); } catch { /* não existe */ }
-        if (ok) fs.renameSync(destino, bak);
+        if (ok) trocarArquivo(destino, bak);
       }
-      fs.renameSync(tmp, destino);
+      trocarArquivo(tmp, destino);
     } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { /* melhor esforço */ } throw e; }
     return { arquivo: nome, versao: marca(texto), cena };
   }

@@ -474,7 +474,7 @@ function createPersonalAgentStore({ dir = ALIADOS_DIR, clock = () => new Date() 
       fs.mkdirSync(destino, { recursive: true, mode: 0o700 });
       const tmp = path.join(destino, `.${alvo}.tmp-${process.pid}`);
       fs.writeFileSync(tmp, buf, { mode: MODO_ARQUIVO });
-      fs.renameSync(tmp, path.join(destino, alvo));
+      require('./trocarArquivo').trocarArquivo(tmp, path.join(destino, alvo));
       existentes.set(alvo, buf.length);
       total = novoTotal;
       adicionados.push({ arquivo: alvo, bytes: buf.length, substituiu });

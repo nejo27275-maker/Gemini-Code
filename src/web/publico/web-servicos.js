@@ -7,7 +7,7 @@
  *    cifrado no cofre. Só leitura (Gmail, Agenda, Tarefas e, se ela marcar, o Drive), e nada disto vai para a IA.
  *  - Os avisos antes dos compromissos ficam no cofre e tocam como notificação do navegador enquanto uma página do
  *    site estiver aberta (o navegador não deixa um site rodar fechado). Duas abas abertas não avisam duas vezes.
- *  - A previsão do tempo: o Open-Meteo, só para as capitais da lista (o mesmo src/tempo.js do aparelho).
+ *  - A previsão do tempo: o Open-Meteo, para uma capital ou a cidade que a pessoa procurar (o mesmo src/tempo.js do aparelho).
  *  - Chaves: a do Gemini (o cofre de sempre), o ID do cliente do Google e um "Testar tudo" do que existe no navegador.
  *  - Plugins: o catálogo do aparelho, cada um com onde ele funciona na versão web (a página dele) ou "só no aparelho".
  * Roda com a CSP da página (script-src 'self'); os textos de fora vão para a página como dados (textContent). */
@@ -348,31 +348,51 @@
   // ---------------------------------------------------------------------------
   // A previsão do tempo (src/tempo.js, com o fetch do navegador)
   // ---------------------------------------------------------------------------
+  /** Um pacote que só vem quando alguém usa (do mesmo site; o service worker já guardou o arquivo): o módulo `nome` dele. */
+  const pacotes = new Map();
+  function carregarPacote(arquivo, nome) {
+    try { return Promise.resolve(mod(nome)); } catch { /* ainda não veio */ }
+    if (typeof document === 'undefined' || !document.head) return Promise.reject(new Error('sem página'));
+    if (!pacotes.has(arquivo)) {
+      pacotes.set(arquivo, new Promise((ok, falha) => {
+        const s = document.createElement('script');
+        s.src = arquivo;
+        s.async = true;
+        s.onload = () => ok();
+        s.onerror = () => { s.remove(); falha(new Error('não baixou')); };
+        document.head.append(s);
+      }).then(() => mod(nome)).catch((e) => { pacotes.delete(arquivo); throw e; }));
+    }
+    return pacotes.get(arquivo);
+  }
+
   let tempo = null;
   function servicoTempo() {
     if (!tempo) {
-      tempo = mod('tempo.js').criarTempo({
-        http: async (url, { timeoutMs = 12000 } = {}) => {
-          const u = new URL(url);
-          if (u.protocol !== 'https:' || u.hostname !== 'api.open-meteo.com') throw new Error('endereço fora da previsão do tempo');
-          let r;
-          try { r = await fetch(u.toString(), { signal: AbortSignal.timeout(timeoutMs), redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch { return { status: 0 }; }
-          const texto = await r.text();
-          return { status: r.status, ok: r.ok, texto: texto.slice(0, 256 * 1024) };
-        },
-      });
+      const http = async (url, { timeoutMs = 12000 } = {}) => {
+        const u = new URL(url);
+        if (u.protocol !== 'https:' || !['api.open-meteo.com', 'geocoding-api.open-meteo.com'].includes(u.hostname)) throw new Error('endereço fora da previsão do tempo');
+        let r;
+        try { r = await fetch(u.toString(), { signal: AbortSignal.timeout(timeoutMs), redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch { return { status: 0 }; }
+        const texto = await r.text();
+        return { status: r.status, ok: r.ok, texto: texto.slice(0, 2 * 1024 * 1024) };
+      };
+      const buscar = async (url) => {
+        const r = await http(url);
+        if (!r.ok) throw new Error(r.status ? `o serviço de cidades não respondeu bem (HTTP ${r.status})` : 'sem conexão com o serviço de cidades agora');
+        return r.texto;
+      };
+      tempo = mod('tempo.js').criarTempo({ http, buscar });
     }
     return tempo;
   }
   async function rotaTempo(corpo) {
-    if (corpo.cidade === undefined) return json(200, { cidades: servicoTempo().cidades() });
-    if (typeof corpo.cidade !== 'string' || !corpo.cidade.trim() || corpo.cidade.length > 60) return json(400, { erro: 'escolha a cidade' });
-    try {
-      const p = await servicoTempo().previsao(corpo.cidade);
-      return json(200, { cidade: p.cidade, hoje: p.hoje, amanha: p.amanha, de: new Date(p.de).toISOString() });
-    } catch (e) {
-      return json(/fora da lista/.test(String(e && e.message)) ? 400 : 502, { erro: textoDeErro(e) });
+    // v0.114.0: procurar uma cidade usa o código da busca na internet, que só vem quando alguém procura
+    if (corpo.procurar !== undefined) {
+      try { await carregarPacote('/pesquisa-web.js', 'pesquisa/clima.js'); } catch { return json(502, { erro: 'a procura de cidades não carregou: confira a internet e tente de novo' }); }
     }
+    const r = await mod('tempo.js').rota(servicoTempo(), corpo);
+    return json(r.status, r.dados);
   }
 
   // ---------------------------------------------------------------------------
@@ -448,8 +468,7 @@
         } catch (e) { if (e && e.trancado) throw e; por('falhou', 'Google', textoDeErro(e)); }
       }
       try {
-        const cidade = typeof corpo.cidade === 'string' && corpo.cidade.trim() ? corpo.cidade.slice(0, 60) : 'Recife';
-        const p = await servicoTempo().previsao(cidade);
+        const p = await servicoTempo().previsao(corpo.lugar || (typeof corpo.cidade === 'string' && corpo.cidade.trim()) || 'Recife');
         por('ok', 'Previsão do tempo', `${p.cidade}: ${mod('tempo.js').textoDoDia(p.hoje)}`);
       } catch (e) { por('falhou', 'Previsão do tempo', textoDeErro(e)); }
       if (!temNotificacoes()) por('aviso', 'Notificações', 'este navegador não mostra notificações de sites');
@@ -1372,22 +1391,7 @@
     };
   }
   // v0.108.0: o modelo 3D vem na primeira vez que a IA chama (do mesmo site; o service worker já guardou o arquivo)
-  let carregando3d = null;
-  function carregar3d() {
-    try { return Promise.resolve(mod('model3d.js')); } catch { /* ainda não veio */ }
-    if (typeof document === 'undefined' || !document.head) return Promise.reject(new Error('sem página'));
-    if (!carregando3d) {
-      carregando3d = new Promise((ok, falha) => {
-        const s = document.createElement('script');
-        s.src = '/model3d-web.js';
-        s.async = true;
-        s.onload = () => ok();
-        s.onerror = () => falha(new Error('não baixou'));
-        document.head.append(s);
-      }).then(() => mod('model3d.js')).catch((e) => { carregando3d = null; throw e; });
-    }
-    return carregando3d;
-  }
+  const carregar3d = () => carregarPacote('/model3d-web.js', 'model3d.js');
   async function rodarModelo3d(a) {
     let M3;
     try { M3 = await carregar3d(); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (confira a internet e tente de novo).' }; }

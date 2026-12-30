@@ -87,7 +87,7 @@ async function subirSite(t) {
   });
   // v0.100.0: as outras IAs com uma empresa de mentira (a lista de modelos; nada sai daqui)
   const fetchIas = async (url) => new Response(String(url).startsWith('https://openrouter.ai/') ? JSON.stringify(require('./fixtures/catalogo-das-ias.json')) : JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
-  const s = site.criarServidorSite({ conversar, aprendiz: A.aprendizDeExemplo(path.join(HOME, 'aprendizado')), testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  const s = site.criarServidorSite({ conversar, aprendiz: A.aprendizDeExemplo(path.join(HOME, 'aprendizado')), testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false, tempo: require('../src/tempo').criarTempo(require('./fixtures/cidadesFalsas').openMeteoFalso()) });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
@@ -382,6 +382,14 @@ const ESTADOS = [
     await ses.js(clicar('#reacoes-grade .reacao-item'));
     await ses.esperar('Boolean(document.querySelector(".msg-agente .reacao"))');
     await ses.js(`document.querySelector('.msg-agente .reacao').scrollIntoView({ block: 'center' })`);
+  }],
+  // v0.114.0: a janela que procura uma cidade para a previsão do tempo, com as achadas
+  ['/dia', 'procurar uma cidade', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#cidade option").length === 28');
+    await ses.js(clicar('#btn-outra-cidade'));
+    await ses.esperar('document.getElementById("dlg-cidade").open');
+    await ses.js(`(() => { const c = document.querySelector('#dlg-cidade input'); c.value = 'santa cruz'; c.form.requestSubmit(); })()`);
+    await ses.esperar('document.querySelectorAll("#dlg-cidade li button").length === 3');
   }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {

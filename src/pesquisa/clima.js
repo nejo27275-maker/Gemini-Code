@@ -23,9 +23,9 @@ function lerLugar(texto) {
   return { nome: nome.slice(0, 80), regiao: ESTADOS[regiao] || regiao };
 }
 
-/** Um lugar que não está na nossa lista, no serviço de cidades: { nome, estado, pais, lat, lon, fuso } (null: não achou). */
+/** Os lugares com esse nome no serviço de cidades, do mais provável para o menos: { nome, estado, pais, lat, lon, fuso }. */
 async function noServicoDeCidades(buscar, { nome, regiao }) {
-  if (nome.length < 2) return null;
+  if (nome.length < 2) return [];
   // com o estado ou o país dito, a lista inteira: "Santa Cruz, RN" não está entre as dez primeiras Santa Cruz do mundo
   const g = await json(buscar, comBusca(LUGARES, '/v1/search', { name: nome, count: regiao ? '100' : '20', language: 'pt', format: 'json' }));
   const tudo = lista(objeto(g) ? g.results : null).map((r) => ({
@@ -44,14 +44,30 @@ async function noServicoDeCidades(buscar, { nome, regiao }) {
   // O serviço traz também os nomes que só começam igual. O nome exato vale trinta vezes a gente que tem, e o Brasil, dez:
   // "Santa Maria" é a do Rio Grande do Sul, e um lugarejo não passa na frente da cidade grande que todo mundo quer dizer.
   const peso = (r) => (mesmoNome(r) ? 30 * Math.max(r.gente, 500) : r.gente) * (r.sigla === 'BR' ? 10 : 1);
-  return achados.sort((a, b) => peso(b) - peso(a))[0] || null;
+  return achados.sort((a, b) => peso(b) - peso(a));
 }
 /** Os lugares que a pessoa quis dizer: { lugares, doPais?, daLista? } (null: não achou). */
 async function acharLugares(buscar, pedido) {
   const daqui = conhecidos(pedido);
   if (daqui) return { ...daqui, daLista: true };
-  const lugar = await noServicoDeCidades(buscar, pedido);
+  const [lugar] = await noServicoDeCidades(buscar, pedido);
   return lugar ? { lugares: [lugar] } : null;
+}
+
+/**
+ * v0.114.0: as cidades com esse nome, para a pessoa escolher a dela (o tempo do Meu dia e das automações), a mais provável
+ * primeiro: [{ nome, onde: 'São Paulo, Brasil', lat, lon }]. Vai para fora só o nome escrito.
+ */
+async function procurarCidades(buscar, texto, { quantas = 6 } = {}) {
+  const pedido = lerLugar(texto);
+  const daqui = conhecidos(pedido);
+  let doServico = [];
+  try { doServico = await noServicoDeCidades(buscar, pedido); } catch (e) { if (!daqui) throw e; } // sem internet, valem as da lista
+  const todas = [];
+  const perto = (a, b) => Math.abs(a.lat - b.lat) < 0.3 && Math.abs(a.lon - b.lon) < 0.3;
+  for (const c of [...(daqui ? daqui.lugares : []), ...doServico]) if (todas.length < quantas && !todas.some((x) => perto(x, c))) todas.push(c);
+  const duasCasas = (n) => Math.round(n * 100) / 100;
+  return todas.map((c) => ({ nome: c.nome, onde: [c.estado, c.pais].filter((x, i, a) => x && a.indexOf(x) === i).join(', '), lat: duasCasas(c.lat), lon: duasCasas(c.lon) }));
 }
 const ondeFica = (lugar) => [lugar.nome, lugar.estado, lugar.pais].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
 
@@ -147,4 +163,4 @@ async function noRelogio(buscar, { consulta }, agora) {
   }];
 }
 
-module.exports = { LUGARES, PREVISAO, lerLugar, acharLugares, lugarDaHora, noTempo, noRelogio };
+module.exports = { LUGARES, PREVISAO, lerLugar, acharLugares, procurarCidades, lugarDaHora, noTempo, noRelogio };

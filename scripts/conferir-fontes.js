@@ -12,6 +12,8 @@ const C = require('../src/pesquisa/clima');
 const { json } = require('../src/pesquisa/texto');
 const { antesDaIA } = require('../src/pesquisa/antes');
 const { buscarNaRede } = require('../src/tools/pesquisaTools');
+const T = require('../src/tempo');
+const F = require('../src/automacoes/fluxos');
 
 const pausa = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 const de = (site, minimo = 40) => (x) => x.site.startsWith(site) && x.trecho.length >= minimo;
@@ -118,6 +120,23 @@ async function aceitaNavegador(nome, url) {
     }
     await pausa(700);
   }
+
+  // v0.114.0: a previsão que o "Meu dia", o "Testar tudo" e as automações mostram (src/tempo.js e o nó do tempo)
+  console.log('\nO tempo do "Meu dia" e das automações:');
+  const doDia = T.criarTempo();
+  for (const nome of ['Recife', 'Santa Cruz, RN', 'Porto, Portugal']) {
+    try {
+      const lugar = await doDia.achar(nome);
+      const p = await doDia.previsao(lugar);
+      const inteira = [p.hoje, p.amanha].every((d) => d && d.max !== null && d.min !== null && d.max >= d.min && d.chuva !== null && d.condicao);
+      conferir(nome, inteira, `${lugar.nome}${lugar.onde ? ` (${lugar.onde})` : ''}: ${T.textoDoDia(p.hoje)}; amanhã, ${T.textoDoDia(p.amanha)}`);
+    } catch (e) { conferir(nome, false, e.message); }
+  }
+  try {
+    const { daily } = await json(buscar, F.urlDoTempo(F.cidade('Recife')));
+    const listas = [daily.precipitation_probability_max, daily.temperature_2m_max, daily.temperature_2m_min];
+    conferir('o nó do tempo (daily.<variável>.<dia>)', listas.every((l) => Array.isArray(l) && l.length === 2 && l.every(Number.isFinite)), JSON.stringify(listas));
+  } catch (e) { conferir('o nó do tempo', false, e.message); }
 
   console.log('\nAs perguntas de código:');
   for (const [frase, certo] of DE_CODIGO) {

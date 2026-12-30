@@ -53,7 +53,7 @@ test('as páginas do app são as da versão web inteira, com a ponte antes de tu
   for (const [de] of App.TROCAS) assert.deepEqual(Object.keys(paginas).filter((n) => /\.(?:html|js)$/.test(n) && Object.hasOwn(daWeb, n) && String(paginas[n]).includes(de)), [], de);
 });
 
-test('a página do widget: responde com quem responde no chat e não fala com mais ninguém', () => {
+test('a página do widget: responde com quem responde no chat, procura nas fontes da busca e não fala com mais ninguém', () => {
   const t = String(paginas['widget.html']);
   const scripts = scriptsDe(t);
   for (const s of ['web-api.js', 'ias-web.js', 'formula-nucleo.js', 'markdown-nucleo.js', 'widget-nucleo.js', 'widget-motor.js']) assert.ok(scripts.includes(s), s);
@@ -61,6 +61,7 @@ test('a página do widget: responde com quem responde no chat e não fala com ma
   const conecta = (csp) => /connect-src ([^;]+)/.exec(csp)[1].split(' ').sort();
   const daPagina = conecta(/Content-Security-Policy" content="([^"]+)"/.exec(t)[1]);
   assert.ok(daPagina.includes('https://generativelanguage.googleapis.com') && daPagina.includes('https://api.anthropic.com'));
+  assert.ok(daPagina.includes('https://olinda.bcb.gov.br') && daPagina.includes('https://api.open-meteo.com'), 'v0.114.0: "quanto está o dólar?" na tela inicial');
   assert.ok(daPagina.every((h) => /^https:\/\/[a-z0-9.-]+$/.test(h)), 'só https, sem curinga e sem o próprio aparelho');
   const doChat = conecta(Web.CSP_CHAT);
   assert.deepEqual(daPagina.filter((h) => !doChat.includes(h)), [], 'nenhum endereço que o chat não tem');

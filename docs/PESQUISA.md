@@ -1,7 +1,7 @@
 # A IA pesquisa na internet, com as fontes (v0.112.0)
 
-O agente do terminal, do celular e do computador procura na internet o que muda com o tempo (preço, notícia, versão, o
-tempo) e o que ele não sabe ao certo, e mostra de onde veio.
+O agente do terminal, do celular e do computador, o chat da versão web e o app do Android procuram na internet o que muda com o tempo
+(preço, notícia, versão, o tempo) e o que não sabem ao certo, e mostram de onde veio.
 
 ```bash
 gemini-code chat
@@ -16,17 +16,17 @@ Funciona também **sem a chave do Gemini**, com qualquer IA que você usar: as f
 
 | Você pergunta | Quem responde | O que é enviado |
 |---|---|---|
-| dólar, euro e outras moedas; "100 dólares em reais" | Banco Central (PTAX) | a moeda e as datas |
-| Selic, CDI, IPCA, INPC, poupança, salário mínimo, desemprego | Banco Central (séries); IBGE, quando o Banco Central não tem | o número da série |
-| bitcoin e outras criptomoedas | Mercado Bitcoin | a sigla da moeda |
-| o tempo numa cidade | Open-Meteo | o nome da cidade, ou a latitude e a longitude dela |
+| dólar, euro e outras moedas; "100 dólares em reais" | Banco Central (PTAX, `olinda.bcb.gov.br`) | a moeda e as datas |
+| Selic, CDI, IPCA, INPC, poupança, salário mínimo, desemprego | Banco Central (séries, `api.bcb.gov.br`); IBGE (`servicodados.ibge.gov.br`), quando o Banco Central não tem | o número da série |
+| bitcoin e outras criptomoedas | Mercado Bitcoin (`api.mercadobitcoin.net`) | a sigla da moeda |
+| o tempo numa cidade | Open-Meteo (`api.open-meteo.com` e `geocoding-api.open-meteo.com`) | o nome da cidade, ou a latitude e a longitude dela |
 | a hora numa cidade ou num país | o relógio do aparelho, nas mais conhecidas; Open-Meteo nas outras | nada; ou o nome da cidade |
-| a última versão de um programa e até quando tem suporte | endoflife.date | o nome do programa |
-| a versão de um pacote | npm, PyPI, crates.io, RubyGems, Packagist, Go, NuGet, pub.dev, Hex, Maven | o nome do pacote |
-| um CEP | ViaCEP | o CEP |
-| código e erros | Stack Overflow e Wikipédia | o texto da busca |
-| notícias | Agência Brasil, IBGE, Hacker News e os acontecimentos do dia na Wikipédia em inglês | o texto da busca (à Agência Brasil, só o nome do canal) |
-| o resto | Google, com a sua chave; sem ela, Wikipédia, IBGE e Agência Brasil | o texto da busca |
+| a última versão de um programa e até quando tem suporte | `endoflife.date` | o nome do programa |
+| a versão de um pacote | npm (`registry.npmjs.org`), PyPI (`pypi.org`), `crates.io`, RubyGems (`rubygems.org`), Packagist (`repo.packagist.org`), Go (`proxy.golang.org`), NuGet (`api.nuget.org`), `pub.dev`, Hex (`hex.pm`), Maven (`repo1.maven.org`) | o nome do pacote |
+| um CEP | ViaCEP (`viacep.com.br`) | o CEP |
+| código e erros | Stack Overflow (`api.stackexchange.com`) e Wikipédia | o texto da busca |
+| notícias | Agência Brasil (`agenciabrasil.ebc.com.br`), IBGE, Hacker News (`hn.algolia.com`) e os acontecimentos do dia na Wikipédia em inglês | o texto da busca (à Agência Brasil, só o nome do canal) |
+| o resto | Google, com a sua chave; sem ela, Wikipédia (`pt.wikipedia.org` e `en.wikipedia.org`), IBGE e Agência Brasil | o texto da busca |
 
 - **Os números, o tempo, a hora, as versões e o CEP** saem direto da fonte certa, exatos, sem passar pelo Google.
 - **As cidades** podem vir do jeito que se fala: "Nova York", "Rio", "BH", "Floripa", "SP", "Japão". O gemini-code já sabe onde ficam as mais
@@ -65,14 +65,27 @@ gemini-code config set-pesquisa off       # sem busca nenhuma
 gemini-code config set-pesquisa on        # o padrão
 ```
 
-## Na versão web
+## Na versão web e no app (v0.114.0)
 
-O chat da versão web usa a pesquisa do Google quando a sua chave tem; as fontes abertas ainda não estão lá.
+É a mesma busca, com as mesmas fontes: o navegador pergunta direto a cada uma, sem passar por servidor nosso.
+
+- **No chat e no modo voz,** a pergunta que uma fonte responde inteira já vai com o dado junto. Para o resto, a pesquisa do Google
+  responde quando a sua chave tem; quando não tem (a chave grátis dos modelos novos), a IA procura nas fontes abertas. Antes, ela
+  respondia de cabeça. Vale para qualquer IA que estiver respondendo.
+- **No widget do Android,** as perguntas de resposta certa ("quanto está o dólar?", "vai chover amanhã em Campinas?") chegam com o dado.
+  O resto ele responde com o que a IA já sabe. Se o widget usa o gemini-code do Termux, a IA procura como no terminal.
+- **O que sai do navegador** é o que está na tabela, sem cookies e sem dizer de que página veio. A política de segurança das páginas
+  recusa qualquer outro endereço.
+- **O Packagist e o Maven** não deixam um site perguntar: para a versão de um pacote de PHP ou de Java, use o gemini-code do celular ou
+  do computador.
+- **Você escolhe** em Ajustes › Pesquisa na internet: ligada, só as fontes abertas (sem usar o Google da sua chave) ou desligada.
 
 ## O que foi conferido, e o que não foi
 
 - **As fontes abertas** foram consultadas de verdade, da máquina do GitHub: mais de 50 perguntas de todos os tipos, e o resultado comparado
   com outra fonte quando havia (`scripts/conferir-fontes.js`, no workflow "Fontes da pesquisa"). A conferência se repete quando a busca muda.
+- **Na versão web,** as mesmas fontes aceitam o pedido de um navegador (conferido da mesma máquina, uma por uma; a Wikipédia pediu para
+  esperar em uma das vezes). O caminho inteiro, com a página, foi testado num Chrome de verdade com fontes de mentira.
 - **A pesquisa do Google** só foi testada com um Google de mentira: nenhuma chave de verdade foi usada aqui.
 - **Não há placar de futebol ao vivo:** não achei uma fonte oficial e gratuita.
 - **A Wikipédia e o Stack Overflow** podem estar errados ou velhos, e uma busca pode não achar. Para algo importante, abra a fonte.

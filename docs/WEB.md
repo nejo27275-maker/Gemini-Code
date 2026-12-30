@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta; v0.114.0: a busca na internet com as fontes)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -30,14 +30,15 @@ gemini-code webapp exportar ./gemini-web
 - **O comando não publica nada sozinho:** publicar é com a sua conta no serviço que você escolher.
 - A pasta não pode ser a da configuração (`~/.gemini-code`), nem ter coisa dentro.
 
-**O site não tem servidor:** a conversa vai do navegador direto para o Google (ou para a IA que a pessoa escolheu), com a
-chave de quem usa. Quem publica não vê a chave de ninguém.
+**A conversa não passa por servidor nosso:** ela vai do navegador direto para o Google (ou para a IA que a pessoa escolheu), com
+a chave de quem usa. Quem publica não vê a chave de ninguém. A única página com servidor é a Central (`/central`, opcional), que
+nunca recebe a chave da IA nem as conversas: veja `docs/WEB-BACKEND.md`.
 
 ### As páginas (v0.88.0)
 
 | Endereço | O que é | A IA lá (sem as ferramentas do celular) |
 | --- | --- | --- |
-| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0), dos áudios e dos vídeos (v0.102.0) | a conversa; vê as fotos que você manda (v0.101.0), ouve os áudios e vê os vídeos em quadros, com o som (v0.102.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
+| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0), dos áudios e dos vídeos (v0.102.0) | a conversa; procura na internet e mostra as fontes (v0.114.0); vê as fotos que você manda (v0.101.0), ouve os áudios e vê os vídeos em quadros, com o som (v0.102.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
 | `/estudo` | cartões com revisão espaçada, quiz, foco, progresso, plano | o tutor propõe cartões, e a página oferece "Guardar N cartões" |
 | `/xadrez` | jogar contra o motor, analisar, problemas | o professor recebe a posição e a análise do motor |
 | `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
@@ -57,10 +58,9 @@ chave de quem usa. Quem publica não vê a chave de ninguém.
   (`/api/conversa`, `/api/historico`, `/api/conversas/...`), e ele responde ali mesmo, conferindo o que cada página
   manda com os mesmos núcleos do celular (`contexto-nucleo.js`, `conversas-nucleo.js`, os das páginas). A CSP de cada
   página só deixa `generativelanguage.googleapis.com`, e mais o que ela precisa: o chat, a voz e as Chaves, os endereços
-  oficiais das outras IAs; o chat, a voz e "O que eu aprendi", a Wikipédia (só o assunto do estudo, sem cookie); o Meu dia
-  e as Automações, o Google e a previsão do tempo.
-- **Cada página** (sem as ferramentas do celular; o chat tem uma só, a de criar imagem, explicada abaixo em "Criar
-  imagem no chat"):
+  oficiais das outras IAs; o chat, a voz e o widget do app, as fontes da busca (abaixo); "O que eu aprendi", a Wikipédia (só
+  o assunto do estudo, sem cookie); o Meu dia e as Automações, o Google e a previsão do tempo.
+- **Cada página** (as ferramentas do chat estão mais abaixo):
   - **o tutor do estudo** escreve os cartões num bloco ` ```cartoes ` (um por linha, "pergunta ; resposta"); o núcleo
     do estudo confere, e a página mostra a oferta de guardar no lugar do bloco. Guardar é você quem faz;
   - **o professor de xadrez** recebe a partida refeita pelo motor (um lance ilegal é recusado antes da IA) e a análise
@@ -78,7 +78,7 @@ chave de quem usa. Quem publica não vê a chave de ninguém.
   uma conversa nova, e as anteriores ficam na lista do menu.
 - **Quem responde (v0.107.0):** o botão no topo do chat abre a janela com todos os modelos das suas chaves, uma escolha para
   o Normal e outra para o Ultra: os do Gemini e os das outras 47 IAs, com a chave posta em Chaves. Veja `docs/IAS.md`.
-- **As ferramentas do chat que rodam no site:** compras, desafios, tarefas, subagente, skills, o modelo 3D, a voz da IA e a saúde
+- **As ferramentas do chat que rodam no site:** a busca na internet (v0.114.0), criar imagem, compras, desafios, tarefas, subagente, skills, o modelo 3D, a voz da IA e a saúde
   (no modo medicina); desde a v0.110.0, também o futebol, a academia, a música, o vídeo com IA, o telefone, o golpe, os slides
   e o documento. Cada uma só entra no pedido quando a conversa fala do assunto dela, e o código das grandes
   (`extras-web.js`) só é baixado quando a IA chama uma. O vídeo e o instrumental perguntam antes, com o preço.
@@ -122,6 +122,21 @@ Quem abre o site pela primeira vez vê a página pronta antes de os scripts cheg
 
 Medido numa rede de celular simulada, com uma cópia do site numa máquina de testes: a tabela está em `docs/EVALS.md`.
 
+### A busca na internet, com as fontes (v0.114.0)
+
+A IA do chat procura o que não sabe, ou o que muda com o tempo, e diz de onde veio: as fontes aparecem embaixo da resposta e
+continuam lá quando você volta à conversa.
+
+- **Pergunta de resposta certa** ("quanto está o dólar?", "que horas são em Tóquio?", "vai chover amanhã em Campinas?"): o dado chega
+  junto da pergunta, e a resposta sai num pedido só.
+- **O resto:** a pesquisa do Google, se a sua chave tem; senão, as fontes abertas (o Banco Central, o Open-Meteo, a Wikipédia, a
+  Agência Brasil e outras). Vale também para as outras IAs.
+- **O que sai do navegador:** só o texto da busca (ou menos: a cidade, a moeda, o CEP), direto para a fonte, sem cookie. Uma busca com
+  uma chave dentro não sai.
+- **Você escolhe** em Ajustes › Pesquisa na internet: ligada, só as fontes abertas, ou desligada.
+
+A lista das fontes, o que vai para cada uma e o que não foi testado: `docs/PESQUISA.md`.
+
 ### A Bíblia (v0.101.0)
 
 A página `/biblia` do celular, com o mesmo código (`src/biblia` e a ferramenta `biblia`, montados no `biblia-web.js`
@@ -160,7 +175,7 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
     criada como não exportável, `extractable: false`: nem a própria página lê os bytes dela); com a **senha do app**,
     uma chave tirada da senha (PBKDF2-SHA256, 600 mil voltas, sal aleatório), que só existe na memória;
   - a chave do Gemini só é aberta na hora do pedido, e vai só para `generativelanguage.googleapis.com`, no cabeçalho
-    `x-goog-api-key` (a CSP da página não deixa conectar em nenhum outro endereço), por https;
+    `x-goog-api-key`, por https (a CSP não deixa a página conectar em nenhum endereço fora da lista dela);
   - o que um aparelho guardou na v0.73.0 (em texto, ou a chave cifrada direto pela mestra) passa a ficar cifrado
     sozinho na primeira vez que o app abre.
 - **A senha do app (opcional, em Chave e senha):**
@@ -354,7 +369,7 @@ O mesmo no site do celular; aqui, o que é da versão web:
 
 - **O que a IA escreve** aparece desenhado: títulos, listas dentro de listas, tabelas, código e contas (frações, raízes,
   potências), sem baixar nada. Os sinais não piscam enquanto a resposta chega. "Copiar resposta" leva o texto limpo.
-- **"Corrigir a escrita"** (o botão **A✓** da caixa): um pedido curto ao Gemini, só com o texto da caixa, que conserta
+- **"Corrigir"** (o botão que aparece na caixa quando há texto): um pedido curto ao Gemini, só com o texto da caixa, que conserta
   acentos, vírgulas e ortografia. A página mostra o que mudou e tem **Desfazer**. A correção não entra se mudar um
   número, um link, um código ou o sentido. Um texto com uma chave dentro não sai do navegador.
 - **O rascunho** de cada conversa fica cifrado neste navegador e volta depois de recarregar.
@@ -500,7 +515,7 @@ gemini-code testar --cidade Recife --json
 | Modo Ultra | o nome do modelo; com `--ultra`, uma resposta curtinha com ele (sem cota é só aviso). |
 | Outras IAs (v0.100.0) | cada chave guardada (ou de uma variável do ambiente) e a IA que a conversa usa, pela lista de modelos do endereço oficial (no OpenRouter, `GET /key`): não gasta crédito e nunca pede resposta. Sem nenhuma chave, a linha diz que é opcional. Veja `docs/IAS.md`. |
 | Google | uma leitura pequena de cada serviço conectado (os não lidos, as agendas, as listas de tarefas, um arquivo). |
-| Previsão do tempo | a previsão de uma capital (`api.open-meteo.com`). |
+| Previsão do tempo | a previsão da cidade do "Meu dia" (ou a do `--cidade`; sem nenhuma, Recife), no `api.open-meteo.com`. |
 | Termux:API | o app responde? (só no celular) |
 | Notificação | só com `--notificar`: manda uma de teste. Confira se ela apareceu. |
 | Serviço de rotinas | ligado? Desligado com rotinas ativas é aviso (os lembretes não tocam). |

@@ -167,6 +167,19 @@ test('a conversa continua de uma pergunta para a outra, é guardada como as do s
   assert.equal(m.pedidos[m.pedidos.length - 1].historico.length, 0);
 });
 
+test('v0.114.0: no Termux, o widget procura na internet (e a instrução diz isso), menos desligada, no modo solo ou com um modelo do aparelho', async () => {
+  const LEITURA = ['read_file', 'list_dir', 'search_files', 'glob_files'];
+  const casos = [[{}, true], [{ pesquisa: 'abertas' }, true], [{ pesquisa: 'off' }, false], [{ provider: 'ollama' }, false], [{ modoSolo: true }, false]];
+  for (const [cfg, procura] of casos) {
+    const m = montar({ cfg });
+    await m.perguntar('vai chover amanhã em Campinas?');
+    const [{ instrucao }] = m.pedidos;
+    assert.equal(/você procura com pesquisar/.test(instrucao), procura, JSON.stringify(cfg));
+    assert.equal(/Você não tem dados ao vivo/.test(instrucao), !procura, JSON.stringify(cfg));
+    assert.deepEqual(W.ferramentas({ provider: 'gemini', ...cfg }), procura ? [...LEITURA, 'pesquisar'] : LEITURA, 'nada que mude alguma coisa');
+  }
+});
+
 test('o site respondeu na mesma conversa enquanto o widget pensava: ficam os dois turnos', async () => {
   const store = nova();
   let entrar = null;

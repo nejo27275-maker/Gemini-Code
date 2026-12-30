@@ -158,14 +158,15 @@ test('a página Chaves no navegador: "Testar tudo" manda as caixas marcadas e mo
   t.after(() => nav.fechar());
   await esperar(nav, '/Chave guardada/.test(document.getElementById("gemini-estado").textContent)');
   assert.equal(await js(nav, 'document.getElementById("testar-lista").hidden'), true, 'antes do teste, sem lista');
-  await js(nav, `localStorage.setItem('gc-dia-cidade', 'Recife'); document.getElementById('testar-notificar').checked = true; document.getElementById('form-testar').requestSubmit()`);
+  // a cidade é a do "Meu dia": o lugar que a pessoa procurou e escolheu (v0.114.0), sem o que não é preciso para a previsão
+  await js(nav, `localStorage.setItem('gc-dia-cidade', '{"nome":"Santa Cruz","onde":"Rio Grande do Norte, Brasil","lat":-6.23,"lon":-36.02}'); document.getElementById('testar-notificar').checked = true; document.getElementById('form-testar').requestSubmit()`);
   assert.equal(await js(nav, 'document.getElementById("testar").disabled'), true, 'um teste por vez também na página');
   assert.match(await js(nav, 'document.getElementById("testar-msg").textContent'), /Testando de verdade/);
   const fim = Date.now() + 10000;
   while (!soltar && Date.now() < fim) await new Promise((r) => setTimeout(r, 20));
   soltar();
   await esperar(nav, 'document.querySelectorAll("#testar-lista li").length === 4');
-  assert.deepEqual(vistos.map((o) => [o.ultra, o.notificar, o.cidade]), [[false, true, 'Recife']], 'as caixas e a cidade do "Meu dia"');
+  assert.deepEqual(vistos.map((o) => [o.ultra, o.notificar, o.cidade]), [[false, true, { nome: 'Santa Cruz', lat: -6.23, lon: -36.02 }]], 'as caixas e a cidade do "Meu dia"');
   assert.deepEqual(await js(nav, '[...document.querySelectorAll("#testar-lista li")].map((li) => [li.className, li.querySelector(".res-icone").textContent])'),
     [['res res-ok', '✓'], ['res res-falhou', '✗'], ['res res-aviso', '!'], ['res res-pulado', '–']]);
   assert.equal(await js(nav, 'document.querySelectorAll("#testar-lista img").length'), 0, 'o texto nunca vira HTML');

@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { trocarArquivo } = require('../trocarArquivo');
 
 const VERSAO = '1.5.0';
 const PACOTE = Object.freeze({
@@ -85,7 +86,7 @@ function gravar(dir, nome, dados) {
   const alvo = path.join(dir, nome);
   const tmp = `${alvo}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, dados, { mode: 0o600 });
-  fs.renameSync(tmp, alvo);
+  trocarArquivo(tmp, alvo);
 }
 
 /**

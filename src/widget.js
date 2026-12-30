@@ -6,7 +6,7 @@
 //    tudo o mais que o agente escreve vai para o stderr (bin/gemini-code.js).
 //  - A conversa é uma das guardadas (src/conversas.js, a marca "widget"): a mesma no widget e no chat do site.
 //  - Ninguém confirma nada aqui: as perguntas do agente contam como "não" (suspenderPerguntas) e ele só tem ferramentas de
-//    leitura (as mesmas das rotinas). Para mudar arquivos ou rodar comandos, "Abrir no chat".
+//    leitura (as mesmas das rotinas) e, v0.114.0, a busca na internet. Para mudar arquivos ou rodar comandos, "Abrir no chat".
 'use strict';
 
 const N = require('./site/publico/conversas-nucleo');
@@ -20,6 +20,14 @@ const PRAZO_MS = 150000; // o app desiste depois (Conversa.PRAZO_MS): quem expli
 const FOLGA_MS = 5000; // depois do prazo, quanto se espera o agente parar
 const MAX_PASSOS = 20;
 
+/** v0.114.0: a busca na internet ("vai chover amanhã em Campinas?"), menos quando ela teria de perguntar antes (um modelo do aparelho). */
+function comBusca(cfg) {
+  const T = require('./tools/pesquisaTools');
+  return T.modoDaPesquisa(cfg) !== 'off' && T.podeJunto(cfg) && !require('./solo').ativo(cfg || {});
+}
+/** O que o widget deixa a IA usar: ler arquivos e, quando dá, procurar na internet. Nada que mude alguma coisa. */
+const ferramentas = (cfg) => [...require('./routines').FERRAMENTAS_ROTINA_PADRAO, ...(comBusca(cfg) ? [require('./tools/pesquisaTools').NOME] : [])];
+
 /** Trocáveis nos testes: a config, as conversas, o agente, a chave, o filtro de palavrões e o relógio. */
 const DEPS = {
   loadConfig: () => require('./config').loadConfig(),
@@ -28,7 +36,7 @@ const DEPS = {
   // o mesmo caminho do site (o modelo da nuvem no modo híbrido, a IA escolhida, o modo contínuo), só com leitura; com o que
   // ela já aprendeu com a pessoa (src/aprender.js), sem anotar nada novo: aqui ninguém vê o aviso
   conversar: async (texto, o) => require('./site/servidor').conversarComAgente({
-    runOnce: (t, op) => require('./agent').runOnce(t, { ...op, allowedTools: [...require('./routines').FERRAMENTAS_ROTINA_PADRAO], maxSteps: MAX_PASSOS }),
+    runOnce: (t, op) => require('./agent').runOnce(t, { ...op, allowedTools: ferramentas(DEPS.loadConfig()), maxSteps: MAX_PASSOS }),
   })(texto, { ...o, ...(await require('./aprender').usarNotas(texto)) }),
   suspender: () => require('./ui/prompt').suspenderPerguntas(),
   agora: () => new Date(),
@@ -97,7 +105,7 @@ async function responder({ pergunta = '', nova = false } = {}, deps = {}) {
     let r;
     try {
       r = await Promise.race([
-        d.conversar(texto, { historico: enviado, onText: undefined, onFerramenta: undefined, onAlerta: (t) => console.error(`[widget] ${t}`), signal: ctrl.signal, instrucaoExtra: NW.instrucao(d.agora()) }),
+        d.conversar(texto, { historico: enviado, onText: undefined, onFerramenta: undefined, onAlerta: (t) => console.error(`[widget] ${t}`), signal: ctrl.signal, instrucaoExtra: NW.instrucao(d.agora(), { dados: comBusca(d.loadConfig()) ? 'pesquisar' : 'nada' }) }),
         parou,
       ]);
     } catch (e) {
@@ -171,4 +179,4 @@ const USO = Object.freeze([
   'Para testar no terminal:  echo "Quanto é 7 x 8?" | gemini-code widget',
 ]);
 
-module.exports = { responder, ver, abrirMarcada, lerEntrada, montarSaida: NW.montarSaida, MARCA_CONVERSA, MAX_ENTRADA, PRAZO_MS, FOLGA_MS, USO };
+module.exports = { responder, ver, ferramentas, abrirMarcada, lerEntrada, montarSaida: NW.montarSaida, MARCA_CONVERSA, MAX_ENTRADA, PRAZO_MS, FOLGA_MS, USO };

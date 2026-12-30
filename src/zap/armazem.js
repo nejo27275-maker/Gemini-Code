@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('../trocarArquivo');
 const R = require('./regras');
 
 const MAX_HISTORICO = 2000;
@@ -41,7 +42,7 @@ function criarArmazem(base) {
     const novas = R.validarConfig(mudar({ ...lerRegras() }));
     const tmp = `${P.regras}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, `${JSON.stringify(novas, null, 2)}\n`, { mode: 0o600, flag: 'w' });
-    fs.renameSync(tmp, P.regras);
+    trocarArquivo(tmp, P.regras);
     return novas;
   }
 

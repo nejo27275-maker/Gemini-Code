@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('../trocarArquivo');
 const { HOME_DIR } = require('../config');
 const modelo = require('./model');
 
@@ -102,7 +103,7 @@ function salvar(m, home) {
   const destino = modelPath(home);
   const tmp = `${destino}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(m));
-  fs.renameSync(tmp, destino);
+  trocarArquivo(tmp, destino);
 }
 
 /** { modelo, existia }: existia=true mesmo quando o arquivo é de uma versão antiga (vira "atualizando"). */

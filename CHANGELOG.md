@@ -1,3 +1,36 @@
+## 0.114.0 — a versão web e o app também procuram na internet, e um "Meu dia" novo
+
+**A IA do site e do app procura na internet, com as fontes embaixo da resposta** (guia: `docs/PESQUISA.md`)
+
+- **O que é de hoje, sem inventar:** dólar, Selic, o tempo, a hora em outra cidade, notícias, a última versão de um programa, um CEP, dúvidas
+  de código. Antes, sem a pesquisa do Google na chave (a chave grátis dos modelos novos não tem), o chat da versão web respondia de cabeça.
+- **Uma pergunta, um pedido:** "quanto está o dólar?" já vai para a IA com o dado junto.
+- **Vale para qualquer IA** que estiver respondendo, e as fontes continuam lá quando você volta à conversa.
+- **No widget do Android:** as perguntas de resposta certa chegam com o dado, direto na tela inicial.
+- **Você escolhe** em Ajustes › Pesquisa na internet: ligada, só as fontes abertas ou desligada. Só o texto da busca sai do aparelho, sem
+  cookie e sem passar por servidor nosso.
+
+**O "Meu dia" ficou bonito de verdade com a agenda cheia**
+
+- **O dia em números** no alto (agenda, tarefas, e-mails, a máxima do dia): um toque leva para cada parte.
+- **O próximo compromisso em destaque,** com quanto falta.
+- **O tempo de qualquer cidade,** não só das capitais: toque em "Procurar outra" e escreva o nome. Cada dia tem o seu desenho (sol, chuva, neve...).
+- **Botões que parecem botões:** "avisar" e "abrir" eram palavras pequenas e difíceis de acertar. As linhas agora ficam alinhadas.
+- **"Atrasada" se lê no escuro.** Antes, a letra quase sumia no fundo.
+- Os botões de Aprendizado, Ajudantes e Oficina ganharam a mesma forma.
+
+**Também mudou**
+
+- **As automações do tempo** aceitam qualquer cidade: `gemini-code automacao criar chuva --cidade "Santa Cruz, RN"`, ou "Procurar outra" no editor.
+- **"Testar tudo"** (na página Chaves e em `gemini-code testar --cidade`) usa a sua cidade, seja qual for.
+
+**Consertos**
+
+- **No Windows, gravar qualquer ajuste espera o antivírus soltar o arquivo.** Na 0.113.0 isso valia para as conversas e os ajustes principais; agora
+  vale para tudo o que o gemini-code grava (automações, treino, Bíblia, segredos, câmeras e o resto).
+- **Parar no meio de uma ferramenta,** na versão web, encerra a resposta na hora, sem tentar outra chamada.
+- **Religar os lembretes no Windows** espera o serviço de antes soltar a trava dele, em vez de falhar.
+
 ## 0.113.0 — todas as páginas com a cara nova
 
 **Cada página diz logo o que é** (o site do celular e do computador, a versão web e o app)

@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('../trocarArquivo');
 const comum = require('./comum');
 const aparelho = require('./aparelho');
 const apps = require('./apps');
@@ -32,7 +33,7 @@ function gravarConfiaveis(lista, arquivo = arquivoPadrao()) {
   fs.mkdirSync(path.dirname(arquivo), { recursive: true, mode: 0o700 });
   const tmp = `${arquivo}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, `${JSON.stringify({ confiaveis: [...new Set(lista)].sort() }, null, 2)}\n`, { mode: 0o600 });
-  fs.renameSync(tmp, arquivo);
+  trocarArquivo(tmp, arquivo);
 }
 
 function confiar(pacote, { arquivo } = {}) {

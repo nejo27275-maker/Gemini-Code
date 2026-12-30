@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo, apagarArquivo } = require('./trocarArquivo');
 const { abrirSemLink } = require('./caminhos');
 const N = require('./site/publico/segredos-nucleo');
 
@@ -144,7 +145,7 @@ function criarCofre({ pasta, scrypt = SCRYPT, protegidoPorSenha = () => false, c
       fs.writeSync(fd, conteudo);
       try { fs.fsyncSync(fd); } catch { /* sem fsync (alguns sistemas de arquivo): segue */ }
     } finally { fs.closeSync(fd); }
-    try { fs.renameSync(tmp, caminho); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* já saiu */ } throw e; }
+    try { trocarArquivo(tmp, caminho); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* já saiu */ } throw e; }
   }
 
   function lerDoc() {
@@ -174,7 +175,7 @@ function criarCofre({ pasta, scrypt = SCRYPT, protegidoPorSenha = () => false, c
     return k;
   }
   function apagarChaveLocal() {
-    try { fs.unlinkSync(arquivoChave); } catch { /* já não existia */ }
+    try { apagarArquivo(arquivoChave); } catch { /* o disco não deixou: ela já não abre nada, o cofre agora é da senha */ }
   }
 
   /** Abre a chave dos dados do documento (no modo local, sozinho; no da senha, só se já foi aberta). */

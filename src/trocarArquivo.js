@@ -14,6 +14,7 @@ const dormir = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 
 /** Este erro é só o Windows com o arquivo ocupado (ou ainda sendo apagado)? */
 const passaLogo = (e) => process.platform === 'win32' && Boolean(e) && OCUPADO.includes(e.code);
 
+/** Faz `fn` e, enquanto o Windows disser que o arquivo está ocupado, tenta de novo. */
 function insistir(fn, { esperaMs = ESPERA_MS } = {}) {
   const ate = Date.now() + esperaMs;
   for (let pausa = 5; ; pausa = Math.min(pausa * 2, 80)) {
@@ -25,4 +26,4 @@ const trocarArquivo = (novo, destino, o) => insistir(() => fs.renameSync(novo, d
 /** Apaga; se o arquivo já não existe, está feito. */
 const apagarArquivo = (p, o) => insistir(() => fs.rmSync(p, { force: true }), o);
 
-module.exports = { trocarArquivo, apagarArquivo, passaLogo, dormir };
+module.exports = { trocarArquivo, apagarArquivo, insistir, passaLogo, dormir };

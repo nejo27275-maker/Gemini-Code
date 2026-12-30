@@ -199,13 +199,23 @@
     try { fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* sem o nome do fuso */ }
     return `${agora.toLocaleString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}${fuso ? ` (${fuso})` : ''}`;
   }
-  /** A instrução da resposta no widget. `leArquivos`: no Termux, o agente tem as ferramentas de leitura. */
-  const instrucao = (agora, { leArquivos = true } = {}) => 'Você está respondendo pelo widget do Gemini Code, na tela inicial do Android da pessoa. A tela é pequena: '
+  /**
+   * A instrução da resposta no widget. `leArquivos`: no Termux, o agente tem as ferramentas de leitura. `dados` (v0.114.0), de onde
+   * vem o que é de agora: 'junto' (o app já buscou, e o resultado vai com a pergunta), 'pesquisar' (a ferramenta, no Termux) ou nada.
+   */
+  const DE_AGORA = Object.freeze({
+    __proto__: null,
+    junto: 'O app acabou de procurar na internet o que esta pergunta quer, e o resultado vai junto dela: responda com ele, dizendo a fonte e de quando é. ',
+    pesquisar: 'O que é de agora (o tempo, uma cotação, as notícias) você procura com pesquisar, dizendo a fonte e de quando é; se ela não achar, diga isso em vez de inventar. ',
+    nada: 'Você não tem dados ao vivo (o tempo, placares, preços de hoje): se perguntarem, diga isso em vez de inventar. ',
+  });
+  const instrucao = (agora, { leArquivos = true, dados = 'nada' } = {}) => 'Você está respondendo pelo widget do Gemini Code, na tela inicial do Android da pessoa. A tela é pequena: '
     + 'responda direto, na língua dela, em poucas linhas (até umas 6, ou uma lista curta); só dê uma resposta longa se ela pedir. '
     + 'Evite tabelas e blocos de código, a não ser que ela peça. A conversa continua de uma pergunta para a outra. '
     + `Aqui você só conversa${leArquivos ? ' e lê arquivos' : ''}: não muda nada, não roda comandos, não abre apps, não cria imagens, e ninguém pode confirmar nada. `
     + 'Se o pedido precisar disso, diga em uma frase que dá para fazer tocando em "Abrir no chat", que continua esta mesma conversa. '
-    + `Você não tem dados ao vivo (o tempo, placares, preços de hoje): se perguntarem, diga isso em vez de inventar. Agora são ${dataDeAgora(agora)}.`;
+    + (DE_AGORA[dados] || DE_AGORA.nada)
+    + `Agora são ${dataDeAgora(agora)}.`;
 
   /** O que vai para a IA: as últimas perguntas com as respostas (a conversa guardada continua inteira). */
   function recentes(historico) {

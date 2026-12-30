@@ -156,7 +156,7 @@ function criarRegistro({ pasta, agora = () => new Date(), armazem = null } = {})
     const tmp = path.join(dir, `.registro-${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`);
     try {
       fs.writeFileSync(tmp, `${JSON.stringify({ versao: 1, sessoes }, null, 1)}\n`, { mode: 0o600, flag: 'wx' });
-      fs.renameSync(tmp, arquivo);
+      require('../trocarArquivo').trocarArquivo(tmp, arquivo);
     } catch (e) {
       try { fs.unlinkSync(tmp); } catch { /* não chegou a existir */ }
       throw e;

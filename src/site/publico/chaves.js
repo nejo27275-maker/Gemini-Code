@@ -584,10 +584,10 @@
     botao.disabled = true;
     $('testar-lista').hidden = true;
     mensagem('testar-msg', 'Testando de verdade… pode levar até 1 minuto.');
-    let cidade = '';
-    try { cidade = localStorage.getItem('gc-dia-cidade') || ''; } catch { /* sem armazenamento */ }
+    const c = G.cidadeDoDia();
+    const cidade = !c ? {} : Number.isFinite(c.lat) ? { lugar: { nome: c.nome, lat: c.lat, lon: c.lon } } : { cidade: c.nome };
     try {
-      const d = await chamar('/api/chaves/testar', { ultra: $('testar-ultra').checked, notificar: $('testar-notificar').checked, ...(cidade ? { cidade } : {}) });
+      const d = await chamar('/api/chaves/testar', { ultra: $('testar-ultra').checked, notificar: $('testar-notificar').checked, ...cidade });
       mostrarResultados(d.resultados);
       mensagem('testar-msg', String(d.resumo || ''), (d.resultados || []).some((r) => r && r.estado === 'falhou'));
     } catch (e) {

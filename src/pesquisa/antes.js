@@ -13,8 +13,9 @@ const { semNumeros } = require('./numeros');
 const { REGISTROS, lerAlvo } = require('./versoes');
 const { cepDe } = require('./saber');
 const { semCanais } = require('./noticias');
+const { podeSerCerta } = require('./declaracao');
 
-const MAX = 140;
+const MAX = 140; // (o dobro é o que o podeSerCerta aceita)
 
 // ---------------------------------------------------------------------------
 // o que não muda a pergunta
@@ -108,7 +109,7 @@ function daNoticia(t) {
  */
 function antesDaIA(texto) {
   const bruto = comoTexto(texto);
-  if (bruto.length > MAX * 2 || /[\r\n`{}<>|\\=]|https?:/.test(bruto.trim())) return null;
+  if (!podeSerCerta(bruto) || /[\r\n`{}<>|\\=]|https?:/.test(bruto.trim())) return null;
   const t = semCortesia(linha(bruto.normalize('NFC'), MAX * 2));
   if (t.length < 4 || t.length > MAX) return null;
   return doCep(t) || doValor(t) || daHora(t) || doTempo(t) || daVersao(t) || daNoticia(t);

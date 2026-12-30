@@ -10,6 +10,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { trocarArquivo } = require('../trocarArquivo');
 
 const { EICAR } = require('./comum');
 
@@ -132,7 +133,7 @@ function salvarChaveVirusTotal(chave) {
   fs.mkdirSync(path.dirname(VIRUSTOTAL_PATH), { recursive: true, mode: 0o700 });
   const tmp = `${VIRUSTOTAL_PATH}.tmp`;
   fs.writeFileSync(tmp, `${v}\n`, { mode: 0o600 });
-  fs.renameSync(tmp, VIRUSTOTAL_PATH);
+  trocarArquivo(tmp, VIRUSTOTAL_PATH);
 }
 
 /**

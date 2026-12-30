@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('./trocarArquivo');
 
 const PLACEHOLDER = 'COLE_AQUI';
 
@@ -138,7 +139,7 @@ function gravarMcp(mcpPath, dados) {
   if (fs.existsSync(mcpPath)) { try { fs.copyFileSync(mcpPath, `${mcpPath}.bak`); fs.chmodSync(`${mcpPath}.bak`, 0o600); } catch { /* sem backup: segue */ } }
   const tmp = `${mcpPath}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(dados, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, mcpPath);
+  trocarArquivo(tmp, mcpPath);
   try { fs.chmodSync(mcpPath, 0o600); } catch { /* best-effort (pode haver segredos) */ }
 }
 

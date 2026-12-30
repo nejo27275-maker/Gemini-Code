@@ -28,6 +28,8 @@ const ENDERECOS = Object.freeze({
   moeda: M.PTAX, series: M.SERIES, cripto: M.CRIPTO, lugar: C.LUGARES, tempo: C.PREVISAO, versoes: V.FIM_DE_VIDA,
   ...Object.fromEntries(Object.keys(V.REGISTROS).map((r) => [r, V.REGISTROS[r].origem])),
 });
+// v0.114.0: as que não deixam um site perguntar (sem o CORS; conferido de verdade em scripts/conferir-fontes.js): só no aparelho
+const SEM_SITE = Object.freeze([V.REGISTROS.packagist.origem, V.REGISTROS.maven.origem]);
 // as que saem direto da fonte certa, exatas e sem custo, antes de pensar no Google
 const DIRETAS = Object.freeze(['cotacao', 'tempo', 'hora', 'versao']);
 const LIMITES = Object.freeze({ consulta: 200, texto: 9000, fontes: 10, fontesDaResposta: 20, resposta_bytes: 1024 * 1024, prazoMs: 9000 });
@@ -234,5 +236,5 @@ const textoDoGoogle = ({ consulta, texto, fontes, consultas = [], agora = Date.n
 ].join('\n');
 
 module.exports = {
-  ENDERECOS, TIPOS, LIMITES, ABERTURA, FIM, erroHttp, comOutraTentativa, lerPedido, vaiDireto, pesquisarAberto, paraTexto, fontesDe, corpoDoGoogle, lerGoogle, textoDoGoogle, _comMarcas: comMarcas,
+  ENDERECOS, SEM_SITE, TIPOS, LIMITES, ABERTURA, FIM, erroHttp, comOutraTentativa, lerPedido, vaiDireto, pesquisarAberto, paraTexto, fontesDe, corpoDoGoogle, lerGoogle, textoDoGoogle, _comMarcas: comMarcas,
 };

@@ -1398,6 +1398,130 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.114.0: a cidade da previsão do tempo (Meu dia e Automações): as capitais e qualquer outra, que a pessoa procura pelo
+  // nome. As que ela escolheu ficam neste aparelho, para a lista mostrar o nome (e não a latitude e a longitude)
+  // ---------------------------------------------------------------------------
+  const CHAVE_LUGARES = 'gc-lugares';
+  const MAX_LUGARES = 8;
+  const lugarOk = (l) => Boolean(l) && typeof l === 'object' && typeof l.nome === 'string' && l.nome !== '' && Number.isFinite(l.lat) && Number.isFinite(l.lon);
+  const mesmoLugar = (a, b) => a.lat === b.lat && a.lon === b.lon;
+  function lugaresGuardados() {
+    try { const l = JSON.parse(localStorage.getItem(CHAVE_LUGARES) || '[]'); return Array.isArray(l) ? l.filter(lugarOk).slice(0, MAX_LUGARES) : []; } catch { return []; }
+  }
+  function guardarLugar(l) {
+    try { localStorage.setItem(CHAVE_LUGARES, JSON.stringify([l, ...lugaresGuardados().filter((x) => !mesmoLugar(x, l))].slice(0, MAX_LUGARES))); } catch { /* vale só agora */ }
+  }
+  const CHAVE_CIDADE = 'gc-dia-cidade';
+  /** A cidade escolhida no "Meu dia": o lugar, ou só o nome de uma capital (como ficava guardado até a v0.113.0), ou null. */
+  function cidadeDoDia() {
+    let guardada = '';
+    try { guardada = localStorage.getItem(CHAVE_CIDADE) || ''; } catch { /* sem armazenamento */ }
+    try { const l = JSON.parse(guardada); return lugarOk(l) ? l : null; } catch { return guardada ? { nome: guardada } : null; }
+  }
+  function guardarCidadeDoDia(lugar) {
+    try { if (lugar) localStorage.setItem(CHAVE_CIDADE, JSON.stringify(lugar)); else localStorage.removeItem(CHAVE_CIDADE); } catch { /* fica só nesta vez */ }
+  }
+  /** A cidade desse ponto: uma capital, ou uma que a pessoa já escolheu neste aparelho (undefined: não se sabe o nome). */
+  const cidadeEm = (capitais, lat, lon) => [...capitais, ...lugaresGuardados()].find((l) => mesmoLugar(l, { lat, lon }));
+  const nomeDoLugar = (l) => (typeof l.onde === 'string' && l.onde ? `${l.nome} (${l.onde})` : l.nome);
+
+  /** A janela que procura uma cidade pelo nome. @returns {Promise<{ nome, onde, lat, lon } | null>} a que a pessoa tocou */
+  let janelaDeCidade = null;
+  function montarJanelaDeCidade() {
+    const criar = (tag, classe, texto) => { const el = document.createElement(tag); if (classe) el.className = classe; if (texto) el.textContent = texto; return el; };
+    const dlg = criar('dialog', 'dlg-cidade');
+    dlg.id = 'dlg-cidade';
+    dlg.setAttribute('aria-labelledby', 'dlg-cidade-titulo');
+    const titulo = criar('h2', '', 'Que cidade?');
+    titulo.id = 'dlg-cidade-titulo';
+    const forma = criar('form');
+    const rotulo = criar('label', 'campo');
+    const campo = criar('input');
+    Object.assign(campo, { type: 'text', name: 'cidade', maxLength: 60, required: true, placeholder: 'Campinas, ou Santa Cruz, RN', autocomplete: 'address-level2' });
+    campo.setAttribute('enterkeyhint', 'search');
+    rotulo.append(criar('span', '', 'O nome da cidade'), campo);
+    forma.append(rotulo, criar('button', 'botao primario', 'Procurar'));
+    const estado = criar('p', 'dlg-cidade-estado');
+    estado.setAttribute('role', 'status');
+    const achadas = criar('ul');
+    const pe = criar('div', 'dlg-cidade-pe');
+    const cancelar = criar('button', 'botao discreto', 'Cancelar');
+    cancelar.type = 'button';
+    cancelar.addEventListener('click', () => dlg.close(''));
+    pe.append(criar('p', 'explica', 'Só o nome que você escrever vai para o serviço de cidades do Open-Meteo.'), cancelar);
+    dlg.append(titulo, forma, estado, achadas, pe);
+    document.body.append(dlg);
+
+    const j = { dlg, chamar: null, escolhida: null, vez: 0 };
+    j.limpar = () => { j.vez++; j.escolhida = null; campo.value = ''; estado.textContent = ''; achadas.replaceChildren(); };
+    forma.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nome = campo.value.trim();
+      if (nome.length < 2) return;
+      const minha = ++j.vez; // a resposta de uma procura velha não entra
+      achadas.replaceChildren();
+      estado.textContent = 'Procurando…';
+      let lugares;
+      try { lugares = (await j.chamar('/api/tempo', { procurar: nome })).lugares; } catch (erro) {
+        if (minha === j.vez) estado.textContent = `Não consegui procurar agora: ${erro.message}`;
+        return;
+      }
+      if (minha !== j.vez) return;
+      const boas = (Array.isArray(lugares) ? lugares : []).filter(lugarOk);
+      estado.textContent = boas.length ? 'Toque na sua:' : 'Não achei. Confira o nome, ou escreva o estado junto: Santa Cruz, RN.';
+      achadas.append(...boas.map((l) => {
+        const b = criar('button', 'botao');
+        b.type = 'button';
+        b.append(criar('strong', '', l.nome), criar('span', '', typeof l.onde === 'string' ? l.onde : ''));
+        b.addEventListener('click', () => { j.escolhida = l; dlg.close('ok'); });
+        const item = criar('li');
+        item.append(b);
+        return item;
+      }));
+    });
+    return j;
+  }
+  async function procurarCidade(chamar) {
+    if (!janelaDeCidade) janelaDeCidade = montarJanelaDeCidade();
+    const j = janelaDeCidade;
+    j.chamar = chamar;
+    const { valor, dados } = await abrirDialogo(j.dlg, { antes: j.limpar, ler: () => j.escolhida });
+    return valor === 'ok' && dados ? { nome: dados.nome, onde: typeof dados.onde === 'string' ? dados.onde : '', lat: dados.lat, lon: dados.lon } : null;
+  }
+
+  /**
+   * Enche uma lista (`el`, um select) com as cidades, e liga o botão que procura outra. `capitais`: [{ nome, lat, lon }];
+   * `aoEscolher(lugar)`: a pessoa mudou (null: tirou). @returns {{ mostrar: (lugar | null) => void }} para pôr a escolhida
+   */
+  function listaDeCidades(el, botao, { capitais, chamar, aoEscolher }) {
+    const primeira = el.options[0] || null; // "Escolha a cidade…"
+    const valorDe = (l) => `${l.lat},${l.lon}`;
+    let porValor = new Map();
+    function mostrar(escolhida) {
+      const minhas = lugaresGuardados().filter((l) => !capitais.some((c) => mesmoLugar(c, l)));
+      if (escolhida && ![...capitais, ...minhas].some((l) => mesmoLugar(l, escolhida))) minhas.unshift(escolhida);
+      porValor = new Map([...minhas, ...capitais].map((l) => [valorDe(l), l]));
+      const grupo = (rotulo, lista) => {
+        const g = document.createElement('optgroup');
+        g.label = rotulo;
+        for (const l of lista) { const o = document.createElement('option'); o.value = valorDe(l); o.textContent = nomeDoLugar(l); g.append(o); }
+        return g;
+      };
+      el.replaceChildren(...(primeira ? [primeira] : []), ...(minhas.length ? [grupo('As que você procurou', minhas)] : []), grupo('Capitais', capitais));
+      el.value = escolhida ? valorDe(escolhida) : '';
+    }
+    el.addEventListener('change', () => aoEscolher(porValor.get(el.value) || null));
+    botao.addEventListener('click', async () => {
+      const l = await procurarCidade(chamar);
+      if (!l) return;
+      guardarLugar(l);
+      mostrar(l);
+      aoEscolher(l);
+    });
+    return { mostrar };
+  }
+
+  // ---------------------------------------------------------------------------
   // v0.107.0: o serviço que roda os lembretes, os avisos e as automações, ligando junto com o aparelho (src/servicoRotinas.js):
   // a faixa das páginas Automações e Meu dia (#faixa-junto) e a pergunta (#dlg-confirmar), iguais nas duas
   // ---------------------------------------------------------------------------
@@ -1528,7 +1652,7 @@
     lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
-    paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
+    listaDeCidades, cidadeDoDia, guardarCidadeDoDia, cidadeEm, paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, faixaJunto, dicaDoValor, resumoDoSegredo, textoSobre,
     avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco, podeNotificar, deixouNotificar, pedirNotificacao, notificar,

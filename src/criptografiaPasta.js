@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { trocarArquivo } = require('./trocarArquivo');
 const criptografia = require('./criptografia');
 
 const FORMATO = 'GCCRYPT-DIR';
@@ -121,7 +122,7 @@ function decifrarPasta(arquivo, destino, senha) {
       finally { dados.fill(0); }
     }
     if (fs.existsSync(saida)) throw new Error('O destino apareceu durante a extração; nada foi sobrescrito.');
-    fs.renameSync(staging, saida);
+    trocarArquivo(staging, saida);
     json.fill(0);
     return { caminho: saida, arquivos: manifest.files.length, bytes: total };
   } catch (erro) {

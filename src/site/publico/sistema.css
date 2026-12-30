@@ -291,6 +291,22 @@ svg.raio { display: inline-block; width: 1em; height: 1em; margin-right: 4px; ve
 .fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
 .fontes a { color: var(--acento); }
 
+/* ---- procurar uma cidade para a previsão do tempo (G.listaDeCidades, em comum.js) ---- */
+.dlg-cidade { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--borda); border-radius: 18px; background: var(--superficie); color: var(--texto); }
+.dlg-cidade h2 { margin: 0 0 12px; font-size: 18px; }
+.dlg-cidade form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.dlg-cidade .campo { flex: 1 1 200px; display: grid; gap: 4px; }
+.dlg-cidade .campo input { width: 100%; }
+.dlg-cidade-estado { margin: 12px 0 0; color: var(--texto-2); font-size: 14px; }
+.dlg-cidade ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.dlg-cidade li > .botao { display: grid; justify-content: start; justify-items: start; gap: 1px; width: 100%; text-align: left; overflow-wrap: anywhere; }
+.dlg-cidade li span { color: var(--texto-2); font-size: 13.5px; font-weight: 400; }
+.dlg-cidade-pe { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.dlg-cidade-pe .explica { margin: 0; color: var(--texto-2); font-size: 13px; }
+/* a lista das cidades e o botão de procurar outra, lado a lado quando cabe */
+.escolha-de-cidade { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.escolha-de-cidade > .campo { flex: 1 1 200px; }
+
 /* ---- a parte que depende de uma resposta (há uma chave? um baralho? o Google conectado?) espera invisível, no lugar
    dela, até a página saber o que mostrar (G.pronta, em comum.js): nada aparece para depois pular. Na versão web, quem chega
    pela primeira vez já vê a tela de quem chega (data-visita; a classe vem do web-inicio.js, antes do primeiro desenho) ---- */

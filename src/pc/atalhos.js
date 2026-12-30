@@ -9,6 +9,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('../trocarArquivo');
 
 const { APP_DIR, pastaDoUsuario } = require('../config');
 const { ps, PS_ENTRADA } = require('./sistema');
@@ -37,7 +38,7 @@ const lerSe = (arq) => { try { return fs.lstatSync(arq).isFile() ? fs.readFileSy
 function gravar(arq, dados, mode) {
   const tmp = `${arq}.${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, dados, { mode, flag: 'wx' });
-  try { fs.chmodSync(tmp, mode); fs.renameSync(tmp, arq); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+  try { fs.chmodSync(tmp, mode); trocarArquivo(tmp, arq); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 }
 
 /** O desenho do ícone, num arquivo nosso que fica no lugar. */

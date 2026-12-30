@@ -1014,7 +1014,15 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.equal(wc.HOSTS_IAS, oficiais.join(' '));
   assert.ok(oficiais.every((o) => /^https:\/\/[a-z0-9.-]+$/.test(o)), 'só origens https fixas, sem curinga');
   // v0.105.0: e a ponte do aparelho, só no 127.0.0.1 (nenhum outro endereço local, nada de http na internet)
-  assert.match(raiz.cab['content-security-policy'], new RegExp(`connect-src https://generativelanguage\\.googleapis\\.com ${oficiais.join(' ').replace(/\./g, '\\.')} https://pt\\.wikipedia\\.org https://en\\.wikipedia\\.org http://127\\.0\\.0\\.1:\\*;`), 'só o Google, as IAs oficiais, a Wikipédia (o estudo de aprender sozinha) e a ponte do aparelho');
+  // v0.114.0: e as fontes da busca na internet, uma por uma, menos as que não deixam um site perguntar (src/pesquisa.js SEM_SITE)
+  const P = require('../src/pesquisa');
+  const conecta = (csp) => /connect-src ([^;]+)/.exec(csp)[1].split(' ');
+  const daBusca = [...new Set(Object.values(P.ENDERECOS))].filter((e) => !P.SEM_SITE.includes(e));
+  assert.ok(daBusca.length >= 18 && daBusca.every((o) => /^https:\/\/[a-z0-9.-]+$/.test(o)), 'só origens https fixas, sem curinga');
+  assert.deepEqual(conecta(raiz.cab['content-security-policy']).sort(), ['https://generativelanguage.googleapis.com', ...oficiais, ...daBusca, 'http://127.0.0.1:*'].sort(), 'só o Google, as IAs oficiais, a Wikipédia (o estudo de aprender sozinha), as fontes da busca e a ponte do aparelho');
+  for (const e of P.SEM_SITE) assert.ok(!raiz.cab['content-security-policy'].includes(e), e);
+  // a página Aliados fala com quem responde no chat, e não com as fontes
+  assert.deepEqual(conecta((await pedir(porta, '/aliados')).cab['content-security-policy']).sort(), ['https://generativelanguage.googleapis.com', ...oficiais].sort());
   assert.equal((await pedir(porta, '/aprendizado')).cab['content-security-policy'], `${wc.CSP_APRENDIZADO}; frame-ancestors 'none'`);
   assert.match(wc.CSP_APRENDIZADO, new RegExp(`connect-src https://generativelanguage\\.googleapis\\.com ${oficiais.join(' ').replace(/\./g, '\\.')} https://pt\\.wikipedia\\.org https://en\\.wikipedia\\.org;`), '"O que eu aprendi": quem responde no chat e a Wikipédia, mais nada');
   assert.equal((raiz.cab['content-security-policy'].match(/http:\/\//g) || []).length, 1, 'http só para o 127.0.0.1');
@@ -1172,7 +1180,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   const aprender = ['aprender-nucleo.js', 'web-aprender.js']; // v0.107.0: aprender sozinha (o núcleo e o lado do navegador)
   // v0.108.0: o modelo 3D sem tag (vem quando a IA chama o model3d)
   // v0.110.0: as ferramentas grandes (web-extras.js) e os aliados (o código do celular deles também vem sem tag, só quando usa)
-  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'web-extras.js', ...aprender, 'web-aliados.js'];
+  // v0.114.0: e a busca na internet (web-pesquisa.js; o código dela também vem sem tag, só quando alguém procura)
+  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'web-extras.js', ...aprender, 'web-pesquisa.js', 'web-aliados.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
@@ -1181,7 +1190,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     'index.html': ias, 'chat.html': ias, 'voz.html': ias, 'arquivos.html': ['modulos-web.js', 'node-web.js', 'arquivos-web.js'],
     // v0.107.0: "O que eu aprendi" estuda com quem responde no chat; o widget do app para Android também responde com ela
     'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...aprender],
-    'widget.html': ['modulos-web.js', 'ias-web.js', ...aprender],
+    'widget.html': ['modulos-web.js', 'ias-web.js', ...aprender, 'web-pesquisa.js'],
     // v0.110.0: os aliados, a Oficina (sem o motor da IA) e Minha voz
     'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', 'web-aliados.js'],
     'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'],
@@ -1194,7 +1203,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
     // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
     const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES : nome === 'aparelho.html' ? wc.CSP_APARELHO : nome === 'aprendizado.html' ? wc.CSP_APRENDIZADO
-      : nome === 'aliados.html' ? wc.CSP_WIDGET : nome === 'oficina.html' ? wc.CSP_OFICINA : nome === 'minha-voz.html' ? wc.CSP_VOZ_CLONADA : nome === 'central.html' ? wc.CSP_CENTRAL
+      : nome === 'aliados.html' ? wc.CSP_ALIADOS : nome === 'oficina.html' ? wc.CSP_OFICINA : nome === 'minha-voz.html' ? wc.CSP_VOZ_CLONADA : nome === 'central.html' ? wc.CSP_CENTRAL
       : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
     const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
@@ -1226,6 +1235,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.ok(!scripts.includes('model3d-web.js'), `${nome}: o modelo 3D não vai numa tag (v0.108.0: vem quando a IA chama)`);
     assert.equal(scripts.includes('arquivos-web.js'), nome === 'arquivos.html', `${nome}: a reversa e os segredos só na página Arquivos`);
     assert.ok(!scripts.includes('extras-web.js'), `${nome}: as ferramentas grandes não vão numa tag (vêm quando a IA chama)`);
+    assert.ok(!scripts.includes('pesquisa-web.js'), `${nome}: a busca não vai numa tag (vem quando alguém procura)`);
+    assert.equal(scripts.includes('web-pesquisa.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: a busca só no chat e no modo voz (e no widget)`);
     assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html', 'aliados.html', 'oficina.html', 'minha-voz.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
@@ -1307,12 +1318,13 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   for (const e of ['/chat', '/voz']) assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_CHAT, e);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
   assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['arquivos', 'biblia', 'bichinho', 'design', 'editor', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
-  // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo; nenhuma outra
+  // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo (v0.114.0: e a
+  // lista de cidades dela); nenhuma outra
   for (const e of ['/dia', '/chaves', '/automacoes']) {
     assert.equal(cabDe(e)['Content-Security-Policy'], e === '/chaves' ? wc.CSP_APP_CHAVES : wc.CSP_APP_SERVICOS, e);
     assert.equal(cabDe(e)['Permissions-Policy'], wc.PERMISSOES, e);
   }
-  assert.match(wc.CSP_SERVICOS, /connect-src https:\/\/generativelanguage\.googleapis\.com https:\/\/api\.open-meteo\.com https:\/\/www\.googleapis\.com https:\/\/gmail\.googleapis\.com https:\/\/tasks\.googleapis\.com;/);
+  assert.match(wc.CSP_SERVICOS, /connect-src https:\/\/generativelanguage\.googleapis\.com https:\/\/api\.open-meteo\.com https:\/\/geocoding-api\.open-meteo\.com https:\/\/www\.googleapis\.com https:\/\/gmail\.googleapis\.com https:\/\/tasks\.googleapis\.com;/);
   assert.doesNotMatch(wc.CSP_PAGINA, /open-meteo|gmail/);
   // v0.104.0: o modo VTuber com a CSP e as permissões dele (câmera só nele)
   assert.equal(cabDe('/vtuber')['Content-Security-Policy'], wc.CSP_APP_VTUBER);

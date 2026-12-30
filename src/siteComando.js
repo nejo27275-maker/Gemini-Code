@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('./trocarArquivo');
 
 // cada página do site: o nome, e o convite dela na lista que o terminal mostra (sem um, ela não aparece lá)
 const NOMES = Object.freeze({
@@ -42,7 +43,7 @@ function anotarSite({ porta, token, semTerminal = false }) {
     fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
     const tmp = `${p}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ porta, token, pid: process.pid, desde: Date.now(), pasta: process.cwd(), semTerminal }), { mode: 0o600 });
-    fs.renameSync(tmp, p);
+    trocarArquivo(tmp, p);
   } catch { return () => {}; }
   const apagar = () => {
     try {

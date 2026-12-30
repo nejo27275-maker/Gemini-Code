@@ -82,7 +82,7 @@ function montar(extra = {}) {
     modeloUltra: async () => 'gemini-3.6-pro',
     contaGoogle: () => contaFalsa(),
     criarApiGoogle: (conta) => S.criarApi(conta, { fetchFn: googleFalso(pedidosGoogle) }),
-    criarTempo: () => ({ previsao: async (c) => ({ cidade: c, hoje: { max: 28, min: 18, chuva: 40, condicao: 'nublado' }, amanha: null, de: 0 }) }),
+    criarTempo: () => ({ achar: async (nome) => ({ nome, lat: -23.55, lon: -46.63 }), previsao: async (c) => ({ cidade: c.nome, hoje: { max: 28, min: 18, chuva: 40, condicao: 'nublado' }, amanha: null, de: 0 }) }),
     checarMidia: async () => ({ ffmpeg: { encontrado: true, funciona: true, versao: '7.1' }, imagemagick: { encontrado: true, funciona: true, versao: '7.1.1-43' }, termuxApi: { termux: true, pacote: true, app: true } }),
     notificar: async (t, c) => { notas.push([t, c]); return 'enviada'; },
     estadoRotinas: () => ({ rodando: true, pid: 123 }),
@@ -113,7 +113,7 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
   assert.match(de(lista, 'Modo Ultra').dica, /gemini-code testar --ultra/);
   assert.match(de(lista, 'Google Gmail').texto, /3 não lidos/);
   assert.match(de(lista, 'Google Agenda').texto, /2 agendas marcadas/, 'a escondida não conta');
-  assert.match(de(lista, 'Previsão do tempo').texto, /^São Paulo hoje: 28° \/ 18°, chuva 40%, nublado$/);
+  assert.match(de(lista, 'Previsão do tempo').texto, /^São Paulo hoje: 28° \/ 18°, nublado, chance de chuva: 40%$/);
   assert.match(de(lista, 'Notificação').dica, /--notificar/);
   assert.match(de(lista, 'Serviço de rotinas').texto, /ligado \(2 rotinas ativas\)/);
   assert.equal(m.notas.length, 0, 'sem --notificar, nenhuma notificação');
@@ -591,7 +591,13 @@ test('o aparelho: Termux:API, rotinas e mídia com o conserto certo; textos de p
   // a previsão: a cidade da pessoa, e o erro do serviço com o conserto
   lista = await T.testarTudo({ cidade: 'Recife' }, montar().deps);
   assert.match(de(lista, 'Previsão do tempo').texto, /^Recife hoje/);
-  lista = await T.testarTudo({}, montar({ criarTempo: () => ({ previsao: async () => { throw new Error('a previsão do tempo não respondeu bem (HTTP 502)'); } }) }).deps);
+  // v0.114.0: o lugar escolhido no "Meu dia" vai pronto (nada é procurado); um que não existe volta para o de sempre
+  const semProcurar = { achar: () => { throw new Error('procurou'); }, previsao: async (c) => ({ cidade: c.nome, hoje: null }) };
+  lista = await T.testarTudo({ cidade: { nome: 'Santa Cruz', lat: -6.23, lon: -36.02 } }, montar({ criarTempo: () => semProcurar }).deps);
+  assert.match(de(lista, 'Previsão do tempo').texto, /^Santa Cruz hoje/);
+  lista = await T.testarTudo({ cidade: { nome: 'x', lat: 900, lon: 0 } }, montar().deps);
+  assert.match(de(lista, 'Previsão do tempo').texto, new RegExp(`^${T.CIDADE_PADRAO} hoje`));
+  lista = await T.testarTudo({}, montar({ criarTempo: () => ({ achar: async (nome) => ({ nome }), previsao: async () => { throw new Error('a previsão do tempo não respondeu bem (HTTP 502)'); } }) }).deps);
   assert.match(de(lista, 'Previsão do tempo').dica, /api\.open-meteo\.com/);
 });
 

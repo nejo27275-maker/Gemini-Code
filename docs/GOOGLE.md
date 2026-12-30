@@ -46,9 +46,12 @@ A página **Meu dia** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone 
   A conta usa a hora do aparelho e se atualiza sozinha.
 - **Ouvir o meu dia:** a voz do próprio navegador lê a saudação, os compromissos que faltam, as tarefas atrasadas e as
   de hoje, quantos e-mails não lidos, a previsão do tempo e o versículo do dia. Nada sai do aparelho.
-- **O tempo:** escolha a sua cidade (as capitais). Aparecem hoje e amanhã: a máxima, a mínima, a chance de chuva e
-  como vai estar o céu. A previsão é do Open-Meteo (sem chave): só a latitude e a longitude da capital saem do aparelho.
-  A cidade fica guardada neste aparelho, e a previsão vale por 30 minutos.
+- **O tempo:** escolha a sua cidade: uma capital da lista ou qualquer outra, em "Procurar outra" (escreva o nome; com o
+  estado junto, vem a certa: "Santa Cruz, RN"). Aparecem hoje e amanhã: a máxima, a mínima, como vai estar o céu e a
+  chance de chuva. A previsão é do Open-Meteo (sem chave): saem do aparelho só a latitude e a longitude da cidade e, na
+  hora de procurar, o nome que você escreveu. A cidade fica guardada neste aparelho, e a previsão vale por 30 minutos.
+- **O dia em números (v0.114.0):** logo no alto, quantos compromissos faltam hoje, as tarefas, os e-mails não lidos e a
+  máxima do dia. Um toque num deles leva para a parte dele.
 - **O versículo do dia:** aparece quando a Bíblia está instalada (`gemini-code biblia baixar`).
 - **Os e-mails da Principal:** a lista mostra os não lidos da aba Principal (sem promoções e redes sociais). Sem
   nenhum lá, ou sem as abas do Gmail, mostra os da caixa de entrada. O número no título é o da caixa de entrada toda.
@@ -233,7 +236,8 @@ com você, e ninguém mais tem acesso aos seus e-mails.
   - **o `drive.readonly` é um escopo "restrito" do Google:** para você, com o app em teste, funciona; publicar o app
     pediria a verificação do Google (e uma avaliação de segurança);
   - não foi testado contra o Drive de verdade (os testes estão em `tests/googleDrive.test.js`).
-- **O tempo:** só as 27 capitais. O Open-Meteo não foi testado de verdade (a rede deste ambiente bloqueia). O formato
-  e os códigos do tempo vêm da documentação dele.
+- **O tempo:** o serviço de cidades devolve no máximo 6 com o mesmo nome; se a sua não aparecer, escreva o estado junto.
+  A previsão e a procura são conferidas no Open-Meteo de verdade pelo `scripts/conferir-fontes.js` (numa máquina do
+  GitHub, a cada mudança); os testes de sempre usam respostas de mentira.
 - **No celular, o navegador precisa ser o do próprio aparelho** (o retorno vai para o 127.0.0.1 dele). Se o
   navegador não abrir sozinho, copie o endereço que aparece no Termux.

@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
+const { trocarArquivo } = require('./trocarArquivo');
 const video = require('./video');
 
 const FORMATOS = {
@@ -519,7 +520,7 @@ async function afinarVolume(arquivo, { ffmpeg, execFileFn, bitrate }) {
     await video.rodar(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-n', ...video.entrada(arquivo), '-map', '0', '-c:v', 'copy',
       '-af', `volume=${ganho.toFixed(2)}dB,alimiter=limit=${limite.toFixed(4)}:level=false,aresample=48000`,
       '-c:a', 'aac', '-b:a', bitrate, '-ar', '48000', '-movflags', '+faststart', `file:${tmp}`], { execFileFn });
-    fs.renameSync(tmp, arquivo); // o arquivo que acabamos de criar (nunca um da pessoa)
+    trocarArquivo(tmp, arquivo); // o arquivo que acabamos de criar (nunca um da pessoa)
   } catch {
     fs.rmSync(tmp, { force: true });
     return null; // fica o da primeira passada

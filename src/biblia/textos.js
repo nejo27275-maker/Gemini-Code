@@ -304,10 +304,10 @@ function importar(entrada, meta) {
     fs.writeFileSync(path.join(tmp, 'meta.json'), JSON.stringify(pronta.meta, null, 2), { mode: 0o600 });
     if (existe) {
       const velho = `${final}.velho-${process.pid}`;
-      fs.renameSync(final, velho);
-      fs.renameSync(tmp, final);
+      require('../trocarArquivo').trocarArquivo(final, velho);
+      require('../trocarArquivo').trocarArquivo(tmp, final);
       fs.rmSync(velho, { recursive: true, force: true });
-    } else fs.renameSync(tmp, final);
+    } else require('../trocarArquivo').trocarArquivo(tmp, final);
     doDisco.limparCache();
     return pronta.meta;
   } catch (e) {

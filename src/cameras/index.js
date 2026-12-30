@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { trocarArquivo } = require('../trocarArquivo');
 const { encerrarFilho } = require('../arvoreDeProcessos');
 const { RegistroEventos, contarEmZonas, validarFonteRTSP } = require('./runtime');
 const { abrirFluxoRTSP } = require('./rtsp');
@@ -159,7 +160,7 @@ function gravarRegistro(arquivo, cameras) {
   const tmp = `${arquivo}.tmp-${crypto.randomBytes(6).toString('hex')}`;
   try {
     fs.writeFileSync(tmp, JSON.stringify({ versao: 1, cameras }, null, 2), { mode: 0o600, flag: 'wx' });
-    fs.renameSync(tmp, arquivo);
+    trocarArquivo(tmp, arquivo);
   } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { /* nada */ } throw e; }
 }
 

@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const wc = require('../src/webCommands');
 const { enxugarJs } = require('../src/web/enxugar');
 const { resposta, googleFalso } = require('./fixtures/googleFalso');
+const { openMeteoFalso } = require('./fixtures/cidadesFalsas');
 const CONTA = require('../src/google/conta');
 
 const WEB = path.join(__dirname, '..', 'src', 'web', 'publico');
@@ -87,12 +88,12 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   const tags = [];
   if (sem3d) {
     ctx.document = {
-      createElement: (nome) => ({ nome }),
+      createElement: (nome) => ({ nome, remove() {} }),
       // sem3d: um número N faz as N primeiras tags falharem (sem internet)
       head: { append: (el) => {
         tags.push({ nome: el.nome, src: el.src, async: el.async });
         const falha = typeof sem3d === 'number' && tags.length <= sem3d;
-        setTimeout(() => { if (falha) return el.onerror(); if (el.src === '/model3d-web.js') vm.runInContext(arquivos['model3d-web.js'], ctx); el.onload(); }, 0);
+        setTimeout(() => { if (falha) return el.onerror(); vm.runInContext(arquivos[el.src.slice(1)], ctx); el.onload(); }, 0);
       } },
     };
   } else vm.runInContext(arquivos['model3d-web.js'], ctx);
@@ -356,18 +357,33 @@ test('plugins: o catálogo do aparelho com a página de cada um na web; ligar é
   assert.equal((await pedir('/api/plugins/ligar', { id: 'saude', ligado: true })).status, 409);
 });
 
-test('a previsão do tempo: só as capitais, só o Open-Meteo', async () => {
+test('a previsão do tempo: uma capital ou, v0.114.0, a cidade que a pessoa procurar; só o Open-Meteo', async () => {
   const pedidos = [];
   const fetchFn = async (u) => {
     pedidos.push(String(u));
     return new Response(JSON.stringify({ daily: { temperature_2m_max: [31, 30], temperature_2m_min: [22, 21], precipitation_probability_max: [40, 10], weather_code: [2, 0] } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const { pedir } = ambiente({ fetchFn });
-  assert.ok((await pedir('/api/tempo')).corpo.cidades.includes('Recife'));
+  assert.ok((await pedir('/api/tempo')).corpo.cidades.some((c) => c.nome === 'Recife'));
   const t = await pedir('/api/tempo', { cidade: 'recife' });
   assert.deepEqual([t.corpo.cidade, t.corpo.hoje.max, t.corpo.hoje.condicao], ['Recife', 31, 'parcialmente nublado']);
   assert.equal((await pedir('/api/tempo', { cidade: 'Atlântida' })).status, 400);
   assert.ok(pedidos.every((u) => u.startsWith('https://api.open-meteo.com/v1/forecast?')));
+
+  // o código que procura (o da busca na internet) só vem quando alguém procura; sem internet, a próxima vez tenta de novo
+  const falso = openMeteoFalso();
+  const outra = ambiente({ sem3d: 1, fetchFn: async (u) => new Response((await falso.http(String(u))).texto, { status: 200 }) });
+  assert.equal((await outra.pedir('/api/tempo', { cidade: 'Recife' })).status, 200);
+  assert.equal(outra.tags.length, 0);
+  const sem = await outra.pedir('/api/tempo', { procurar: 'Santa Cruz, RN' });
+  assert.deepEqual([sem.status, sem.corpo.erro], [502, 'a procura de cidades não carregou: confira a internet e tente de novo']);
+  const [a, b] = await Promise.all([outra.pedir('/api/tempo', { procurar: 'Santa Cruz, RN' }), outra.pedir('/api/tempo', { procurar: 'santa cruz' })]);
+  assert.deepEqual(a.corpo.lugares, [{ nome: 'Santa Cruz', onde: 'Rio Grande do Norte, Brasil', lat: -6.23, lon: -36.02 }]);
+  assert.equal(b.corpo.lugares.length, 3);
+  assert.deepEqual(outra.tags.map((x) => x.src), ['/pesquisa-web.js', '/pesquisa-web.js'], 'a que falhou e uma só para as duas procuras');
+  const p = await outra.pedir('/api/tempo', { lugar: a.corpo.lugares[0] });
+  assert.deepEqual([p.status, p.corpo.cidade, p.corpo.hoje.max], [200, 'Santa Cruz', 31]);
+  assert.deepEqual([...new Set(falso.pedidos.map((u) => new URL(u).hostname))].sort(), ['api.open-meteo.com', 'geocoding-api.open-meteo.com']);
 });
 
 // ---------------------------------------------------------------------------

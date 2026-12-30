@@ -612,28 +612,29 @@
 
   // v0.64.0: a previsão do tempo (Open-Meteo): trocar a cidade troca a latitude e a longitude do endereço
   function ehDoTempo(url) { try { return new URL(url).hostname === 'api.open-meteo.com'; } catch { return false; } }
-  function seletorDeCidade(n) {
+  function escolhaDeCidade(n) {
     const el = h('select');
+    const botao = h('button', { class: 'botao', type: 'button', texto: 'Procurar outra' });
     const u = new URL(n.config.url);
     const lat = Number(u.searchParams.get('latitude'));
     const lon = Number(u.searchParams.get('longitude'));
-    const atual = est.cidades.find((c) => c.lat === lat && c.lon === lon);
-    if (!atual) el.append(h('option', { value: '', texto: `Outro lugar (${lat}, ${lon})` }));
-    for (const c of est.cidades) el.append(h('option', { value: c.nome, texto: c.nome }));
-    el.value = atual ? atual.nome : '';
-    el.addEventListener('change', () => {
-      const c = est.cidades.find((x) => x.nome === el.value);
-      if (!c) return;
-      lembrar();
-      const novo = new URL(n.config.url);
-      novo.searchParams.set('latitude', String(c.lat));
-      novo.searchParams.set('longitude', String(c.lon));
-      n.config.url = novo.href;
-      marcarSujo();
-      atualizarCartao(n);
-      escolher(n.id); // o campo do endereço mostra o novo
+    const lista = G.listaDeCidades(el, botao, {
+      capitais: est.cidades, chamar,
+      aoEscolher: (c) => {
+        lembrar();
+        const novo = new URL(n.config.url);
+        novo.searchParams.set('latitude', String(c.lat));
+        novo.searchParams.set('longitude', String(c.lon));
+        n.config.url = novo.href;
+        marcarSujo();
+        atualizarCartao(n);
+        escolher(n.id); // o campo do endereço mostra o novo (o painel é refeito: o foco volta para a lista)
+        const nova = $('painel-corpo').querySelector('.escolha-de-cidade select');
+        if (nova) nova.focus();
+      },
     });
-    return el;
+    lista.mostrar(G.cidadeEm(est.cidades, lat, lon) || { nome: `Outro lugar (${lat}, ${lon})`, lat, lon });
+    return h('div', { class: 'escolha-de-cidade' }, campo('Cidade (a previsão do tempo)', el), botao);
   }
 
   function abrirPainel(n) {
@@ -654,7 +655,7 @@
         break;
       case 'http':
         // a previsão do tempo: a cidade primeiro (é o que a pessoa quer mudar)
-        if (ehDoTempo(n.config.url) && est.cidades.length) corpo.append(campo('Cidade (a previsão do tempo)', seletorDeCidade(n)));
+        if (ehDoTempo(n.config.url) && est.cidades.length) corpo.append(escolhaDeCidade(n));
         corpo.append(campo('Endereço', entrada(n, 'url', { placeholder: 'https://...' })), campo('Método', selecao(n, 'metodo', [['GET', 'GET (lê a página)'], ['HEAD', 'HEAD (só o status)']])),
           campo('Esperar no máximo (ms)', entrada(n, 'timeoutMs', { tipo: 'number', numero: true, placeholder: '15000' })),
           h('p', { class: 'ajuda', texto: 'Fora do ar não para a automação: o status vira 0 e "ok" fica false. Use um "Se" depois.' }),

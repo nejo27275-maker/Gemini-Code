@@ -13,6 +13,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { insistir, apagarArquivo } = require('./trocarArquivo');
 
 const MARCA_BOOT = '# criado por "gemini-code routines boot"';
 const NOME_BOOT = 'gemini-code-rotinas';
@@ -80,10 +81,10 @@ function travar({ porta = null, pid = process.pid, ...o } = {}) {
   const conteudo = JSON.stringify({ pid, desde: new Date().toISOString(), porta });
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     try {
-      fs.writeFileSync(p, conteudo, { flag: 'wx', mode: 0o600 });
+      insistir(() => fs.writeFileSync(p, conteudo, { flag: 'wx', mode: 0o600 })); // (no Windows, a trava que o serviço de antes acabou de soltar)
       const relogio = setInterval(() => { try { if (aindaDono({ pid })) fs.utimesSync(p, new Date(), new Date()); } catch { /* na próxima */ } }, SINAL_MS);
       relogio.unref();
-      return () => { clearInterval(relogio); if (aindaDono({ pid })) { try { fs.unlinkSync(p); } catch { /* já saiu */ } } };
+      return () => { clearInterval(relogio); if (aindaDono({ pid })) { try { apagarArquivo(p, { esperaMs: 500 }); } catch { /* o próximo serviço vê que ela é velha */ } } };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       const atual = estado(o);
@@ -91,7 +92,7 @@ function travar({ porta = null, pid = process.pid, ...o } = {}) {
         const desde = atual.desde ? new Date(atual.desde).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '?';
         throw Object.assign(new Error(`o serviço de rotinas já está rodando (pid ${atual.pid}, desde ${desde})`), { code: 'JA_RODANDO', estado: atual });
       }
-      try { fs.unlinkSync(p); } catch { /* outro tirou antes */ }
+      try { apagarArquivo(p, { esperaMs: 500 }); } catch { /* tenta de novo */ }
     }
   }
   throw new Error('não consegui pegar a trava do serviço de rotinas');

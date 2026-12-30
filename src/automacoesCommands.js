@@ -19,7 +19,7 @@ const AJUDA = [
   'Uso: gemini-code automacao                   abre o editor de nós no navegador (montar, rodar, agendar e a IA ajudando)',
   '     gemini-code automacao listar | modelos',
   '     gemini-code automacao criar MODELO [--hora 07:00] [--minutos 15] [--url URL] [--quando "18/11/2026 21:00"] [--nome N] [--ativar]',
-  '     gemini-code automacao criar chuva --cidade "São Paulo" --ativar      (o tempo: uma capital, ou --lat -23.55 --lon -46.63)',
+  '     gemini-code automacao criar chuva --cidade "São Paulo" --ativar      (o tempo, em qualquer cidade: --cidade "Santa Cruz, RN")',
   '     gemini-code automacao rodar ID             roda agora e mostra cada nó',
   '     gemini-code automacao ativar ID | pausar ID | remover ID | ver ID | historico [ID]',
   '     gemini-code automacao importar ARQUIVO.json [--ativar] | exportar ID [--saida ARQUIVO.json]',
@@ -60,6 +60,8 @@ async function executar(args = [], deps = {}) {
   const ask = deps.ask || ((q) => require('./ui/prompt').ask(q));
   const agora = () => (deps.agora ? deps.agora() : new Date());
   const rodarFluxo = deps.executar || ((f, o) => require('./automacoes/motor').executar(f, o));
+  /** v0.114.0: a cidade de --cidade: uma capital, ou a mais provável com esse nome no serviço de cidades. */
+  const acharCidade = (nome) => (deps.tempo || require('./tempo').criarTempo()).achar(nome);
   const [sub, ...resto] = args;
   try {
     const f = lerFlags(resto);
@@ -88,9 +90,13 @@ async function executar(args = [], deps = {}) {
         if (!id || !F.MODELOS[id]) return falha(`diga o modelo: ${Object.keys(F.MODELOS).join(', ')}`);
         let quando;
         if (f.quando) quando = require('./datas').lerDataHora(f.quando, { agora: agora(), futuro: 'obrigatorio', erroFormato: '--quando: use "DD/MM/AAAA HH:MM"', erroPassado: '--quando: essa data já passou' }).toISOString();
-        const novo = store.salvar(F.modelo(id, { hora: f.hora, minutos: f.minutos, url: f.url, quando, nome: f.nome, cidade: f.cidade, lat: f.lat, lon: f.lon }, agora()));
+        // a cidade só serve aos modelos do tempo: nos outros, nada é procurado
+        const doTempo = F.modelo(id, {}, agora()).nos.some((n) => n.tipo === 'http' && F.ehDoTempo(n.config.url));
+        const lugar = f.cidade && doTempo ? await acharCidade(f.cidade) : null;
+        const novo = store.salvar(F.modelo(id, { hora: f.hora, minutos: f.minutos, url: f.url, quando, nome: f.nome, lat: lugar ? lugar.lat : f.lat, lon: lugar ? lugar.lon : f.lon }, agora()));
         const final = f.ativar ? store.ativar(novo.id) : novo;
-        return ok(L('ok', `Criada: ${final.id}${final.ativo ? ' (ativa)' : ''}.`), ...linhasDoResumo(F, final), ...(final.ativo ? [avisoServico] : [L('dim', `Rodar agora: gemini-code automacao rodar ${final.id} · agendar: gemini-code automacao ativar ${final.id}`)]));
+        const deOnde = lugar && lugar.onde ? [L('texto', `A cidade: ${lugar.nome} (${lugar.onde}). Não é essa? Diga o estado junto: --cidade "Santa Cruz, RN".`)] : [];
+        return ok(L('ok', `Criada: ${final.id}${final.ativo ? ' (ativa)' : ''}.`), ...deOnde, ...linhasDoResumo(F, final), ...(final.ativo ? [avisoServico] : [L('dim', `Rodar agora: gemini-code automacao rodar ${final.id} · agendar: gemini-code automacao ativar ${final.id}`)]));
       }
       case 'ver': {
         const fl = exigir();

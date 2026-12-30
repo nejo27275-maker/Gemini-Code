@@ -104,7 +104,8 @@
   // ---------------------------------------------------------------------------
   // Os ajustes
   // ---------------------------------------------------------------------------
-  const AJUSTES_PADRAO = Object.freeze({ seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true, continuo: true, tamanho: 'normal' });
+  const AJUSTES_PADRAO = Object.freeze({ seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true, continuo: true, tamanho: 'normal', pesquisa: 'on' });
+  const PESQUISA = Object.freeze(['on', 'abertas', 'off']); // v0.114.0: a busca na internet: ligada, sem o Google ou desligada (como o config set-pesquisa)
   const modeloOk = (m) => m === '' || W.MODELO_OK.test(String(m));
   /** v0.107.0: o Ultra também pode ser um modelo de outra IA ("claude:NOME"; quem confere a IA e a chave é o web-servicos.js). */
   const escolhaOk = (v) => {
@@ -127,6 +128,7 @@
       melhorar: x.melhorar !== false,
       continuo: x.continuo !== false,
       tamanho: R.tamanhoValido(x.tamanho), // v0.107.0: curta, na medida ou completa
+      pesquisa: PESQUISA.includes(x.pesquisa) ? x.pesquisa : 'on',
     };
   }
   let ajustes = { ...AJUSTES_PADRAO };
@@ -226,6 +228,7 @@
     try {
       const e = await cofre.estado();
       if (e.trancado) return;
+      if (window.GeminiWebPesquisa) window.GeminiWebPesquisa.esquentar(); // v0.114.0: o código da busca, se já está no aparelho
       const OI = window.GeminiWebServicos;
       if (OI && await OI.esquentarOutraIa({ ultra })) return; // quem responde é outra IA: a conexão é com ela
       if (!e.guardada) return;
@@ -551,7 +554,8 @@
   const PRAZO_MELHORAR_MS = 6000; // v0.104.0: era 15 s (melhorar nunca segura a resposta por muito tempo)
   /**
    * Um pedido curto ao modelo rápido (sem streaming; só se repete, sem demora, quando o modelo não aceita pensar tão
-   * pouco): { texto }, { motivo } ou {} (parou, ou sem a chave). Trancado: o erro sobe.
+   * pouco): { texto, json }, { motivo } ou {} (parou, ou sem a chave). Trancado: o erro sobe. Quando foi o Google que
+   * recusou, vão também o `status` e o `corpo` da resposta dele.
    */
   async function pedidoCurto(montar, sinal, prazoMs = PRAZO_MELHORAR_MS) {
     let escolhida;
@@ -575,8 +579,9 @@
         if (!Mel.menosPensamento({ status: 400, mensagem: c && c.error && c.error.message, modelo })) break;
         res = await mandar();
       }
-      if (!res.ok) return { motivo: res.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${res.status})` };
-      return { texto: Mel.textoDaResposta(await res.json()) };
+      if (!res.ok) return { motivo: res.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${res.status})`, status: res.status, corpo: await res.json().catch(() => null) };
+      const json = await res.json();
+      return { texto: Mel.textoDaResposta(json), json };
     } catch (e) {
       if (sinal && sinal.aborted) return { parado: true };
       if (e && e.trancado) throw e;
@@ -590,6 +595,25 @@
   }
   /** v0.107.0: a pergunta curta do aprender sozinha (web-aprender.js): { texto }, { motivo }, { semChave } ou { parado }. */
   const perguntaCurta = pedidoCurto;
+  /**
+   * v0.114.0: a pesquisa do Google num pedido curto à parte, para a ferramenta "pesquisar" (quando quem responde é outra IA, no
+   * modo até terminar, ou quando a própria IA resolve procurar). `corpo`: o corpoDoGoogle de src/pesquisa.js.
+   * @returns {Promise<{ json: object } | { motivo: string }>} o motivo vazio: não há chave (vão as fontes abertas, sem explicar)
+   */
+  const PRAZO_GOOGLE_MS = 25000;
+  const SEM_A_PESQUISA = 'a sua chave do Gemini não tem a pesquisa do Google';
+  async function pesquisarNoGoogle(consulta, corpo, sinal) {
+    if (!(await cofre.estado()).guardada) return { motivo: '' };
+    if (await pesquisaRecusadaRecente()) return { motivo: SEM_A_PESQUISA };
+    const r = await pedidoCurto(({ modelo, seguranca }) => corpo({ consulta, seguranca, pensamento: Mel.pensamentoMinimo(modelo) }), sinal, PRAZO_GOOGLE_MS);
+    if (r.json) return { json: r.json };
+    if (!r.status) return { motivo: r.motivo || '' };
+    // uma recusa por minuto, o Gemini ocupado ou uma chave ruim não dizem que ela não tem a pesquisa
+    const erro = GE.lerErro({ status: r.status, corpo: r.corpo });
+    if (erro.trocarChave || ['ocupado', 'cota-do-minuto'].includes(erro.tipo)) return { motivo: r.motivo };
+    await marcarPesquisaRecusada();
+    return { motivo: `${SEM_A_PESQUISA} (${r.motivo})` };
+  }
   async function melhorarPedido(texto, sinal) {
     if (!Mel.precisaMelhorar(texto)) return {};
     let r;
@@ -978,7 +1002,7 @@
   window.GeminiWebBase = Object.freeze({
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
-    pesquisaRecusadaRecente, marcarPesquisaRecusada, esquecerPesquisaRecusada, ESPERA_DA_PESQUISA_MS, falar, VOZES_CONHECIDAS,
+    pesquisaRecusadaRecente, marcarPesquisaRecusada, esquecerPesquisaRecusada, ESPERA_DA_PESQUISA_MS, pesquisarNoGoogle, falar, VOZES_CONHECIDAS,
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
     gerar, perguntaCurta, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem, esquentar,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,

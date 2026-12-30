@@ -1,6 +1,7 @@
 'use strict';
 // v0.70.0: a previsão do tempo da página "Meu dia" (src/tempo.js e /api/tempo). O que precisa valer:
-//   - só as capitais da lista (a latitude e a longitude com 2 casas); outra cidade é erro, sem pedido nenhum;
+//   - um nome solto: só as capitais da lista (a latitude e a longitude com 2 casas); outro é erro, sem pedido nenhum;
+//   - (v0.114.0) qualquer cidade: a pessoa procura pelo nome e escolhe; o lugar escolhido é conferido de novo a cada pedido;
 //   - só o endereço fixo do Open-Meteo, pelo mesmo caminho seguro do nó "http" das automações;
 //   - cada número da resposta é conferido (um valor estranho vira "sem dado", nunca texto da resposta);
 //   - o código do tempo vira palavras; se o serviço recusar o código (HTTP 400), a previsão vem sem ele;
@@ -16,6 +17,7 @@ process.env.USERPROFILE = HOME;
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('../src/tempo');
+const { openMeteoFalso } = require('./fixtures/cidadesFalsas');
 
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
@@ -58,11 +60,18 @@ test('a resposta: os números conferidos, o código do tempo em palavras, o text
   assert.throws(() => T.lerPrevisao({}), /formato inesperado/);
   assert.throws(() => T.lerPrevisao({ daily: { temperature_2m_max: [], temperature_2m_min: [] } }), /sem as temperaturas/);
   for (const [c, nome] of [[0, 'céu limpo'], [3, 'nublado'], [45, 'neblina'], [53, 'garoa'], [81, 'pancadas de chuva'], [95, 'trovoadas'], [99, 'trovoadas com granizo'], [7, '']]) assert.equal(T.condicao(c), nome, String(c));
-  assert.equal(T.textoDoDia({ max: 31, min: 22, chuva: 40, condicao: 'chuva' }), '31° / 22°, chuva 40%, chuva');
+  assert.equal(T.textoDoDia({ max: 31, min: 22, chuva: 40, condicao: 'chuva' }), '31° / 22°, chuva, chance de chuva: 40%');
+  // v0.114.0: cada palavra que a previsão pode dizer tem o desenho dela (a tabela dos desenhos e a dos códigos andam juntas)
+  const { condicao } = require('../src/condicaoDoTempo');
+  const D = require('../src/site/publico/desenhos-nucleo');
+  const palavras = new Set(Array.from({ length: 100 }, (_, i) => condicao(i)).filter(Boolean));
+  assert.deepEqual([...palavras].sort(), Object.keys(D.TEMPO).sort());
+  for (const p of palavras) assert.ok(D.tem(D.doTempo(p)), p);
+  for (const p of ['', null, undefined, 7, {}, '__proto__', 'constructor']) assert.equal(D.doTempo(p), 'tempo');
   assert.equal(T.textoDoDia({ max: 31, min: null, chuva: null, condicao: '' }), '31° / ?°');
 });
 
-test('a previsão: só as capitais (outra cidade é erro, sem pedido); 30 minutos de cache por cidade', async () => {
+test('a previsão por um nome solto: só as capitais (outra cidade é erro, sem pedido); 30 minutos de cache por cidade', async () => {
   const f = falso([ok(RESPOSTA)]);
   let agora = 1000;
   const tempo = T.criarTempo({ http: f.http, agora: () => agora });
@@ -93,11 +102,56 @@ test('a previsão: o código recusado (HTTP 400) pede de novo sem ele; sem rede 
   await assert.rejects(T.criarTempo({ http: falso([ok('{estragado')]).http }).previsao('Recife'), /estragada/);
 });
 
+test('v0.114.0: qualquer cidade: procurar pelo nome (com o estado), escolher, e a previsão é a daquele lugar', async () => {
+  const f = openMeteoFalso();
+  const tempo = T.criarTempo(f);
+  const [achada, ...outras] = await tempo.procurar('Santa Cruz, RN');
+  assert.deepEqual([achada, outras.length], [{ nome: 'Santa Cruz', onde: 'Rio Grande do Norte, Brasil', lat: -6.23, lon: -36.02 }, 0], 'com o estado dito, só a dele');
+  const u = new URL(f.pedidos[0]);
+  assert.equal(u.origin, 'https://geocoding-api.open-meteo.com');
+  assert.deepEqual(Object.fromEntries(u.searchParams), { name: 'Santa Cruz', count: '100', language: 'pt', format: 'json' }, 'sai só o nome');
+  assert.deepEqual((await tempo.procurar('santa cruz')).map((l) => l.onde), ['Rio Grande do Norte, Brasil', 'Pernambuco, Brasil', 'Rio Grande do Sul, Brasil'], 'sem o estado: as de nome igual primeiro');
+  // uma capital vem da nossa lista, mesmo sem internet
+  f.foraDoAr = true;
+  assert.deepEqual(await tempo.procurar('São Paulo'), [{ nome: 'São Paulo', onde: 'São Paulo, Brasil', lat: -23.55, lon: -46.63 }]);
+  await assert.rejects(tempo.procurar('Campinas'), /sem conexão/);
+  assert.deepEqual(await tempo.achar('sao paulo'), { nome: 'São Paulo', onde: '', lat: -23.55, lon: -46.63 });
+  f.foraDoAr = false;
+  // o --cidade de um comando: a mais provável com o nome escrito, ou o aviso de como dizer melhor
+  assert.equal((await tempo.achar('santa cruz, pe')).onde, 'Pernambuco, Brasil');
+  await assert.rejects(tempo.achar('Lugar \u001bNenhum'), (e) => e.status === 404 && e.message === 'não achei a cidade "Lugar  Nenhum": confira o nome, ou diga o estado junto (Santa Cruz, RN)');
+
+  f.pedidos.length = 0;
+  const p = await tempo.previsao({ ...achada, lat: -6.22944 });
+  assert.deepEqual([p.cidade, p.hoje.max, p.hoje.condicao], ['Santa Cruz', 31, 'parcialmente nublado']);
+  assert.match(f.pedidos[0], /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=-6\.23&longitude=-36\.02&/);
+  assert.equal((await tempo.previsao({ nome: 'Casa da vó', lat: -6.23, lon: -36.02 })).cidade, 'Casa da vó', 'o mesmo lugar com outro nome: o cache serve, e o nome é o da pessoa');
+  assert.equal(f.pedidos.length, 1);
+  // o cache guarda no máximo 50 lugares: o mais antigo sai
+  for (let i = 0; i < 50; i++) await tempo.previsao({ nome: `L${i}`, lat: i, lon: i });
+  assert.equal(f.pedidos.length, 51);
+  await tempo.previsao({ nome: 'L49', lat: 49, lon: 49 });
+  assert.equal(f.pedidos.length, 51, 'o último ainda está guardado');
+  await tempo.previsao(achada);
+  assert.equal(f.pedidos.length, 52, 'o primeiro saiu');
+});
+
+test('v0.114.0: o lugar que a página guardou é conferido de novo: nome limpo, latitude e longitude que existem', async () => {
+  assert.deepEqual(T.lerLugar({ nome: `  Santa\u0007 \u202eCruz\n${'x'.repeat(200)}`, lat: -6.22944, lon: -36.02278, onde: 'x' }), { nome: `Santa Cruz ${'x'.repeat(69)}`, lat: -6.23, lon: -36.02 });
+  const semTexto = { toString: null, valueOf: null };
+  const ruins = [null, 7, 'Recife', [], {}, { nome: 'x' }, { nome: '', lat: 1, lon: 1 }, { nome: 'x', lat: '1', lon: 1 }, { nome: 'x', lat: 91, lon: 1 }, { nome: 'x', lat: 1, lon: -181 }, { nome: 'x', lat: NaN, lon: 1 }, { nome: 'x', lat: Infinity, lon: 1 }, { nome: semTexto, lat: 1, lon: 1 }, { nome: 'x', lat: semTexto, lon: 1 }];
+  for (const r of ruins) assert.equal(T.lerLugar(r), null, String(ruins.indexOf(r)));
+  const f = openMeteoFalso();
+  const tempo = T.criarTempo(f);
+  for (const lugar of ruins) assert.deepEqual([(await T.rota(tempo, { lugar })).status, f.pedidos.length], [400, 0]);
+  for (const procurar of ['', ' a ', 'x'.repeat(61), 7, null, semTexto, ['Recife']]) assert.deepEqual([(await T.rota(tempo, { procurar })).status, f.pedidos.length], [400, 0]);
+});
+
 test('site: /api/tempo dá a lista das capitais, a previsão da escolhida e recusa outra cidade', async (t) => {
   const site = require('../src/site/servidor');
   const token = 'p'.repeat(32);
-  const f = falso([ok(RESPOSTA)]);
-  const s = site.criarServidorSite({ token, tempo: T.criarTempo({ http: f.http }), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });
+  const f = openMeteoFalso();
+  const s = site.criarServidorSite({ token, tempo: T.criarTempo(f), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   const porta = s.servidor.address().port;
@@ -113,7 +167,7 @@ test('site: /api/tempo dá a lista das capitais, a previsão da escolhida e recu
   const lista = await pedir({});
   assert.equal(lista.status, 200, 'sem cidade: a lista das capitais');
   assert.equal(lista.j.cidades.length, 27);
-  assert.ok(lista.j.cidades.includes('São Paulo'));
+  assert.deepEqual(lista.j.cidades.find((c) => c.nome === 'São Paulo'), { nome: 'São Paulo', lat: -23.55, lon: -46.63 });
   assert.equal((await pedir({ cidade: '' })).status, 400);
   assert.equal((await pedir({ cidade: 42 })).status, 400);
   const r = await pedir({ cidade: 'Recife' });
@@ -124,4 +178,12 @@ test('site: /api/tempo dá a lista das capitais, a previsão da escolhida e recu
   assert.match(fora.j.erro, /fora da lista/);
   assert.equal((await pedir({ cidade: 'x'.repeat(200) })).status, 400);
   assert.equal(f.pedidos.length, 1);
+  // v0.114.0: procurar outra cidade e pedir a previsão da escolhida
+  const achadas = await pedir({ procurar: 'Santa Cruz, RN' });
+  assert.deepEqual(achadas, { status: 200, j: { lugares: [{ nome: 'Santa Cruz', onde: 'Rio Grande do Norte, Brasil', lat: -6.23, lon: -36.02 }] } });
+  assert.equal((await pedir({ lugar: achadas.j.lugares[0] })).j.cidade, 'Santa Cruz');
+  assert.deepEqual((await pedir({ procurar: 'Lugar Nenhum' })).j, { lugares: [] });
+  f.foraDoAr = true;
+  assert.deepEqual(await pedir({ procurar: 'Campinas' }), { status: 502, j: { erro: 'sem conexão' } });
+  assert.equal((await pedir({ lugar: { nome: 'x', lat: 1, lon: 1 } })).status, 502);
 });

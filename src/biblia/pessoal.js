@@ -26,7 +26,7 @@ function gravarArquivo(nome, valor) {
   const p = path.join(pasta(), nome);
   const tmp = `${p}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(valor, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, p);
+  require('../trocarArquivo').trocarArquivo(tmp, p);
 }
 /** Apaga; diz se havia. */
 function apagarArquivo(nome) {

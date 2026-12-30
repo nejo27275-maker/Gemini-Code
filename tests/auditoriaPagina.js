@@ -401,7 +401,17 @@ function criarSessao(nav) {
     return { achados, paradas };
   };
   const animacoes = () => js(`(${animacoesSemFim.toString()})()`);
-  return { js, esperar, abrir, emular, problemas, tecla, teclado, animacoes };
+  /** v0.114.0: a página como ela está agora, no celular e no computador, nos dois temas (termina no computador, no claro). */
+  const emTodas = async () => {
+    const achados = [];
+    for (const [tela, tema] of [[TELAS.celular, 'light'], [TELAS.celular, 'dark'], [TELAS.computador, 'dark'], [TELAS.computador, 'light']]) {
+      await emular(tela, tema);
+      await dormir(150);
+      achados.push(...(await problemas()).map((p) => `${tela.nome}, ${tema}: ${p}`));
+    }
+    return achados;
+  };
+  return { js, esperar, abrir, emular, problemas, emTodas, tecla, teclado, animacoes };
 }
 
 const TELAS = Object.freeze({

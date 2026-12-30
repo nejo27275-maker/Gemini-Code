@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { trocarArquivo } = require('./trocarArquivo');
 
 const PARAMETROS = Object.freeze({ N: 32768, r: 8, p: 3, maxmem: 128 * 1024 * 1024 });
 const TAMANHO_HASH = 32;
@@ -27,7 +28,7 @@ function gravarSeguro(arquivo, registro) {
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
-  fs.renameSync(temporario, arquivo);
+  trocarArquivo(temporario, arquivo);
   if (process.platform !== 'win32') fs.chmodSync(arquivo, 0o600);
 }
 

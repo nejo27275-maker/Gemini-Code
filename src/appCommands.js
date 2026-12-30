@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { trocarArquivo } = require('./trocarArquivo');
 
 const L = (nivel, texto) => ({ nivel, texto });
 const falha = (texto) => ({ linhas: [L('erro', `Erro: ${texto}`)], codigo: 1 });
@@ -99,7 +100,7 @@ function ligarAppsExternos({ home }) {
   const novo = linha.test(texto) ? texto.replace(linha, 'allow-external-apps = true') : `${texto}${texto && !texto.endsWith('\n') ? '\n' : ''}# gemini-code app android preparar: o app do Gemini Code pode abrir o Termux\nallow-external-apps = true\n`;
   const tmp = `${arq}.gemini-code.tmp`;
   fs.writeFileSync(tmp, novo, { mode: 0o600 });
-  fs.renameSync(tmp, arq);
+  trocarArquivo(tmp, arq);
   return { arq, mudou: true };
 }
 

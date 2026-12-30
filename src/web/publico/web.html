@@ -143,6 +143,13 @@
         <label class="opcao"><input type="radio" name="tamanho" value="completa"> <span><strong>Completa</strong>: vai fundo, com exemplos, comparação, erros comuns e o próximo passo (demora um pouco mais).</span></label>
       </fieldset>
       <fieldset class="grupo">
+        <legend>Pesquisa na internet</legend>
+        <label class="opcao"><input type="radio" name="pesquisa" value="on" checked> <span><strong>Ligada</strong>: para o que muda com o tempo (cotação, notícia, previsão, versão de um programa), a IA procura e mostra as fontes embaixo da resposta.</span></label>
+        <label class="opcao"><input type="radio" name="pesquisa" value="abertas"> <span><strong>Só as fontes abertas</strong>: Wikipédia, Banco Central, Agência Brasil, Open-Meteo e outras, sem usar o Google da sua chave.</span></label>
+        <label class="opcao"><input type="radio" name="pesquisa" value="off"> <span><strong>Desligada</strong>: a IA responde só com o que já sabe.</span></label>
+        <p class="explica">Cada fonte recebe só o que se procura nela (o texto da busca, a cidade, a moeda), nunca a conversa. Uma chave ou senha no meio impede a busca.</p>
+      </fieldset>
+      <fieldset class="grupo">
         <legend>Melhorar o pedido</legend>
         <label class="opcao"><input id="melhorar" type="checkbox" checked> <span>✨ Quando você pede para criar algo (um site, um texto, um programa), deixar o pedido mais claro e completo antes de ir para a IA (o seu original vai junto e sempre vale). Gasta um pedido curto do modelo rápido. As perguntas vão direto, sem espera.</span></label>
       </fieldset>

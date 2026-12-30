@@ -1727,8 +1727,8 @@ function criarServidorSite({
   }
 
   // ---------------------------------------------------------------------------
-  // v0.70.0: a previsão do tempo da página "Meu dia" (src/tempo.js): só uma capital da lista, o Open-Meteo pelo
-  // caminho seguro, cache de 30 minutos. A cidade vem da página (escolhida pela pessoa) e é conferida na lista.
+  // v0.70.0: a previsão do tempo da página "Meu dia" (src/tempo.js): o Open-Meteo pelo caminho seguro, cache de 30 minutos.
+  // v0.114.0: uma capital da lista ou a cidade que a pessoa procurou e escolheu (o lugar que a página manda é conferido de novo).
   // ---------------------------------------------------------------------------
   let tempoCache = null;
   const servicoTempo = () => tempo || tempoCache || (tempoCache = require('../tempo').criarTempo());
@@ -1763,15 +1763,8 @@ function criarServidorSite({
   }
 
   async function rotaTempo(res, corpo) {
-    // sem cidade: a lista das capitais (para a página montar a escolha)
-    if (corpo.cidade === undefined) return json(res, 200, { cidades: servicoTempo().cidades() });
-    if (typeof corpo.cidade !== 'string' || !corpo.cidade.trim() || corpo.cidade.length > 60) return json(res, 400, { erro: 'escolha a cidade' });
-    try {
-      const p = await servicoTempo().previsao(corpo.cidade);
-      return json(res, 200, { cidade: p.cidade, hoje: p.hoje, amanha: p.amanha, de: new Date(p.de).toISOString() });
-    } catch (e) {
-      return json(res, /fora da lista/.test(String(e && e.message)) ? 400 : 502, { erro: textoDeErro(e) });
-    }
+    const r = await require('../tempo').rota(servicoTempo(), corpo);
+    return json(res, r.status, r.dados);
   }
 
   async function rotaConversas(res, acao, corpo) {
@@ -2272,7 +2265,7 @@ function criarServidorSite({
       const T = require('../testeReal');
       const lista = await testarTudo({
         gerar: true, ultra: corpo.ultra === true, notificar: corpo.notificar === true,
-        ...(typeof corpo.cidade === 'string' && corpo.cidade.trim() ? { cidade: corpo.cidade.slice(0, 60) } : {}),
+        cidade: require('../tempo').lerLugar(corpo.lugar) || (typeof corpo.cidade === 'string' && corpo.cidade.trim() ? corpo.cidade.slice(0, 60) : undefined),
         dicaNotificar: 'marque "Mandar uma notificação de teste" e teste de novo',
         dicaUltra: 'marque "Testar também o modelo do Ultra" e teste de novo (gasta um pedido dele)',
       }, { contaGoogle });

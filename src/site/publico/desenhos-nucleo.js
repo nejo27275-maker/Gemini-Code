@@ -13,6 +13,8 @@
   const c = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
   const q = (x, y, l, a, r) => `M${x + r} ${y}h${l - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${a - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(l - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(a - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
 
+  const NUVEM = 'M7.2 14.5h9.6a3.8 3.8 0 0 0 .6-7.55 5.4 5.4 0 0 0-10.4-.3A3.95 3.95 0 0 0 7.2 14.5z'; // a nuvem com lugar embaixo (a chuva, a neve, a trovoada)
+
   const DESENHOS = Object.freeze(Object.assign(Object.create(null), {
     // conversar
     conversa: 'M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V16A2.5 2.5 0 0 1 4 13.5zM8.5 8.5h7M8.5 11.7h4.5',
@@ -102,6 +104,15 @@
     estrela: 'M12 3.5l2.5 5.3 5.7.7-4.2 4 1.1 5.7-5.1-2.8-5.1 2.8L8 13.5l-4.2-4 5.7-.7z',
     // v0.113.0: os do dia e o do servidor do site
     tempo: 'M8.2 19.5h8.6a3.7 3.7 0 0 0 .5-7.36 5.2 5.2 0 0 0-10-.24 3.85 3.85 0 0 0 .9 7.6zM8.3 8.6a3.4 3.4 0 0 1 4.6-1.9M10.4 2.9v1.5M5.1 5.1l1.1 1.1M15.7 5.1l-1.1 1.1M3 10.2h1.5',
+    // v0.114.0: o tempo de cada dia (ver doTempo), o dia que vem e o que abre em outro lugar
+    sol: `${c(12, 12, 4)}M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5 7 7M17 17l1.5 1.5M18.5 5.5 17 7M7 17l-1.5 1.5`,
+    nuvem: 'M7.2 18.5h9.6a4 4 0 0 0 .6-7.95 5.6 5.6 0 0 0-10.8-.3A4.15 4.15 0 0 0 7.2 18.5z',
+    neblina: 'M9 6h8M4 9.6h11M18.5 9.6H20M4 13.2h1.5M9 13.2h11M4 16.8h9M16.5 16.8H20M8 20.2h7',
+    chuva: `${NUVEM}M8.6 17.6l-1 2.6M12.6 17.6l-1 2.6M16.6 17.6l-1 2.6`,
+    neve: `${NUVEM}M8 18v.01M12 18v.01M16 18v.01M10 21v.01M14 21v.01`,
+    trovoada: `${NUVEM}M13 12.2l-2.6 4.2h3.2L11.4 21`,
+    amanha: 'M3 19h18M7 15.5a5 5 0 0 1 10 0M12 7.5V3.6M10 5.4l2-2 2 2M4.4 10.2l1.4 1.3M19.6 10.2l-1.4 1.3',
+    fora: 'M13.8 4.5h5.7v5.7M19.5 4.5l-8 8M10 5.5H6.8a2.3 2.3 0 0 0-2.3 2.3v9.4a2.3 2.3 0 0 0 2.3 2.3h9.4a2.3 2.3 0 0 0 2.3-2.3V14',
     sino: 'M12 3.8a5.4 5.4 0 0 0-5.4 5.4c0 4.8-2.1 6.6-2.1 6.6h15s-2.1-1.8-2.1-6.6A5.4 5.4 0 0 0 12 3.8zM10 19a2.1 2.1 0 0 0 4 0',
     carta: `${q(3.5, 5, 17, 14, 2.5)}M4.3 7.2l7.7 5.9 7.7-5.9`,
     lista: 'M4 6.4l1.4 1.4L8 5.2M4 12.4l1.4 1.4L8 11.2M4 18.4l1.4 1.4L8 17.2M11.5 6.7H20M11.5 12.7H20M11.5 18.7H20',
@@ -115,6 +126,13 @@
     google: 'agenda', musica: 'musica', estudo: 'capelo', audio: 'som', security_scan: 'lupachave', model3d: 'cubo', godot: 'jogo', usb: 'tomada',
   });
   const doPlugin = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(PLUGINS, id) ? PLUGINS[id] : 'grade');
+
+  // as palavras do tempo (src/condicaoDoTempo.js) e o desenho de cada uma; sem a palavra, o sol com nuvem
+  const TEMPO = Object.freeze(Object.assign(Object.create(null), {
+    'céu limpo': 'sol', 'quase limpo': 'sol', 'parcialmente nublado': 'tempo', nublado: 'nuvem', neblina: 'neblina', garoa: 'chuva', chuva: 'chuva',
+    neve: 'neve', 'pancadas de chuva': 'chuva', trovoadas: 'trovoada', 'trovoadas com granizo': 'trovoada',
+  }));
+  const doTempo = (condicao) => (typeof condicao === 'string' && TEMPO[condicao]) || 'tempo';
 
   const tem = (nome) => typeof nome === 'string' && Object.prototype.hasOwnProperty.call(DESENHOS, nome);
   /** O traço de um desenho; um nome que não existe dá o da grade (nunca um quadradinho vazio). */
@@ -141,5 +159,5 @@
     return s;
   }
 
-  return Object.freeze({ DESENHOS, PLUGINS, doPlugin, tem, traco, svg, ladrilho });
+  return Object.freeze({ DESENHOS, PLUGINS, TEMPO, doPlugin, doTempo, tem, traco, svg, ladrilho });
 });

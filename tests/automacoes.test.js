@@ -22,6 +22,7 @@ const F = require('../src/automacoes/fluxos');
 const nos = require('../src/automacoes/nos');
 const motor = require('../src/automacoes/motor');
 const eventos = require('../src/automacoes/eventos');
+const { openMeteoFalso } = require('./fixtures/cidadesFalsas');
 const config = require('../src/config');
 
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
@@ -716,5 +717,22 @@ test('v0.64.0: o comando cria o modelo do tempo com a cidade', async () => {
   const errado = await cmd.executar(['criar', 'chuva', '--lat', '10'], { store, agora: () => AGORA });
   assert.equal(errado.codigo, 1);
   assert.match(errado.linhas[0].texto, /--lat e --lon/);
+  // v0.114.0: qualquer cidade, pelo serviço de cidades; o comando diz qual achou
+  const f = openMeteoFalso();
+  const deps = { store, agora: () => AGORA, tempo: require('../src/tempo').criarTempo(f) };
+  const outra = await cmd.executar(['criar', 'chuva', '--cidade', 'Santa Cruz, RN'], deps);
+  assert.equal(outra.codigo, 0, outra.linhas.map((l) => l.texto).join('\n'));
+  assert.ok(store.listar().some((x) => /latitude=-6\.23&longitude=-36\.02/.test(x.nos[0].config.url)));
+  assert.match(outra.linhas.map((l) => l.texto).join('\n'), /A cidade: Santa Cruz \(Rio Grande do Norte, Brasil\)\. Não é essa\? Diga o estado junto/);
+  const quantas = store.listar().length;
+  const nenhuma = await cmd.executar(['criar', 'chuva', '--cidade', 'Lugar \u001b[31mNenhum'], deps);
+  assert.equal(nenhuma.codigo, 1);
+  assert.match(nenhuma.linhas[0].texto, /não achei a cidade "Lugar .*Nenhum": confira o nome/);
+  assert.ok(!nenhuma.linhas[0].texto.includes('\u001b'), 'nada do que a pessoa digitou mexe no terminal');
+  f.foraDoAr = true;
+  assert.match((await cmd.executar(['criar', 'chuva', '--cidade', 'Campinas'], deps)).linhas[0].texto, /sem conexão/);
+  assert.equal(store.listar().length, quantas, 'sem a cidade, nada é criado');
+  // um modelo que não é do tempo não procura cidade nenhuma
+  assert.equal((await cmd.executar(['criar', 'agua', '--cidade', 'Campinas'], deps)).codigo, 0);
   assert.match((await cmd.executar([], { store })).linhas.map((l) => l.texto).join('\n'), /routines boot/);
 });

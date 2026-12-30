@@ -47,20 +47,45 @@ pre code { background: none; padding: 0; }
 .corpo { display: grid; gap: 2px; min-width: 0; }
 .principal-texto { font-weight: 600; overflow-wrap: anywhere; }
 .detalhe { color: var(--texto-2); font-size: 13.5px; overflow-wrap: anywhere; }
-.abrir { font-size: 13.5px; color: var(--acento); white-space: nowrap; }
-.evento.passou { opacity: 0.6; }
-.evento.passou .quando { color: var(--texto-2); }
+/* o que já passou fica quieto, mas continua dando para ler */
+.evento.passou { background: transparent; }
+.evento.passou .quando, .evento.passou .principal-texto { color: var(--texto-2); font-weight: 500; }
 .selo { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-right: 6px; vertical-align: 1px; }
-.selo.atrasada { color: #fff; background: var(--perigo); }
+.selo.atrasada { color: var(--perigo); background: var(--perigo-fundo); }
 .selo.hoje { color: var(--alerta); background: var(--alerta-fundo); }
-.email .quando { color: var(--texto-2); font-weight: 500; font-size: 13.5px; }
+.email .quando, .quando.sem-data { color: var(--texto-2); font-weight: 500; font-size: 13.5px; }
 
-.proximo { margin: 4px 0 0; background: var(--superficie); border: 1px solid var(--acento); border-left-width: 5px; border-radius: 12px; padding: 10px 14px; font-weight: 600; }
-.proximo.agora { border-color: var(--ok); }
+/* v0.114.0: o que vem agora, como a capa do dia */
+.proximo { display: grid; gap: 1px; margin: 6px 0 0; padding: 14px 18px; border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: linear-gradient(120deg, var(--capa-1), var(--capa-2)); overflow-wrap: anywhere; }
+.proximo-falta { color: var(--acento); font-size: 13.5px; font-weight: 650; }
+.proximo.agora .proximo-falta::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
+.proximo-titulo { font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.012em; }
+.proximo-detalhe { color: var(--texto-2); font-size: 14px; }
+/* o dia em números */
+.resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; margin-top: 10px; }
+.resumo-item { display: grid; justify-items: center; align-content: start; min-width: 0; padding: 9px 4px 8px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); line-height: 1.25; }
+.resumo-item:hover { background: var(--superficie-2); }
+.resumo-item svg { width: 20px; height: 20px; margin-bottom: 2px; color: var(--acento); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.resumo-item strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.resumo-item span { max-width: 100%; overflow: hidden; color: var(--texto-2); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.secao { scroll-margin-top: 76px; }
+.secao h2:focus { outline: none; }
+.secao h2:focus-visible { outline: 2px solid var(--acento); }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .botao.falando { border-color: var(--acento); color: var(--acento); }
-.tempo { margin: 8px 0 0; font-size: 16px; }
-.tempo strong { font-variant-numeric: tabular-nums; }
+/* v0.114.0: a previsão, um quadro para cada dia (o lugar das linhas fica guardado enquanto ela não vem) */
+.tempo-dias { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px; margin-top: 10px; }
+.tempo-dias:not(:has(> :not([hidden]))) { display: none; }
+.tempo-dia { position: relative; min-height: 134px; padding: 10px 12px; border-radius: 14px; background: var(--superficie-2); }
+.tempo-dia .ladrilho { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 11px; background: var(--superficie); }
+.tempo-dia.so-texto .ladrilho { display: none; }
+.tempo { display: grid; margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.tempo-dia:not(.so-texto) .tempo { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 5px; }
+.tempo-quando, .tempo-resto { grid-column: 1 / -1; color: var(--texto-2); font-size: 13.5px; }
+.tempo-quando { display: flex; align-items: center; min-height: 34px; padding-right: 42px; font-weight: 600; }
+.tempo strong { font-size: 25px; line-height: 1.25; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tempo-min { color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .versiculo { margin: 0 0 6px; font-size: 16px; line-height: 1.6; font-style: italic; }
 .secao-emails-onde { margin: -4px 0 8px; }
 /* v0.71.0: o Drive */
@@ -75,9 +100,24 @@ pre code { background: none; padding: 0; }
 .cabeca-busca { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .cabeca-busca h2 { margin: 0; overflow-wrap: anywhere; }
 .sub { font-size: 14px; font-weight: 600; color: var(--texto-2); margin: 12px 0 6px; }
-.acoes-item { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.acao-item { border: 0; background: none; padding: 4px 0; color: var(--acento); font-size: 13.5px; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
-.acao-item.marcado { font-weight: 700; text-decoration: none; border: 1px solid var(--acento); border-radius: 999px; padding: 2px 8px; }
+/* v0.114.0: cada ação é um botão de verdade (dá para tocar com o dedo); a que sai do site é só o contorno */
+.acoes-item { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.acao-item, .abrir {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; min-height: 30px; padding: 2px 11px;
+  border: 1px solid transparent; border-radius: 999px; background: var(--acento-fraco); color: var(--acento); font-size: 13.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; text-decoration: none;
+}
+.abrir { background: transparent; border-color: var(--borda-botao); }
+.acao-item:hover, .abrir:hover { border-color: var(--acento); }
+.acao-item.marcado { background: var(--acento); color: var(--acento-texto); }
+.acao-item svg, .abrir svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (pointer: coarse) { .acao-item, .abrir { min-height: 36px; } }
+/* as linhas do dia: a hora numa coluna só para a lista toda, as ações no alto da linha, e o detalhe com a largura que sobra */
+.linhas.em-colunas { grid-template-columns: auto minmax(0, 1fr) auto; }
+.linhas.em-colunas > li { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-columns: subgrid; }
+.linhas.em-colunas .corpo { display: contents; }
+.linhas.em-colunas .principal-texto { grid-column: 2; }
+.linhas.em-colunas .detalhe { grid-column: 2 / -1; }
+.linhas.em-colunas .acoes-item { grid-column: 3; grid-row: 1; }
 .aviso-item .quando { color: var(--texto-2); font-weight: 600; font-size: 13.5px; }
 .faixa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 12px; }
 .faixa-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -91,6 +131,7 @@ pre code { background: none; padding: 0; }
 .campo > span { color: var(--texto-2); }
 .campo input, .campo select { width: 100%; border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
 .campos-lado { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; }
+.campos-lado .campo input, .campos-lado .campo select { height: 44px; }
 .formulario .botao { justify-self: start; }
 .pronto { margin-top: 12px; display: grid; gap: 6px; justify-items: start; }
 .pronto p { margin: 0; }
@@ -100,6 +141,17 @@ pre code { background: none; padding: 0; }
   .campos-lado .campo:last-child { grid-column: 1 / -1; }
   .linhas > li { grid-template-columns: minmax(0, 1fr) auto; }
   .linhas > li .quando { grid-column: 1 / -1; }
+  /* no celular: um dia embaixo do outro */
+  .tempo-dias { grid-template-columns: minmax(0, 1fr); }
+  .tempo-dia { min-height: 107px; }
+  .tempo-dia .ladrilho { top: 12px; right: 12px; width: 44px; height: 44px; }
+  .tempo-quando { min-height: 0; padding-right: 52px; }
+  /* a hora e as ações na primeira linha, e o texto embaixo, com a largura inteira */
+  .linhas.em-colunas { grid-template-columns: minmax(0, 1fr); }
+  .linhas.em-colunas > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .linhas.em-colunas .quando { grid-column: 1; white-space: normal; }
+  .linhas.em-colunas .corpo > * { grid-column: 1 / -1; }
+  .linhas.em-colunas .acoes-item { grid-column: 2; }
 }
 /* v0.107.0: um botão no meio de uma frase (o aviso de dentro do app do Android) */
 .botao-link { display: inline-block; min-height: 24px; padding: 0 2px; border: 0; background: none; font: inherit; color: var(--acento); text-decoration: underline; cursor: pointer; }

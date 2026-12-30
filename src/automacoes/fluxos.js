@@ -160,7 +160,7 @@ function resumoDoFluxo(f) {
 // ---------------------------------------------------------------------------
 // v0.64.0: a previsão do tempo (Open-Meteo: sem chave; só a latitude e a longitude saem, com 2 casas, ~1 km)
 // ---------------------------------------------------------------------------
-/** As capitais do Brasil (latitude e longitude com 2 casas). Outra cidade: --lat e --lon. */
+/** As capitais do Brasil (latitude e longitude com 2 casas). Outra cidade: `achar` e `procurar` de src/tempo.js. */
 const CIDADES = Object.freeze([
   ['Aracaju', -10.91, -37.07], ['Belém', -1.46, -48.49], ['Belo Horizonte', -19.92, -43.94], ['Boa Vista', 2.82, -60.67],
   ['Brasília', -15.79, -47.88], ['Campo Grande', -20.47, -54.62], ['Cuiabá', -15.6, -56.1], ['Curitiba', -25.43, -49.27],
@@ -297,7 +297,7 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
     fs.mkdirSync(dir(), { recursive: true, mode: 0o700 });
     const tmp = `${p}.tmp-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
     fs.writeFileSync(tmp, JSON.stringify(valor, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, p);
+    require('../trocarArquivo').trocarArquivo(tmp, p);
   }
   const lerTudo = () => { const d = lerJson(arquivo(), null); return d && Array.isArray(d.fluxos) ? d.fluxos.filter((f) => f && typeof f.id === 'string' && ID_OK.test(f.id)) : []; };
   const gravarTudo = (lista) => gravarJson(arquivo(), { versao: 1, fluxos: lista });

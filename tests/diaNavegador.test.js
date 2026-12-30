@@ -89,13 +89,8 @@ function rotasDoDia(g, relogio) {
 }
 
 // v0.70.0: o tempo e o versículo de mentira (o Open-Meteo e a Bíblia instalada ficam fora do teste)
-const TEMPO = {
-  cidades: () => ['Recife', 'São Paulo'],
-  previsao: async (c) => {
-    if (!['Recife', 'São Paulo'].includes(c)) throw new Error('cidade fora da lista');
-    return { cidade: c, hoje: { max: 31, min: 22, chuva: 40, condicao: 'parcialmente nublado' }, amanha: { max: 30, min: 21, chuva: 85, condicao: 'chuva' }, de: Date.now() };
-  },
-};
+const { openMeteoFalso } = require('./fixtures/cidadesFalsas');
+const { criarSessao } = require('./auditoriaPagina');
 function bibliaDeTeste() {
   const B = require('../src/biblia');
   return {
@@ -104,14 +99,17 @@ function bibliaDeTeste() {
     versiculoDoDia: () => ({ referencia: 'Salmos 23:1', texto: 'Texto inventado do versículo de teste.', ref: B.refDoDia() }),
   };
 }
-async function subir(t, conta, g, { semExtras = false, relogio } = {}) {
+// a lista das cidades: escolher uma capital pelo nome, e o texto da escolhida
+const escolherCapital = (nome) => `(() => { const c = document.getElementById('cidade'); c.value = [...c.options].find((o) => o.textContent === ${JSON.stringify(nome)}).value; c.dispatchEvent(new Event('change')); })()`;
+const CIDADE_ESCOLHIDA = 'document.getElementById("cidade").selectedOptions[0].textContent';
+async function subir(t, conta, g, { semExtras = false, relogio, meteo = openMeteoFalso() } = {}) {
   assert.ok(Number.isFinite(relogio), 'o servidor sobe com o relógio do teste');
   const site = require('../src/site/servidor');
   const s = site.criarServidorSite({
     agora: () => new Date(relogio),
     google: { conta, fetchFn: g.fetchFn }, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null,
     conversar: async () => ({ texto: '', historico: [] }),
-    ...(semExtras ? {} : { tempo: TEMPO, biblia: bibliaDeTeste() }),
+    ...(semExtras ? {} : { tempo: require('../src/tempo').criarTempo(meteo), biblia: bibliaDeTeste() }),
   });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
@@ -164,7 +162,7 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   const tarefas = await js(nav, '[...document.querySelectorAll("#lista-tarefas li")].map((li) => li.textContent)');
   assert.match(tarefas[0], /atrasadaPagar a luz/);
   assert.match(tarefas[1], /hojeComprar pãoo integral · Casa/);
-  assert.match(tarefas[2], /Sem prazo/);
+  assert.match(tarefas[2], /^sem prazoSem prazo/);
   assert.equal(await texto(nav, 't-emails'), 'E-mails não lidos (3 na caixa de entrada)');
   assert.match(await texto(nav, 'emails-onde'), /Principal/);
   assert.equal(await js(nav, 'document.querySelectorAll("#lista-emails img").length'), 0, 'o assunto é texto, nunca HTML');
@@ -174,11 +172,22 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
 
   // v0.70.0: o próximo compromisso (o relógio da página está ao meio-dia), o tempo, o versículo e o "Ouvir"
   assert.equal(await texto(nav, 'proximo'), 'Daqui a 11h30: Dentista (23:30, Clínica)');
-  await esperar(nav, 'document.querySelectorAll("#cidade option").length === 3');
-  await js(nav, `(() => { const c = document.getElementById('cidade'); c.value = 'Recife'; c.dispatchEvent(new Event('change')); })()`);
+  await esperar(nav, 'document.querySelectorAll("#cidade option").length === 28');
+  await js(nav, escolherCapital('Recife'));
   await esperar(nav, '/Recife/.test(document.getElementById("tempo-hoje").textContent)'); // antes, a linha diz "Lendo a previsão…"
-  assert.equal(await texto(nav, 'tempo-hoje'), 'Hoje em Recife: 31° / 22°, chuva 40%, parcialmente nublado');
-  assert.equal(await texto(nav, 'tempo-amanha'), 'Amanhã: 30° / 21°, chuva 85%, chuva');
+  assert.equal(await texto(nav, 'tempo-hoje'), 'Hoje em Recife: 31° / 22°, parcialmente nublado, chance de chuva: 40%');
+  assert.equal(await texto(nav, 'tempo-amanha'), 'Amanhã: 30° / 21°, chuva, chance de chuva: 85%');
+  // v0.114.0: o dia em números, logo no alto (o que já passou não conta); um toque leva para a parte, com o foco nela
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#resumo button")].map((b) => b.textContent)'), ['1 na agenda', '3 tarefas', '3 não lidos', '31° Recife']);
+  await js(nav, 'document.querySelectorAll("#resumo button")[1].click()');
+  assert.equal(await js(nav, 'document.activeElement.textContent'), 'Tarefas');
+  await js(nav, 'document.querySelectorAll("#resumo button")[3].click()');
+  assert.equal(await js(nav, 'document.activeElement.textContent'), 'Tempo');
+  // o desenho de cada dia é o do tempo dele, e o nome de cada link diz o que ele abre
+  const D = require('../src/site/publico/desenhos-nucleo');
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".tempo-dia path")].map((p) => p.getAttribute("d"))'), [D.traco('tempo'), D.traco('chuva')]);
+  assert.equal(await js(nav, 'document.querySelector("#lista-hoje a").getAttribute("aria-label")'), 'Abrir no Google Agenda: Café');
+  assert.match(await js(nav, 'document.querySelector("#lista-emails a").getAttribute("aria-label")'), /^Abrir no Gmail: <img src=x/);
   await esperar(nav, '!document.getElementById("secao-versiculo").hidden');
   assert.equal(await texto(nav, 'versiculo-ref'), 'Salmos 23:1');
   assert.equal(await visivel(nav, 'btn-ouvir'), true);
@@ -197,7 +206,7 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   // espera olha a página nova, e não a que ainda está saindo)
   await js(nav, 'window.__paginaAntiga = true; location.reload()');
   await esperar(nav, '!window.__paginaAntiga && /Recife/.test(document.getElementById("tempo-hoje").textContent)');
-  assert.equal(await js(nav, 'document.getElementById("cidade").value'), 'Recife');
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'Recife');
   await esperar(nav, 'document.querySelectorAll("#lista-hoje li").length === 2');
 
   // 4) o compromisso novo: o link do Google Agenda (nada criado)
@@ -220,6 +229,85 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   await esperar(cel, 'document.querySelectorAll("#lista-hoje li").length === 2');
   assert.ok(await js(cel, 'document.documentElement.scrollWidth <= 390'), 'sem rolagem para o lado');
   assert.deepEqual(await js(cel, 'window.__erros'), []);
+});
+
+// v0.114.0: a previsão em qualquer cidade: a janela que procura pelo nome, e a escolhida que fica neste aparelho
+test('Meu dia no navegador: procurar uma cidade que não é capital, escolher, desistir, e a que já estava guardada', { skip: pular, timeout: 120000 }, async (t) => {
+  const meioDia = meioDiaDeHoje();
+  const g = googleFalso();
+  const meteo = openMeteoFalso();
+  const conta = C.criarConta({ arquivo: path.join(HOME, '.gemini-code', 'google', 'nav-cidade', 'google.json'), fetchFn: g.fetchFn });
+  const s = await subir(t, conta, g, { relogio: meioDia, meteo });
+  const nav = await abrir(s.endereco('/dia'), { largura: 390, altura: 844, celular: true, agora: meioDia });
+  t.after(() => nav.fechar());
+  const recarregar = async () => { await js(nav, 'window.__paginaAntiga = true; location.reload()'); await esperar(nav, '!window.__paginaAntiga && document.querySelectorAll("#cidade option").length >= 28'); };
+  const procurar = async (nome) => {
+    await js(nav, `(() => { const c = document.querySelector('#dlg-cidade input'); c.value = ${JSON.stringify(nome)}; c.form.requestSubmit(); })()`);
+    await esperar(nav, '!/Procurando/.test(document.querySelector("#dlg-cidade [role=status]").textContent)');
+  };
+  const achadas = () => js(nav, '[...document.querySelectorAll("#dlg-cidade li")].map((li) => li.innerText.replace(/\\s*\\n\\s*/g, " · "))');
+  await esperar(nav, 'document.querySelectorAll("#cidade option").length === 28');
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'Escolha a cidade…');
+  assert.deepEqual(meteo.pedidos, [], 'nada é pedido antes de a pessoa escolher');
+
+  // procurar com o estado: a certa primeiro; o toque escolhe, a janela fecha e a previsão aparece
+  await clicar(nav, 'btn-outra-cidade');
+  await esperar(nav, 'document.getElementById("dlg-cidade").open');
+  assert.equal(await js(nav, 'document.activeElement === document.querySelector("#dlg-cidade input")'), true, 'dá para escrever na hora');
+  await procurar('Santa Cruz, RN');
+  assert.deepEqual(await achadas(), ['Santa Cruz · Rio Grande do Norte, Brasil']);
+  assert.deepEqual(meteo.pedidos.map((u) => new URL(u).searchParams.get('name')), ['Santa Cruz'], 'saiu só o nome');
+  await js(nav, 'document.querySelector("#dlg-cidade li button").click()');
+  await esperar(nav, '!document.getElementById("dlg-cidade").open && /Santa Cruz/.test(document.getElementById("tempo-hoje").textContent)');
+  assert.equal(await texto(nav, 'tempo-hoje'), 'Hoje em Santa Cruz: 31° / 22°, parcialmente nublado, chance de chuva: 40%');
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'Santa Cruz (Rio Grande do Norte, Brasil)');
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#cidade optgroup")].map((x) => [x.label, x.children.length])'), [['As que você procurou', 1], ['Capitais', 27]]);
+
+  // o "Atualizar" pede de novo a previsão da mesma cidade
+  const vezes = 'performance.getEntriesByType("resource").filter((r) => r.name.endsWith("/api/tempo")).length';
+  const antes = await js(nav, vezes);
+  await clicar(nav, 'btn-atualizar');
+  await esperar(nav, `${vezes} === ${antes + 1}`);
+  await js(nav, 'new Promise((ok) => setTimeout(ok, 150))');
+  assert.equal(await texto(nav, 'tempo-hoje'), 'Hoje em Santa Cruz: 31° / 22°, parcialmente nublado, chance de chuva: 40%');
+
+  // ela fica: ao voltar, a previsão já é a dela; e o nome que veio de fora é texto, nunca HTML
+  await recarregar();
+  await esperar(nav, '/Santa Cruz/.test(document.getElementById("tempo-hoje").textContent)');
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'Santa Cruz (Rio Grande do Norte, Brasil)');
+  await js(nav, '(() => { const b = document.getElementById("btn-outra-cidade"); b.focus(); b.click(); })()');
+  await esperar(nav, 'document.getElementById("dlg-cidade").open');
+  assert.deepEqual(await achadas(), [], 'a janela abre limpa');
+  await procurar('imagem');
+  assert.deepEqual(await achadas(), ['<img src=x onerror=alert(1)> · Bahia, Brasil']);
+  assert.equal(await js(nav, 'document.querySelectorAll("#dlg-cidade img").length'), 0);
+  // não achou, e sem internet: a janela diz, e nada muda; "Cancelar" deixa a de antes
+  await procurar('Lugar Nenhum');
+  assert.match(await js(nav, 'document.querySelector("#dlg-cidade [role=status]").textContent'), /^Não achei\. Confira o nome, ou escreva o estado junto/);
+  meteo.foraDoAr = true;
+  await procurar('Campinas');
+  assert.match(await js(nav, 'document.querySelector("#dlg-cidade [role=status]").textContent'), /^Não consegui procurar agora: sem conexão/);
+  meteo.foraDoAr = false;
+  await js(nav, '[...document.querySelectorAll("#dlg-cidade button")].find((b) => b.textContent === "Cancelar").click()');
+  await esperar(nav, '!document.getElementById("dlg-cidade").open');
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'Santa Cruz (Rio Grande do Norte, Brasil)');
+  assert.equal(await js(nav, 'document.activeElement.id'), 'btn-outra-cidade', 'o foco volta para o botão');
+
+  // quem já usava (até a v0.113.0, o nome da capital) continua com a dela; tirar a cidade para de pedir
+  await js(nav, `localStorage.setItem('gc-dia-cidade', 'São Paulo')`);
+  await recarregar();
+  await esperar(nav, '/São Paulo/.test(document.getElementById("tempo-hoje").textContent)');
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'São Paulo');
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#cidade optgroup")].map((x) => x.children.length)'), [1, 27], 'a que ela procurou continua na lista');
+  await js(nav, `(() => { const c = document.getElementById('cidade'); c.value = ''; c.dispatchEvent(new Event('change')); })()`);
+  assert.equal(await js(nav, 'localStorage.getItem("gc-dia-cidade")'), null);
+  // um guardado que não abre não derruba a página
+  await js(nav, `localStorage.setItem('gc-dia-cidade', '{"nome":{}}'); localStorage.setItem('gc-lugares', '[{"nome":"x"},null,7]')`);
+  await recarregar();
+  assert.equal(await js(nav, CIDADE_ESCOLHIDA), 'Escolha a cidade…');
+  assert.equal(await js(nav, 'document.querySelectorAll("#cidade optgroup").length'), 1);
+  assert.ok(await js(nav, 'document.documentElement.scrollWidth <= document.documentElement.clientWidth'), 'nada sai para o lado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
 test('Meu dia no navegador: a entrada que acabou (7 dias) volta para o "Conectar", com o motivo', { skip: pular, timeout: 120000 }, async (t) => {
@@ -436,6 +524,7 @@ test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de
   // v0.107.0: e a página oferece ligar junto com o computador; só com o "Sim"
   assert.equal(await visivel(nav, 'faixa-junto'), true);
   assert.match(await texto(nav, 'faixa-junto'), /Se o computador reiniciar, os avisos param até o serviço de rotinas ser ligado de novo/);
+  assert.deepEqual(await criarSessao(nav).emTodas(), [], 'a página com a faixa passa na auditoria');
   await clicar(nav, 'btn-junto');
   await esperar(nav, 'document.getElementById("dlg-confirmar").open');
   assert.match(await texto(nav, 'dlg-confirmar'), /sempre que você entrar na sua conta deste computador/);

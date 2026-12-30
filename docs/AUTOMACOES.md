@@ -179,14 +179,16 @@ atalhos: "Explicar esta", "Melhorar esta".
 - **De onde vem:** do [Open-Meteo](https://open-meteo.com/), que não pede chave. Só a latitude e a longitude saem do
   aparelho, com duas casas (uns 1 km).
 - **A cidade:**
-  - `--cidade` aceita as 27 capitais (com ou sem acento); para outro lugar, `--lat -23.55 --lon -46.63`;
+  - `--cidade` aceita qualquer cidade, com ou sem acento (v0.114.0); com nome repetido, diga o estado:
+    `--cidade "Santa Cruz, RN"`. O comando mostra qual ele achou. As capitais não precisam de internet; as outras são
+    procuradas no serviço de cidades do Open-Meteo (sai só o nome). Um ponto exato: `--lat -23.55 --lon -46.63`;
   - sem cidade, fica Recife (o fuso padrão das rotinas);
-  - no editor, o nó do tempo tem a escolha da cidade no topo do painel.
+  - no editor, o nó do tempo tem a escolha da cidade no topo do painel: as capitais e "Procurar outra".
 - **Os dados:** `daily.<variável>.<dia>`, com 0 = hoje e 1 = amanhã. As variáveis são
   `precipitation_probability_max`, `temperature_2m_max` e `temperature_2m_min`.
-- **Não testado contra o Open-Meteo de verdade:** a rede deste ambiente bloqueia o endereço. O formato veio da
-  documentação e de exemplos públicos, e os testes usam uma resposta nesse formato. Se a previsão vier sem o valor
-  (`null`, comum no fim do período), o "Se" dá "não" e nada é avisado.
+- **Como foi conferido:** o `scripts/conferir-fontes.js` faz o mesmo pedido ao Open-Meteo de verdade, numa máquina do
+  GitHub; os testes de sempre usam uma resposta de mentira nesse formato. Se a previsão vier sem o valor (`null`, comum
+  no fim do período), o "Se" dá "não" e nada é avisado.
 
 ## O formato (para importar e exportar)
 

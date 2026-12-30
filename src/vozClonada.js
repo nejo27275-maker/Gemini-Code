@@ -202,7 +202,7 @@ function criarArmazem(dir = pasta()) {
       if (audio) fs.writeFileSync(path.join(dir, `autorizacao.${ext}`), audio, { mode: 0o600 });
       const tmp = `${arq}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, `${JSON.stringify(dados, null, 2)}\n`, { mode: 0o600 });
-      fs.renameSync(tmp, arq);
+      require('./trocarArquivo').trocarArquivo(tmp, arq);
     },
     apagar() { fs.rmSync(dir, { recursive: true, force: true }); },
   };

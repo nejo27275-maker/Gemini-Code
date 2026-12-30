@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
 const crypto = require('node:crypto');
+const { trocarArquivo } = require('../trocarArquivo');
 
 function ipv4Privado(ip) {
   const p = ip.split('.').map(Number);
@@ -122,7 +123,7 @@ class RegistroEventos {
     eventos.push(item);
     fs.mkdirSync(path.dirname(this.arquivo), { recursive: true });
     const tmp = this.arquivo + '.tmp-' + crypto.randomBytes(6).toString('hex');
-    try { fs.writeFileSync(tmp, JSON.stringify(eventos), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, this.arquivo); }
+    try { fs.writeFileSync(tmp, JSON.stringify(eventos), { mode: 0o600, flag: 'wx' }); trocarArquivo(tmp, this.arquivo); }
     catch (e) { try { fs.rmSync(tmp, { force: true }); } catch {} throw e; }
     return item;
   }

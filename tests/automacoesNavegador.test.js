@@ -249,6 +249,7 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   const juntos = [];
   const s = site.criarServidorSite({
     automacoes: { store, executar: (f, o) => motor.executar(f, { ...o, deps }) },
+    tempo: require('../src/tempo').criarTempo(require('./fixtures/cidadesFalsas').openMeteoFalso()),
     servicoRotinas: async () => servicoLigado,
     ligarServico: () => { pedidosLigar++; servicoLigado = true; return { ja: false, iniciado: true }; },
     ligaJunto: () => ({ onde: 'computador', junto }),
@@ -269,9 +270,24 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   await js(nav, 'window.__automacoes.escolher("tempo")');
   assert.match(await js(nav, '[...document.querySelectorAll("#painel-corpo .ajuda")].map((p) => p.textContent).join(" ")'), /\{\{tempo\.json\.daily\.temperature_2m_max\.0\}\}/);
   const sel = '[...document.querySelectorAll("#painel-corpo label.campo")].find((l) => l.textContent.startsWith("Cidade")).querySelector("select")';
-  assert.equal(await js(nav, `${sel}.value`), 'Recife');
-  await js(nav, `(() => { const s = ${sel}; s.value = 'São Paulo'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  assert.match(await js(nav, 'document.querySelector(\'#painel-corpo input[placeholder="https://..."]\').value'), /latitude=-23\.55&longitude=-46\.63/);
+  const cidade = () => js(nav, `${sel}.selectedOptions[0].textContent`);
+  const endereco = () => js(nav, 'document.querySelector(\'#painel-corpo input[placeholder="https://..."]\').value');
+  assert.equal(await cidade(), 'Recife');
+  // v0.114.0: qualquer cidade, procurada pelo nome (a janela é a mesma do Meu dia); no desfazer, volta a de antes
+  await js(nav, '[...document.querySelectorAll("#painel-corpo .escolha-de-cidade button")][0].click()');
+  await esperar(nav, 'document.getElementById("dlg-cidade").open');
+  await js(nav, `(() => { const c = document.querySelector('#dlg-cidade input'); c.value = 'Santa Cruz, RN'; c.form.requestSubmit(); })()`);
+  await esperar(nav, 'document.querySelectorAll("#dlg-cidade li button").length === 1');
+  await js(nav, 'document.querySelector("#dlg-cidade li button").click()');
+  await esperar(nav, `!document.getElementById("dlg-cidade").open && /Santa Cruz/.test(${sel}.selectedOptions[0].textContent)`);
+  assert.equal(await cidade(), 'Santa Cruz (Rio Grande do Norte, Brasil)');
+  assert.match(await endereco(), /latitude=-6\.23&longitude=-36\.02/);
+  assert.equal(await js(nav, `document.activeElement === ${sel}`), true, 'o painel é refeito, e o foco fica na lista');
+  await clicar(nav, 'btn-desfazer');
+  await js(nav, 'window.__automacoes.escolher("tempo")');
+  assert.equal(await cidade(), 'Recife');
+  await js(nav, `(() => { const s = ${sel}; s.value = [...s.options].find((o) => o.textContent === 'São Paulo').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.match(await endereco(), /latitude=-23\.55&longitude=-46\.63/);
   assert.equal(await js(nav, 'document.getElementById("btn-desfazer").disabled'), false, 'trocar a cidade entra no desfazer');
   // as variáveis do nó do tempo incluem o json
   await js(nav, 'window.__automacoes.escolher("avisar")');
@@ -295,6 +311,7 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   // v0.107.0: ligado, a página oferece ligar junto com o computador; só com o "Sim", e dá para desfazer no "Mais"
   await esperar(nav, '!document.getElementById("faixa-junto").hidden');
   assert.match(await js(nav, 'document.getElementById("faixa-junto").textContent'), /Se o computador reiniciar, as automações param/);
+  assert.deepEqual(await require('./auditoriaPagina').criarSessao(nav).emTodas(), [], 'a página com a faixa passa na auditoria');
   const responder = async (valor) => {
     await esperar(nav, 'document.getElementById("dlg-confirmar").open');
     const texto = await js(nav, 'document.getElementById("dlg-confirmar-texto").textContent');

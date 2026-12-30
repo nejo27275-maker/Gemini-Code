@@ -3417,7 +3417,7 @@ async function main() {
           console.log('  --ultra      pede também uma resposta ao modelo do Ultra (para ver se a sua chave tem cota para ele)');
           console.log('  --notificar  manda uma notificação de teste');
           console.log('  --sem-gerar  não pede resposta nenhuma ao Gemini (só confere a chave e a lista de modelos)');
-          console.log(`  --cidade     a capital da previsão do tempo (padrão: ${T.CIDADE_PADRAO})`);
+          console.log(`  --cidade     a cidade da previsão do tempo, qualquer uma: "Santa Cruz, RN" (padrão: ${T.CIDADE_PADRAO})`);
           process.exitCode = 2;
           return;
         }

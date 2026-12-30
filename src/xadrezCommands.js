@@ -9,6 +9,7 @@
 'use strict';
 
 const fs = require('fs');
+const { trocarArquivo } = require('./trocarArquivo');
 
 const L = (nivel, texto) => ({ nivel, texto });
 const ok = (...linhas) => ({ linhas, codigo: 0 });
@@ -199,7 +200,7 @@ function gravarResolvidos(lista) {
     fs.mkdirSync(require('path').dirname(p), { recursive: true, mode: 0o700 });
     const tmp = `${p}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify([...new Set(lista)].slice(0, 500)), { mode: 0o600 });
-    fs.renameSync(tmp, p);
+    trocarArquivo(tmp, p);
   } catch { /* sem gravar: só não marca */ }
 }
 

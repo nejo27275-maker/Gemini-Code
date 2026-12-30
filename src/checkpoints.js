@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { trocarArquivo } = require('./trocarArquivo');
 const { HOME_DIR } = require('./config');
 
 const CHECKPOINTS_DIR = path.join(HOME_DIR, 'checkpoints');
@@ -92,7 +93,7 @@ function createCheckpoint({ root = process.cwd(), reason = 'manual', label = '' 
     };
     const tmp = path.join(dir, 'manifest.json.tmp');
     fs.writeFileSync(tmp, JSON.stringify(manifest, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, path.join(dir, 'manifest.json'));
+    trocarArquivo(tmp, path.join(dir, 'manifest.json'));
     return manifest;
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -148,7 +149,7 @@ function restoreCheckpoint(id, { yes = false, root = process.cwd() } = {}) {
     const tmp = `${dest}.gemini-code-restore-${process.pid}`;
     fs.copyFileSync(source, tmp);
     fs.chmodSync(tmp, item.mode & 0o777);
-    fs.renameSync(tmp, dest);
+    trocarArquivo(tmp, dest);
     restored++;
   }
   return { id: manifest.id, restored, safetyCheckpointId: safety.id, root: workspace,

@@ -3,7 +3,7 @@
 Um agente que conversa, programa, estuda, cria e cuida do aparelho com você. Roda no navegador, no celular (Termux) e no
 computador (Windows, Mac e Linux), com a sua chave do Gemini, que é grátis.
 
-**Versão atual: 0.113.0** · [o que mudou](CHANGELOG.md) · [abrir o site](https://gemini-code-omega-liard.vercel.app)
+**Versão atual: 0.114.0** · [o que mudou](CHANGELOG.md) · [abrir o site](https://gemini-code-omega-liard.vercel.app)
 
 ![O chat no computador: as conversas do lado, a resposta com lista, fração, fórmula, tabela e código](docs/img/chat-pc.png)
 

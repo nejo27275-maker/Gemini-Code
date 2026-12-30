@@ -1,5 +1,5 @@
 // src/pesquisa/responder.js (v0.112.0) — a ferramenta "pesquisar" do começo ao fim, a mesma no aparelho
-// (src/tools/pesquisaTools.js) e na versão web (src/web/publico/web-servicos.js). Quem chama entrega a rede, a pesquisa do
+// (src/tools/pesquisaTools.js) e na versão web (src/web/publico/web-pesquisa.js). Quem chama entrega a rede, a pesquisa do
 // Google com a chave da pessoa (ou nada), quem procura uma chave dentro do texto e quem pergunta antes, quando é o caso.
 //
 // Quem responde: os números, o tempo, a hora, a versão de um programa e um CEP saem direto da fonte certa (exatos e sem
