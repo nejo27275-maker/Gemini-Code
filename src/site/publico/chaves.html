@@ -25,11 +25,18 @@
   </header>
 
   <main class="principal espera" data-visita>
-    <p class="explica" data-so-web hidden>Na versão web, as chaves ficam cifradas só neste navegador (no cofre do app; com a senha do app, trancadas). Depois de salvas, <strong>não aparecem mais</strong>.</p>
-    <p class="explica" data-so-celular>As chaves ficam guardadas só neste aparelho, num lugar que a IA não lê. Depois de salvas, <strong>não aparecem mais — nem para você</strong>. Para trocar, cole outra por cima.</p>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></span>
+      <div>
+        <p class="capa-titulo">Depois de salva, ninguém mais vê</p>
+        <p class="explica" data-so-web hidden>As chaves ficam cifradas só neste navegador (no cofre do app; com a senha do app, trancadas) e <strong>não aparecem mais</strong>. Para trocar, cole outra por cima.</p>
+        <p class="explica" data-so-celular>As chaves ficam só neste aparelho, num lugar que a IA não lê, e <strong>não aparecem mais, nem para você</strong>. Para trocar, cole outra por cima.</p>
+      </div>
+    </div>
 
+    <div class="com-lado">
     <section class="cartao" aria-labelledby="t-gemini">
-      <h2 id="t-gemini">Gemini (a IA)</h2>
+      <h2 id="t-gemini" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.5 5.3 5.7.7-4.2 4 1.1 5.7-5.1-2.8-5.1 2.8L8 13.5l-4.2-4 5.7-.7z"/></svg>Gemini (a IA)</h2>
       <p id="gemini-estado" class="estado-chave" role="status">Nenhuma chave guardada.</p>
       <form id="form-gemini" class="formulario" novalidate autocomplete="off">
         <label class="campo"><span>A chave (começa com AQ. ou AIza)</span><input id="gemini-chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400"></label>
@@ -39,10 +46,11 @@
       <p class="explica">Grátis em <strong>aistudio.google.com/apikey</strong>. O site confere com o Google antes de guardar; uma chave recusada não fica.</p>
     </section>
 
+    <div class="lado">
     <section class="cartao" aria-labelledby="t-ias">
-      <h2 id="t-ias">Outras IAs (Claude, GPT, DeepSeek e mais)</h2>
+      <h2 id="t-ias" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V16A2.5 2.5 0 0 1 4 13.5zM8.5 8.5h7M8.5 11.7h4.5"/></svg>Outras IAs (Claude, GPT, DeepSeek e mais)</h2>
       <p id="ias-agora" class="estado-chave" role="status">Agora responde: Gemini.</p>
-      <p id="ias-ultra" class="explica">Com o ⚡ Ultra ligado: o mesmo do Normal, pensando no máximo.</p>
+      <p id="ias-ultra" class="explica">Com o Ultra ligado: o mesmo do Normal, pensando no máximo.</p>
       <div class="acoes ias-escolher">
         <button id="ias-quem" class="botao primario" type="button" aria-haspopup="dialog">Escolher quem responde</button>
         <button id="ias-voltar" class="botao" type="button" hidden>Voltar ao de antes</button>
@@ -80,8 +88,10 @@
       <p class="explica" data-so-celular>Cada uma com a <strong>sua</strong> chave, criada no site da empresa (o uso é cobrado pela empresa, na sua conta). O site confere a chave antes de guardar lendo só a lista de modelos (no OpenRouter, os dados da chave), que não gasta crédito; uma chave recusada não fica. <strong>Usar</strong> vale para o site e para o terminal. Fotos, vídeos, músicas com IA e o Meu dia continuam com o Gemini. No terminal: <code>gemini-code ia</code>; no chat do terminal, <code>/ia claude</code> usa o Claude só naquela conversa.</p>
     </section>
 
+    </div>
+
     <section class="cartao" aria-labelledby="t-google">
-      <h2 id="t-google">Google (Gmail, Agenda, Tarefas e Drive)</h2>
+      <h2 id="t-google" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10.5a2.5 2.5 0 0 1 2.5 -2.5zM3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Google (Gmail, Agenda, Tarefas e Drive)</h2>
       <p id="google-estado" class="estado-chave" role="status">Nenhum app do Google guardado.</p>
       <p id="google-no-app" class="explica" hidden>O Google não deixa entrar na conta por dentro de um app como este. Para ver a agenda, as tarefas e os e-mails, abra o Meu dia no Chrome, pelo site do Gemini Code, ou use o gemini-code do Termux.</p>
       <form id="form-google" class="formulario" novalidate autocomplete="off">
@@ -97,7 +107,7 @@
     </section>
 
     <section class="cartao" aria-labelledby="t-projeto" data-so-celular>
-      <h2 id="t-projeto">As chaves deste projeto</h2>
+      <h2 id="t-projeto" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.3 4.8l-2.6 14.4"/></svg>As chaves deste projeto</h2>
       <p id="projeto-estado" class="estado-chave" role="status">…</p>
       <form id="form-projeto" class="formulario" novalidate autocomplete="off" hidden>
         <ul id="projeto-lista" class="projeto-lista" aria-label="As chaves que o projeto lê"></ul>
@@ -110,7 +120,7 @@
     </section>
 
     <section class="cartao" aria-labelledby="t-cofre" data-so-celular>
-      <h2 id="t-cofre">Outras chaves (MongoDB, APIs, bancos)</h2>
+      <h2 id="t-cofre" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.7 4h12.6a2.2 2.2 0 0 1 2.2 2.2v10.6a2.2 2.2 0 0 1 -2.2 2.2h-12.6a2.2 2.2 0 0 1 -2.2 -2.2v-10.6a2.2 2.2 0 0 1 2.2 -2.2zM8.8 11.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M12 8.3V7M12 16v-1.3M15.2 11.5h1.3M7.5 11.5h1.3M6.5 19v2M17.5 19v2"/></svg>Outras chaves (MongoDB, APIs, bancos)</h2>
       <p id="cofre-estado" class="estado-chave" role="status">…</p>
       <ul id="cofre-lista" class="cofre-lista" aria-label="Chaves no cofre" hidden></ul>
       <form id="form-cofre" class="formulario" novalidate autocomplete="off">
@@ -125,7 +135,7 @@
     </section>
 
     <section class="cartao" aria-labelledby="t-testar">
-      <h2 id="t-testar">Testar tudo de verdade</h2>
+      <h2 id="t-testar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20M8 16v-4M12 16V8M16 16v-6"/></svg>Testar tudo de verdade</h2>
       <p class="explica" data-so-web hidden>Confere a chave do Gemini, o Google, a previsão do tempo, as notificações e o espaço deste navegador. Nada muda nas suas contas.</p>
       <p class="explica" data-so-celular>Confere na internet a chave, o modelo, o Google e a previsão do tempo, e no aparelho o Termux:API, as notificações, as rotinas e a mídia. Leva até 1 minuto. Nada muda nas suas contas.</p>
       <form id="form-testar" class="formulario" novalidate>
@@ -136,6 +146,7 @@
       <p id="testar-msg" class="status" role="status" aria-live="polite"></p>
       <ul id="testar-lista" class="resultados" aria-label="Resultado do teste" hidden></ul>
     </section>
+    </div>
   </main>
 </div>
 <script src="/comum.js"></script>

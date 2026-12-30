@@ -11,6 +11,7 @@
   'use strict';
   const G = window.GeminiSite;
   const MN = window.GeminiModelos;
+  const raio = () => { const s = G.icone('M13 2 4 14h7l-1 8 9-12h-7z'); s.classList.add('raio'); return s; };
   const POUCOS = 8; // de quem serve os modelos de todas as empresas, como o OpenRouter (o "Ver todos" abre o resto)
   const DE_UMA_EMPRESA = 40; // v0.109.0: os de uma empresa aparecem todos (só uma lista muito comprida tem o "Ver todos")
   const MUITOS = 60; // com uma IA só, e na busca
@@ -198,7 +199,7 @@
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-controls', 'qr-painel');
         const nome = criar('span', 'qr-aba-modo');
-        if (m === 'ultra') { const raio = criar('span', '', '⚡ '); raio.setAttribute('aria-hidden', 'true'); nome.append(raio); }
+        if (m === 'ultra') nome.append(raio());
         nome.append(document.createTextNode(MODOS[m]));
         const quem = criar('span', 'qr-aba-quem');
         b.append(nome, quem);

@@ -84,12 +84,18 @@
   abas.forEach((x, i) => {
     x.addEventListener('click', () => abrirAba(x));
     x.addEventListener('keydown', (ev) => {
-      const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: abas.length - 1 }[ev.key];
+      const n = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: abas.length - 1 }[ev.key];
       if (n === undefined) return;
       ev.preventDefault();
       abrirAba(abas[(n + abas.length) % abas.length], { foco: true });
     });
   });
+
+  // v0.113.0: no computador, as ferramentas ficam numa coluna do lado (as setas para cima e para baixo trocam)
+  const emColuna = window.matchMedia('(min-width: 1000px)');
+  const orientar = () => $('abas').setAttribute('aria-orientation', emColuna.matches ? 'vertical' : 'horizontal');
+  emColuna.addEventListener('change', orientar);
+  orientar();
 
   // ---- é golpe? ---------------------------------------------------------------------------------------------------------
   function mostrarSinais(caixa, r, conclusao) {

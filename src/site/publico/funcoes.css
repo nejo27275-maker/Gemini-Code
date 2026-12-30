@@ -5,6 +5,7 @@
 .busca-lupa { position: absolute; left: 14px; top: 50%; width: 20px; height: 20px; margin-top: -10px; fill: none; stroke: var(--texto-2); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .busca > input[type="search"] { width: 100%; min-height: 48px; border-radius: 16px; padding: 10px 14px 10px 44px; box-shadow: var(--sombra); }
 .categorias { display: grid; gap: 14px; margin-top: 8px; }
+@media (min-width: 1000px) { .principal { max-width: 1080px; } }
 .categoria { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio-cartao); box-shadow: var(--sombra); overflow: hidden; }
 .categoria > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; font-weight: 700; font-size: 17px; }
 .categoria > summary::-webkit-details-marker { display: none; }

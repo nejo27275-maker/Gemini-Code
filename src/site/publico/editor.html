@@ -24,13 +24,24 @@
   </header>
 
   <main class="principal">
-    <p class="explica" data-so-celular>No celular, peça no chat: a ferramenta de vídeo do gemini-code corta, legenda e junta com o ffmpeg. Este editor é da versão web.</p>
-    <p class="explica">Corte um trecho, ajuste o som e ponha legendas. O arquivo fica no seu aparelho: só o som do trecho vai para o Gemini quando você toca em "Legendar com IA".</p>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.4 6.5a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M3.4 17.5a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M8.1 8 20 17.5M8.1 16 20 6.5"/></svg></span>
+      <div>
+        <p class="capa-titulo">Corte, ajuste o som e ponha legendas</p>
+        <p class="explica">O arquivo fica no seu aparelho: só o som do trecho vai para o Gemini, e só quando você toca em "Legendar com IA".</p>
+        <p class="explica" data-so-celular>No celular, peça no chat: a ferramenta de vídeo do gemini-code corta, legenda e junta com o ffmpeg. Este editor é da versão web.</p>
+      </div>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite">Escolha um vídeo ou um áudio.</p>
 
+    <div class="com-lado editor">
     <section class="cartao" aria-labelledby="t-arquivo">
-      <h2 id="t-arquivo">O arquivo</h2>
-      <label class="botao primario escolher"><input id="arquivo" type="file" accept="video/*,audio/*" class="sr"> <span>Escolher vídeo ou áudio</span></label>
+      <h2 id="t-arquivo" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5zM8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/></svg>O arquivo</h2>
+      <label id="soltar" class="soltar">
+        <input id="arquivo" type="file" accept="video/*,audio/*" class="sr">
+        <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5.5 5.5h8a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1 -2.5 2.5h-8a2.5 2.5 0 0 1 -2.5 -2.5v-8a2.5 2.5 0 0 1 2.5 -2.5zM16 10.5l5-2.8v8.6l-5-2.8"/></svg></span>
+        <span><strong id="soltar-nome">Escolher vídeo ou áudio</strong> <span class="so-mouse">ou solte o arquivo aqui</span></span>
+      </label>
       <p id="info" class="explica"></p>
       <div id="previa-caixa" class="previa-caixa" hidden>
         <video id="previa-video" class="previa" controls playsinline hidden></video>
@@ -39,8 +50,9 @@
       </div>
     </section>
 
+    <div class="lado">
     <section id="secao-trecho" class="cartao" aria-labelledby="t-trecho" hidden>
-      <h2 id="t-trecho">O trecho</h2>
+      <h2 id="t-trecho" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 6.5a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M3.4 17.5a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M8.1 8 20 17.5M8.1 16 20 6.5"/></svg>O trecho</h2>
       <div class="linha">
         <label class="campo curto"><span>Início</span><input id="inicio" type="text" inputmode="decimal" value="0:00,0" autocomplete="off"></label>
         <button id="btn-inicio-aqui" class="botao" type="button">Marcar o início aqui</button>
@@ -55,7 +67,7 @@
     </section>
 
     <section id="secao-legendas" class="cartao" aria-labelledby="t-legendas" hidden>
-      <h2 id="t-legendas">As legendas</h2>
+      <h2 id="t-legendas" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6"/></svg>As legendas</h2>
       <p class="explica">No formato SRT (o número, o tempo "00:00:01,000 --> 00:00:03,500" e o texto). Toque em "Legendar com IA" para o Gemini escrever pelo som do trecho (até 6 minutos por vez), ou cole as suas.</p>
       <textarea id="srt" rows="8" spellcheck="true" maxlength="200000" aria-label="As legendas, no formato SRT"></textarea>
       <div class="acoes">
@@ -67,7 +79,7 @@
     </section>
 
     <section id="secao-salvar" class="cartao" aria-labelledby="t-salvar" hidden>
-      <h2 id="t-salvar">Salvar</h2>
+      <h2 id="t-salvar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.3h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.8 13.4l2.2 2.2 2.2-2.2"/></svg>Salvar</h2>
       <div class="acoes">
         <button id="btn-cortar-audio" class="botao primario" type="button">Salvar o som do trecho (WAV)</button>
         <button id="btn-cortar-video" class="botao primario" type="button" hidden>Salvar o vídeo do trecho (WebM)</button>
@@ -77,6 +89,8 @@
       <p class="explica pequeno">O vídeo é gravado pelo próprio navegador enquanto o trecho toca (leva o tempo do trecho) e sai em WebM. O som sai na hora, em WAV.</p>
       <a id="baixar" class="botao" hidden>Baixar</a>
     </section>
+    </div>
+    </div>
   </main>
 </div>
 <script src="/comum.js"></script>

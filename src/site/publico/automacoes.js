@@ -161,12 +161,16 @@
     status(sujo ? 'Mudanças não salvas' : '');
     if (fluxo.id) $('sel-fluxo').value = fluxo.id;
   }
+  // v0.113.0: um desenho para cada modelo (o que não tem o seu leva o das automações)
+  const DESENHO_DO_MODELO = Object.freeze({ 'versiculo-manha': 'biblia', 'resumo-dia': 'agenda', 'site-fora': 'site', 'downloads-antivirus': 'escudo', 'resumo-agente': 'pastabaixar', agua: 'sino', chuva: 'tempo', 'tempo-manha': 'tempo', depois: 'relogio' });
   function montarModelos() {
     for (const ul of [$('lista-modelos'), $('lista-modelos-vazio')]) {
       ul.textContent = '';
       for (const m of est.modelos) {
+        const desenho = Object.prototype.hasOwnProperty.call(DESENHO_DO_MODELO, m.id) ? DESENHO_DO_MODELO[m.id] : 'fluxo';
         ul.append(h('li', {}, h('button', { type: 'button', onclick: () => { $('dlg-nova').close(); usarModelo(m); } },
-          h('span', { class: 'nome-modelo', texto: m.nome }), h('span', { class: 'desc', texto: m.descricao || '' }))));
+          window.DesenhosNucleo.ladrilho(desenho, document),
+          h('span', { class: 'textos' }, h('span', { class: 'nome-modelo', texto: m.nome }), h('span', { class: 'desc', texto: m.descricao || '' })))));
       }
     }
   }

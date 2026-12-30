@@ -24,32 +24,38 @@
   </header>
 
   <main class="principal">
+    <!-- v0.105.0: na versão web, cada plugin abre na página dele; os que mexem no aparelho ficam no gemini-code instalado -->
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg></span>
+      <div>
+        <p class="capa-titulo">Ligue só o que você usa</p>
+        <p class="explica" data-so-web hidden>Na versão web, cada plugin abre na página dele ou no chat (toque em Abrir). Os que mexem no aparelho (câmera, USB, comandos, antivírus) funcionam no gemini-code do celular ou do computador.</p>
+        <p class="explica" data-so-celular>Ligadas aqui, as ferramentas entram no chat comum (os aliados têm as suas). Cada uso que mexe em algo continua perguntando antes. As marcadas com <span class="selo-sensivel">sensível</span> pedem um "sim" a mais para ligar.</p>
+      </div>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <section class="secao" aria-labelledby="t-ferramentas">
-      <h2 id="t-ferramentas">Ferramentas extras</h2>
-      <!-- v0.105.0: na versão web, cada plugin abre na página dele; os que mexem no aparelho ficam no gemini-code instalado -->
-      <p class="explica" data-so-web hidden>Na versão web, cada plugin abre na página dele ou no chat (toque em Abrir). Os que mexem no aparelho (câmera, USB, comandos, antivírus) funcionam no gemini-code do celular ou do computador.</p>
-      <p class="explica" data-so-celular>Ligadas aqui, entram no chat comum (os aliados têm as suas). Cada uso que mexe em algo continua perguntando antes. As marcadas com <span class="selo-sensivel">sensível</span> pedem um "sim" a mais para ligar.</p>
+      <h2 id="t-ferramentas" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Ferramentas extras</h2>
       <ul id="lista-plugins" class="grade"></ul>
     </section>
 
     <section class="secao" aria-labelledby="t-aliados" data-so-celular>
-      <h2 id="t-aliados">Aliados</h2>
+      <h2 id="t-aliados" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 5.4a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.1.8 3.5 2.9 3.5 5.4"/></svg>Aliados</h2>
       <p class="explica">Assistentes com instruções, ferramentas e memória próprias (como os GPTs). Crie no terminal: <code>gemini-code aliados criar</code>.</p>
       <ul id="lista-aliados" class="grade"></ul>
       <p id="aliados-vazio" class="vazio" hidden>Nenhum aliado ainda.</p>
     </section>
 
     <section class="secao" aria-labelledby="t-conectores" data-so-celular>
-      <h2 id="t-conectores">Conectores (MCP)</h2>
+      <h2 id="t-conectores" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.8 5.5a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0M3.8 12a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0M14.8 18.5a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0M8.9 10.7l6.3-3.8M8.9 13.3l6.3 3.8"/></svg>Conectores (MCP)</h2>
       <p class="explica">Servidores que dão ferramentas novas à IA. Para adicionar ou tirar: <code>gemini-code mcp</code> no terminal.</p>
       <ul id="lista-conectores" class="linhas"></ul>
       <p id="conectores-vazio" class="vazio" hidden>Nenhum conector configurado.</p>
     </section>
 
     <section class="secao" aria-labelledby="t-skills" data-so-celular>
-      <h2 id="t-skills">Skills</h2>
+      <h2 id="t-skills" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.7v13.6c3.5-.2 6.5.3 8.5 1.9 2-1.6 5-2.1 8.5-1.9V4.7C17 4.5 14 5 12 6.5zM12 6.5v13.7"/></svg>Skills</h2>
       <p class="explica">Instruções que a IA lê quando o assunto pede (pasta <code>~/.gemini-code/skills</code>).</p>
       <ul id="lista-skills" class="linhas"></ul>
       <p id="skills-vazio" class="vazio" hidden>Nenhuma skill instalada.</p>

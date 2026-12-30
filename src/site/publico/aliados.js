@@ -5,6 +5,7 @@
   'use strict';
 
   const G = window.GeminiSite;
+  const D = window.DesenhosNucleo;
   const $ = (id) => document.getElementById(id);
   const token = G ? G.lerToken() : '';
   const api = G && token ? G.criarApi(token) : null;
@@ -77,14 +78,20 @@
     li.append(acoes);
     return li;
   }
+  // v0.113.0: cada pronto com o desenho e o nome como se lê (o nome do aliado continua o simples: é o que vai no comando)
+  const COMO_SE_LE = Object.freeze({ professor: ['Professor', 'capelo'], treinador: ['Treinador', 'bola'], biblia: ['Bíblia', 'biblia'], xadrez: ['Xadrez', 'xadrez'], designer: ['Designer', 'pincel'], secretaria: ['Secretaria', 'telefone'], redes: ['Redes sociais', 'redes'], desafios: ['Desafios', 'trofeu'], saude: ['Saúde', 'medicina'], guardiao: ['Guardião', 'escudo'], analista: ['Analista', 'lupachave'], gamer: ['Gamer', 'jogo'] });
   function itemDoPronto(p) {
-    const li = criar('li', 'nota');
-    li.append(criar('p', 'nota-texto', p.nome), criar('p', 'nota-detalhe', p.descricao));
-    const acoes = criar('div', 'nota-acoes');
-    acoes.append(acaoDe('Criar', async (ev) => {
-      if (await fazer(() => chamar('pronto', { nome: p.nome }), `Pronto: ${p.nome} está nos seus aliados.`, ev.currentTarget)) await carregar({ manter: true });
-    }, p.nome));
-    li.append(acoes);
+    const [nome, desenho] = Object.prototype.hasOwnProperty.call(COMO_SE_LE, p.nome) ? COMO_SE_LE[p.nome] : [p.nome, 'aliados'];
+    const li = criar('li', 'nota pronto');
+    const textos = criar('div', 'pronto-textos');
+    textos.append(criar('p', 'nota-texto', nome), criar('p', 'nota-detalhe', p.descricao));
+    const b = criar('button', 'botao', 'Criar');
+    b.type = 'button';
+    b.setAttribute('aria-label', `Criar: ${nome}`);
+    b.addEventListener('click', async () => {
+      if (await fazer(() => chamar('pronto', { nome: p.nome }), `Pronto: ${p.nome} está nos seus aliados.`, b)) await carregar({ manter: true });
+    });
+    li.append(D.ladrilho(desenho, document), textos, b);
     return li;
   }
   const NOMES_PRESETS = Object.freeze({ conversa: 'Só conversa', leitura: 'Ler arquivos', pesquisa: 'Pesquisar na internet', midia: 'Imagens e mídia', completo: 'Tudo o que o chat pode', tv: 'TV', saude: 'Saúde', compras: 'Compras', redes: 'Redes sociais', computador: 'Computador', central: 'Central (tudo do aparelho)', desafios: 'Desafios', futebol: 'Futebol', telefone: 'Telefone', secretaria: 'Secretária', jogo: 'Video game', reversa: 'Análise de arquivos', protecao: 'Proteção', design: 'Design', xadrez: 'Xadrez', biblia: 'Bíblia', estudo: 'Estudo' });

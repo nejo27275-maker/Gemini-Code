@@ -302,8 +302,9 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(MelEsc.ESCRITA), 'a regra da escrita vai junto');
   const antesDaCorrecao = (await pedidos(nav)).length;
   const falasAntes = (await respostas(nav)).length;
+  assert.equal(await js(nav, 'document.getElementById("btn-corrigir").hidden'), true, 'sem texto, não há o que corrigir');
   await js(nav, "window.__melhoras.push({ texto: 'Olá, tudo bem?' }); (() => { const t = document.getElementById('texto'); t.value = 'ola tudo bem'; t.dispatchEvent(new Event('input', { bubbles: true })); })()");
-  assert.equal(await js(nav, 'document.getElementById("barra-escrita").hidden'), false, 'a barra aparece com texto na caixa');
+  assert.equal(await js(nav, 'document.getElementById("btn-corrigir").hidden'), false, 'o botão aparece com texto na caixa');
   assert.deepEqual(await js(nav, '[document.getElementById("texto").spellcheck, document.getElementById("texto").maxLength]'), [true, -1], 'o corretor do teclado ligado e nada cortado');
   await clicar(nav, 'btn-corrigir');
   await esperar(nav, 'document.getElementById("texto").value === "Olá, tudo bem?"');
@@ -2705,7 +2706,8 @@ test('versão web: a escrita e a resposta (v0.107.0) — a conexão abre ao escr
   await fila(nav, { sse: [LONGA], uso: { promptTokenCount: 900, cachedContentTokenCount: 100, candidatesTokenCount: 50, thoughtsTokenCount: 10, totalTokenCount: 960 } });
   await js(nav, 'document.getElementById("form").requestSubmit()');
   await esperar(nav, `${PRONTO} && document.querySelector(".tempo:not([hidden])")`);
-  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".tempo-detalhe p")].map((p) => p.textContent)'), ['Quem respondeu: gemini-3.6-flash.', 'Tokens: 900 de entrada (100 do cache, mais baratos) e 60 de saída (10 pensando).']);
+  assert.match(await js(nav, 'document.querySelector(".tempo-detalhe .tempo-so-aqui").textContent'), /^1ª palavra em \d+,\d s\.$/); // v0.113.0: só no celular (a linha de fora, lá, mostra só o total)
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".tempo-detalhe p:not(.tempo-so-aqui)")].map((p) => p.textContent)'), ['Quem respondeu: gemini-3.6-flash.', 'Tokens: 900 de entrada (100 do cache, mais baratos) e 60 de saída (10 pensando).']);
   const [primeiro] = await js(nav, 'window.__pedidos.filter((p) => p.url.includes(":streamGenerateContent")).map((p) => ({ cache: p.cache, sistema: p.corpo.systemInstruction.parts[0].text }))');
   assert.equal(primeiro.cache, '', 'sem "no-store": com ele, o navegador pedia a permissão do Google de novo a cada mensagem');
   assert.match(primeiro.sistema, /Comece pela resposta, em uma ou duas frases/);

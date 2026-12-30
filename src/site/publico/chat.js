@@ -29,6 +29,12 @@
   G.registrarApp(); // v0.59.0: o site como app instalável
   const api = G.criarApi(token);
   const $ = (id) => document.getElementById(id);
+  // os desenhos das ações de uma resposta (o som é o mesmo do desenhos-nucleo.js)
+  const TRACOS = Object.freeze({
+    copiar: 'M10.5 8h8A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 9 18.5v-9A1.5 1.5 0 0 1 10.5 8zM15 8V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H9',
+    ouvir: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.8 6.7a7.5 7.5 0 0 1 0 10.6',
+    reagir: 'M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0M9 9.8v.6M15 9.8v.6M8.4 14a4.4 4.4 0 0 0 7.2 0',
+  });
   const app = $('app');
   const elConversa = $('conversa');
   const elLista = $('mensagens');
@@ -65,6 +71,7 @@
   const elQuem = $('btn-quem'); // v0.107.0: quem responde (o modelo do Normal ou o do Ultra)
   const elQuemNome = $('quem-nome');
   const elQuemRaio = $('quem-raio');
+  const elCorrigir = $('btn-corrigir');
   const elResposta = $('sel-resposta'); // v0.107.0: o tamanho das respostas (curta, na medida ou completa)
   const RE = window.GeminiResposta; // v0.107.0: o núcleo da resposta (o que pedir em seguida, os tempos e os tokens)
   // v0.105.0: o modo da conversa (medicina, cyber)
@@ -218,19 +225,24 @@
     seguindo.hidden = true;
     const acoes = criar('div', 'acoes-msg');
     acoes.hidden = true;
-    const copiar = criar('button', 'acao', 'Copiar resposta');
-    copiar.type = 'button';
+    // v0.113.0: cada ação com o desenho dela; no celular, só o desenho (o nome continua para quem ouve a tela)
+    const acao = (classe, traco, nome) => {
+      const b = criar('button', `acao${classe}`);
+      b.type = 'button';
+      b.title = nome;
+      b.append(G.icone(traco), criar('span', 'rotulo', nome));
+      return b;
+    };
+    const copiar = acao('', TRACOS.copiar, 'Copiar resposta');
     acoes.append(copiar);
     // v0.53.0: ouvir a resposta em voz alta (a síntese do navegador)
-    const ouvir = G.podeFalar() ? criar('button', 'acao acao-ouvir', 'Ouvir') : null;
+    const ouvir = G.podeFalar() ? acao(' acao-ouvir', TRACOS.ouvir, 'Ouvir') : null;
     if (ouvir) {
-      ouvir.type = 'button';
       ouvir.setAttribute('aria-pressed', 'false');
       acoes.append(ouvir);
     }
     // v0.99.0: reagir à resposta (como no WhatsApp): o emoji fica embaixo dela, guardado só neste navegador
-    const reagir = criar('button', 'acao acao-reagir', 'Reagir');
-    reagir.type = 'button';
+    const reagir = acao(' acao-reagir', TRACOS.reagir, 'Reagir');
     reagir.setAttribute('aria-haspopup', 'dialog');
     if (BI) acoes.append(reagir);
     // quanto demorou (a 1ª palavra e o total, v0.105.0); aberto, quem respondeu e os tokens
@@ -344,10 +356,13 @@
       demorou({ inicio, primeira, fim, uso = null }) {
         const t = RE.tempoDaResposta({ inicio, primeira, fim });
         if (!t || !texto) return;
-        tempoTitulo.textContent = t;
+        // no celular, só o total: a linha das ações cabe numa só (a 1ª palavra está nos detalhes)
+        const [primeiraParte, total] = t.split(' · ');
+        tempoTitulo.replaceChildren(...(total ? [criar('span', 'tempo-primeira', `${primeiraParte} · `), criar('span', '', total)] : [criar('span', '', t)]));
         tempoTitulo.title = 'Quanto demorou esta resposta (toque para ver quem respondeu e os tokens)';
         const linhas = RE.detalhes(uso);
         tempoDetalhe.replaceChildren(...(linhas.length ? linhas : ['Quem respondeu não informou os tokens.']).map((l) => criar('p', '', l)));
+        if (total) tempoDetalhe.prepend(criar('p', 'tempo-so-aqui', `${primeiraParte}.`));
         tempo.hidden = false;
       },
       /** v0.52.0: modo até terminar — ele parou sem terminar e segue sozinho. */
@@ -589,7 +604,7 @@
     encerrada = Boolean(sim);
     if (encerrada) tirarSeguir();
     elTexto.disabled = encerrada;
-    $('btn-corrigir').disabled = encerrada;
+    elCorrigir.disabled = encerrada;
     elAnexar.disabled = encerrada;
     elMic.disabled = encerrada;
     elConselho.disabled = encerrada || ocupado;
@@ -925,7 +940,7 @@
     elLista.replaceChildren();
     aviso('Abra o endereço completo que o terminal mostrou (com #t=...). A chave muda a cada vez que o modo site é aberto.', 'msg-alerta');
     elTexto.disabled = true;
-    $('btn-corrigir').disabled = true;
+    elCorrigir.disabled = true;
     elEnviar.disabled = true;
     elNova.disabled = true;
     elAnexar.disabled = true;
@@ -1528,13 +1543,13 @@
     soltarBotaoDaFala();
     if (!botao) return;
     botao.setAttribute('aria-pressed', 'true');
-    botao.textContent = 'Parar de ouvir';
+    G.rotular(botao, 'Parar de ouvir');
     botaoFalando = botao;
   }
   function soltarBotaoDaFala() {
     if (!botaoFalando) return;
     botaoFalando.setAttribute('aria-pressed', 'false');
-    botaoFalando.textContent = 'Ouvir';
+    G.rotular(botaoFalando, 'Ouvir');
     botaoFalando = null;
   }
   function pararDeFalar() {
@@ -2064,6 +2079,8 @@
     elTexto.style.height = 'auto';
     elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
     const n = elTexto.value.length;
+    // v0.113.0: "Corrigir" aparece quando há o que corrigir, dentro da caixa (nada sai do lugar)
+    elCorrigir.hidden = !/\p{L}{2}/u.test(elTexto.value);
     elConta.hidden = n < MAX_MENSAGEM * 0.8;
     if (!elConta.hidden) {
       elConta.dataset.passou = String(n > MAX_MENSAGEM);
@@ -2175,7 +2192,7 @@
     if (t) enviar(t);
   }
   elDepois.addEventListener('click', () => { porNaFila(); elTexto.focus(); });
-  const correcao = G.corretor({ api, campo: elTexto, botao: $('btn-corrigir'), faixa: $('escrita-faixa'), anunciar, aoFaltarChave: () => pedirChave('Para corrigir a escrita, cole a sua chave do Gemini') });
+  const correcao = G.corretor({ api, campo: elTexto, botao: elCorrigir, faixa: $('escrita-faixa'), anunciar, aoFaltarChave: () => pedirChave('Para corrigir a escrita, cole a sua chave do Gemini') });
   elTexto.enterKeyHint = ponteiroFino ? 'send' : 'enter';
   // v0.105.0: autocomplete slash — só completa o texto; nunca executa ações do aparelho no navegador.
   let comandosAtuais = [];
@@ -2548,6 +2565,10 @@
   const elPrincipal = document.querySelector('.principal');
   let conversaAtual = null; // { id, titulo } (null: uma conversa nova, ainda não guardada)
   let conversasVistas = [];
+  const POUCAS_CONVERSAS = 5;
+  const elFuncoes = $('menu-funcoes');
+  let mexeuNasFuncoes = false;
+  elFuncoes.querySelector('summary').addEventListener('click', () => { mexeuNasFuncoes = true; });
 
   function atualizarTitulo() {
     if (avisoNoTitulo) return; // "A resposta está pronta" fica até a pessoa voltar
@@ -2563,7 +2584,13 @@
       // foco lá dentro, ele volta ao botão Conversas (não se perde no fim da página)
       const focoDentro = elLateral.contains(document.activeElement);
       elPrincipal.inert = sim;
-      if (sim) { carregarConversas(); elBusca.focus({ preventScroll: true }); } else if (focoDentro) elBtnConversas.focus({ preventScroll: true });
+      if (sim) {
+        // v0.113.0: com poucas conversas sobra espaço na gaveta: as funções já vêm abertas embaixo (quem abriu ou fechou
+        // por conta própria fica com a escolha dele)
+        if (!mexeuNasFuncoes) elFuncoes.open = conversasVistas.length <= POUCAS_CONVERSAS;
+        carregarConversas();
+        elBusca.focus({ preventScroll: true });
+      } else if (focoDentro) elBtnConversas.focus({ preventScroll: true });
       return;
     }
     const fechar = abrir !== undefined ? !abrir : app.dataset.lateral !== 'fechada';

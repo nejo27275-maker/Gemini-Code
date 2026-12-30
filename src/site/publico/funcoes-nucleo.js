@@ -162,6 +162,7 @@
           pagina('Plugins', 'Ferramentas extras, conectores e skills', '/plugins'),
           pagina('O que eu aprendi', 'O que a IA anotou sozinha com você: ver, corrigir, mandar estudar um assunto, apagar', '/aprendizado'), // v0.107.0
           pagina('Aparelho', 'Ligar o site ao gemini-code do seu computador ou celular', '/aparelho', { soWeb: true }),
+          pagina('Central', 'O que fica no servidor do site: o Google ligado sem refazer e as suas ideias de automação', '/central', { soWeb: true }), // v0.113.0
         ] },
         { nome: 'No seu aparelho', funcoes: [
           pedido('Comandos e arquivos', 'Rodar um comando, ler, editar e buscar nos arquivos', 'No meu computador, ', { soWeb: true, ponte: true }),
@@ -197,7 +198,7 @@
     Academia: 'halter', Futebol: 'bola', 'Por tempo': 'relogio', 'Treino pela conversa': 'conversa', 'Prancheta tática': 'prancheta', 'Ler e ouvir': 'biblia',
     'Meu dia': 'agenda', Agenda: 'contatos', 'WhatsApp, SMS, e-mail e ligação': 'mensagem', Automações: 'fluxo', Câmeras: 'camera',
     'É golpe?': 'alerta', 'Senha forte': 'cadeado', 'Cofre de arquivos': 'cofre',
-    Chaves: 'chave', 'Chave e senha': 'chave', Ajustes: 'engrenagem', Plugins: 'tomada', 'O que eu aprendi': 'lampada', Aparelho: 'aparelho',
+    Chaves: 'chave', 'Chave e senha': 'chave', Ajustes: 'engrenagem', Plugins: 'tomada', 'O que eu aprendi': 'lampada', Aparelho: 'aparelho', Central: 'servidor',
     'Comandos e arquivos': 'terminal', 'Celular e TV (adb)': 'tv', 'Telefone e SMS': 'telefone', 'Proteção e antivírus': 'escudo', 'Saúde no aparelho': 'medicina',
     'Lista de compras': 'carrinho', Desafios: 'trofeu', 'Voz da IA (WAV)': 'som', 'Procurar segredos': 'lupachave', 'Olhar por dentro de um arquivo': 'raiox',
   });

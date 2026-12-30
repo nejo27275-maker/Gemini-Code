@@ -4,6 +4,18 @@
 .abas .filtro[aria-selected="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 /* no computador, a roda do mouse não corre para o lado: as abas que não cabem descem para a linha de baixo */
 @media (min-width: 700px) { .abas { flex-wrap: wrap; overflow-x: visible; } }
+.abas .filtro { display: inline-flex; align-items: center; gap: 7px; }
+.abas .filtro > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* v0.113.0: no computador, a bancada: as ferramentas numa coluna, a escolhida do lado */
+@media (min-width: 1000px) {
+  .principal { max-width: 1060px; }
+  .bancada { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .bancada > .abas { position: sticky; top: 78px; flex-direction: column; flex-wrap: nowrap; gap: 2px; margin: 0; padding: 8px; border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: var(--superficie); box-shadow: var(--sombra); }
+  .bancada > .abas .filtro { width: 100%; gap: 10px; border-color: transparent; border-radius: 11px; font-weight: 600; text-align: left; }
+  .bancada > .abas .filtro:not([aria-selected="true"]):hover { background: var(--superficie-2); }
+  .bancada-mesa { min-width: 0; }
+  .bancada-mesa > .cartao { margin-top: 0; padding: 20px 22px; }
+}
 .campos .marcar { display: flex; align-items: center; gap: 8px; color: var(--texto); }
 .campos .marcar input, .campos input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; padding: 0; flex: 0 0 auto; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; }

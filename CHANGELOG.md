@@ -1,3 +1,28 @@
+## 0.113.0 — todas as páginas com a cara nova
+
+**Cada página diz logo o que é** (o site do celular e do computador, a versão web e o app)
+
+- **Uma capa no alto,** com o desenho da página, para que ela serve e o que acontece com os seus dados: Aliados, Aparelho, Aprendizado,
+  Arquivos, Câmeras, Central, Chaves, Editor, Minha voz, Oficina, Plugins e Criar site.
+- **Um desenho em cada seção,** e os passos numerados onde há passos. Os textos longos viraram um "saiba mais" que abre com um toque.
+- **No computador, duas colunas:** o que você usa junto fica lado a lado, em vez de uma tira estreita no meio da tela.
+
+**O chat**
+
+- **As ações da resposta viraram desenhos no celular:** copiar, ouvir, reagir e o tempo cabem numa linha só. No computador, o nome continua ao lado.
+- **"Corrigir" mora dentro da caixa** e só aparece quando há texto para corrigir.
+- **A gaveta já abre com as funções** enquanto você tem poucas conversas. Se você fechar, ela fica fechada.
+
+**Mais fácil de usar**
+
+- **Solte o arquivo:** no computador, arraste um vídeo ou um áudio até o Editor, ou qualquer arquivo até Arquivos. Solto fora do lugar, nada acontece
+  (antes, o navegador abria o arquivo no lugar da página).
+- **Criar site começa com seis ideias prontas** (padaria, portfólio, convite, joguinho, calculadora, lista). A ideia vai para o campo e espera você:
+  nada é mandado sozinho, e o que você já escreveu fica.
+- **Os aliados prontos em cartões,** cada um com o seu desenho e o nome como se lê.
+- **A Oficina no computador** tem as ferramentas numa coluna do lado, e as setas do teclado trocam entre elas.
+- **O Editor no computador** mantém o vídeo à vista enquanto você mexe nos ajustes.
+
 ## 0.112.0 — um visual novo, a IA que pesquisa na internet, e um agente que confere o próprio trabalho
 
 **O visual novo** (o site do celular e do computador, a versão web e o app)

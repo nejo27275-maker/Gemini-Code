@@ -56,6 +56,13 @@ pre code { background: none; padding: 0; }
 .compor { display: grid; gap: 8px; position: sticky; bottom: 0; background: var(--fundo); padding: 8px 0 max(8px, env(safe-area-inset-bottom)); }
 .compor textarea, .compor input, .linha input { width: 100%; border: 1px solid var(--borda); background: var(--superficie); border-radius: 12px; padding: 10px 12px; resize: vertical; min-height: 44px; }
 .linha-compor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* v0.113.0: as ideias para começar um site */
+.ideias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; margin: 14px 0 8px; }
+@media (min-width: 700px) { .ideias { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ideias-titulo { grid-column: 1 / -1; margin: 0; font-weight: 600; }
+.ideia { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); box-shadow: var(--sombra); text-align: left; font-weight: 600; }
+.ideia:hover { border-color: var(--acento); }
+.ideia svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--acento); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .linha-compor .botao.primario { margin-left: auto; }
 .compor.linha, .linha { display: flex; gap: 8px; align-items: center; position: static; }
 .ultra { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ultra); border: 1px solid var(--ultra); border-radius: 999px; padding: 4px 12px; cursor: pointer; }

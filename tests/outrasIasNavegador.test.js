@@ -150,7 +150,7 @@ test('a página Chaves no navegador: Outras IAs guarda a chave conferida (o camp
   await esperar(nav, 'document.querySelector(".qr-msg").textContent === "Pronto: no Ultra responde Claude Opus 5.5."');
   assert.equal(config.loadConfig().modeloUltra, 'claude:claude-opus-5-5');
   await js(nav, 'document.querySelector(".qr-fechar").click()');
-  assert.equal(await texto(nav, 'ias-ultra'), 'Com o ⚡ Ultra ligado: Claude Opus 5.5.');
+  assert.equal(await texto(nav, 'ias-ultra'), 'Com o Ultra ligado: Claude Opus 5.5.');
   config.saveConfig({ modeloUltra: undefined });
 
   // Voltar ao de antes: o automático de novo

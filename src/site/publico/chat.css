@@ -187,18 +187,23 @@ button.link-lateral:hover { background: var(--superficie); }
   border-radius: 999px; padding: 2px 10px; font-family: var(--mono);
 }
 .ferramenta::before { content: "⚙ "; }
-.acoes-msg { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+/* v0.113.0: cada ação com o desenho dela, tudo numa linha: no celular, só o desenho e o tempo no fim */
+.acoes-msg { margin: 6px 0 0 -8px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .acao {
-  border: 1px solid transparent; background: transparent; color: var(--texto-2); border-radius: 8px; padding: 3px 8px; font-size: 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border: 0; background: transparent; color: var(--texto-2);
+  border-radius: 10px; padding: 4px 8px; font-size: 13px;
 }
-.acao:hover { background: var(--superficie-2); border-color: var(--borda); }
+.acao svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.acao:hover { background: var(--superficie-2); color: var(--texto); }
 /* v0.105.0: o tempo medido embaixo da resposta (discreto; aberto, os detalhes numa linha só deles) e, v0.107.0, o que
    pedir em seguida com um toque */
-.tempo { min-width: 0; font-size: 12px; color: var(--texto-2); }
+.tempo { min-width: 0; font-size: 12.5px; color: var(--texto-2); }
 .tempo[open] { flex: 1 1 100%; }
-.tempo summary { width: fit-content; min-height: 26px; display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.tempo summary { width: fit-content; display: flex; align-items: center; gap: 0; cursor: pointer; list-style: none; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tempo-primeira { white-space: pre; }
+.tempo-so-aqui { display: none; }
 .tempo summary::-webkit-details-marker { display: none; }
-.tempo summary::after { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); }
+.tempo summary::after { content: ""; width: 5px; height: 5px; margin-left: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); }
 .tempo[open] summary::after { transform: translateY(1px) rotate(225deg); }
 .tempo-detalhe { padding: 2px 8px 0; }
 .tempo-detalhe p { margin: 0 0 2px; overflow-wrap: anywhere; }
@@ -391,17 +396,16 @@ button.link-lateral:hover { background: var(--superficie); }
 /* no celular estreito, a caixa ganha espaço para o texto (os botões continuam com 36 px) */
 @media (max-width: 360px) { .caixa { gap: 4px; padding-left: 12px; } }
 
-/* ---- v0.105.0 e v0.107.0: escrever — "Corrigir a escrita" (a barra logo acima da caixa), o que mudou com o "Desfazer",
-   a fila do que vai em seguida e o contador perto do limite ---- */
-.barra-escrita { max-width: var(--largura); margin: 0 auto 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.botao-escrita {
-  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; min-height: 28px; padding: 3px 12px;
-  border-radius: 999px; background: var(--superficie); border: 1px solid var(--borda); color: var(--texto-2);
+/* ---- v0.105.0 e v0.107.0: escrever — "Corrigir" (v0.113.0: dentro da caixa, e só quando há texto: nada sai do lugar), o
+   que mudou com o "Desfazer", a fila do que vai em seguida e o contador perto do limite ---- */
+.corrigir {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 4px 13px 4px 10px; border: 0; border-radius: 999px;
+  background: var(--acento-fraco); color: var(--acento); font-size: 13.5px; font-weight: 600;
 }
-.botao-escrita svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.botao-escrita:hover:not(:disabled) { border-color: var(--acento); color: var(--texto); }
-.botao-escrita:disabled { opacity: 0.6; cursor: default; }
-.botao-escrita[aria-busy="true"] { cursor: progress; color: var(--acento); animation: corrigindo 1s ease-in-out infinite; }
+.corrigir svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.corrigir:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--acento); }
+.corrigir:disabled { opacity: 0.6; cursor: default; }
+.corrigir[aria-busy="true"] { cursor: progress; animation: corrigindo 1s ease-in-out infinite; }
 @keyframes corrigindo { 50% { opacity: 0.35; } }
 .escrita-faixa {
   max-width: var(--largura); margin: 0 auto 8px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
@@ -434,7 +438,7 @@ button.link-lateral:hover { background: var(--superficie); }
 }
 .depois:hover { background: var(--superficie-2); }
 .depois svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.conta-letras { margin-left: auto; font-size: 13px; text-align: right; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.conta-letras { max-width: var(--largura); margin: 0 auto 6px; padding: 0 6px; font-size: 13px; text-align: right; color: var(--texto-2); font-variant-numeric: tabular-nums; }
 .conta-letras[data-passou="true"] { color: var(--erro-texto); font-weight: 600; }
 
 /* v0.74.0: a conversa encerrada (a IA foi ofendida): o aviso e o botão da conversa nova */
@@ -563,15 +567,19 @@ button.link-lateral:hover { background: var(--superficie); }
 .escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 240px; }
 .escolhas-topo > .ia-caixa { flex-grow: 1.4; }
 .escolhas-topo .sel-aliado { display: block; width: 100%; max-width: none; }
-.btn-quem { overflow: hidden; white-space: nowrap; text-align: left; cursor: pointer; position: relative; text-overflow: ellipsis; padding-right: 24px; }
-/* a setinha de uma caixa que abre (a mesma ideia dos selects ao lado) */
-.btn-quem::after { content: ""; position: absolute; right: 11px; top: 50%; border: 5px solid transparent; border-top-color: var(--texto-2); border-bottom: 0; margin-top: -1px; }
-.btn-quem:hover:not(:disabled) { background: var(--superficie-2); }
-.sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
+.btn-quem { overflow: hidden; white-space: nowrap; text-align: left; cursor: pointer; text-overflow: ellipsis; }
+.sel-aliado:disabled { border: 1px dashed var(--borda-campo); cursor: not-allowed; }
 .sel-aliado {
-  min-width: 0; max-width: 46vw; min-height: 46px; border: 1px solid var(--borda-campo, var(--borda)); border-radius: 10px; padding: 18px 10px 4px;
-  font-family: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.3; background-color: var(--superficie); color: var(--texto); text-overflow: ellipsis;
+  min-width: 0; max-width: 46vw; min-height: 46px; border: 1px solid transparent; border-radius: 13px; padding: 19px 26px 5px 11px;
+  font-family: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.3; background-color: var(--superficie-2); color: var(--texto); text-overflow: ellipsis;
 }
+/* a setinha: a mesma nas três caixas (as duas listas e o botão que abre a janela) */
+.escolhas-topo .sel-aliado {
+  border-color: transparent;
+  background-image: linear-gradient(45deg, transparent 50%, var(--texto-2) 50%), linear-gradient(-45deg, transparent 50%, var(--texto-2) 50%);
+  background-position: right 16px top 50%, right 11px top 50%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.escolhas-topo .sel-aliado:hover:not(:disabled) { border-color: var(--borda-botao); }
 .sel-aliado:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 a.botao-sec { color: inherit; text-decoration: none; }
 .mic-chat {
@@ -584,7 +592,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
 .mic-chat svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .mic-chat[aria-pressed="true"] { background: var(--erro-fundo); color: var(--erro-texto); animation: ouvindo 1.2s ease-in-out infinite; }
 @keyframes ouvindo { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--erro-borda) 45%, transparent); } }
-.acao-ouvir[aria-pressed="true"] { color: var(--acento); border-color: var(--borda); }
+.acao-ouvir[aria-pressed="true"] { color: var(--acento); background: var(--acento-fraco); }
 
 @media (max-width: 560px) {
   .conversa { padding: 14px 12px 6px; }
@@ -611,9 +619,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .escolhas-topo > #modo-caixa { flex-basis: 84px; }
   .escolhas-topo > .ia-caixa { flex: 1 1 0; }
   .escolhas-topo .sel-aliado { padding-left: 8px; font-size: 14px; }
-  .escolhas-topo select.sel-aliado { padding-right: 18px !important; background-position: right 9px top calc(50% + 1px), right 4px top calc(50% + 1px); }
-  .escolhas-topo .btn-quem::after { right: 6px; }
-  .escolhas-topo .btn-quem { padding-right: 18px; }
+  .escolhas-topo .sel-aliado { padding-right: 18px !important; background-position: right 11px top 50%, right 6px top 50%; }
   .aliado-rotulo, .ia-rotulo { left: 9px; }
   .vazio { margin-top: 2vh; }
 }
@@ -655,11 +661,24 @@ a.botao-sec { color: inherit; text-decoration: none; }
    numa linha só, sobravam uns 60 px para escrever num celular de 320 px. A ordem na tela é a mesma do teclado (os
    botões, o texto, o microfone e o enviar). */
 @media (max-width: 480px) {
-  .caixa { flex-wrap: wrap; row-gap: 2px; padding: 4px 6px 6px 8px; }
+  .caixa { flex-wrap: wrap; gap: 2px 4px; padding: 4px 6px 6px 8px; }
   .caixa .anexar { margin-left: 0; }
   .caixa textarea { flex: 1 1 calc(100% - 112px); padding: 7px 4px 7px 8px; }
+  /* "Corrigir" fica no fim da linha dos botões, em cima do texto */
+  .caixa .corrigir { order: 1; margin-left: auto; }
+  .caixa textarea, .caixa .mic-chat, .caixa .depois, .caixa .enviar { order: 2; }
 }
-@media (prefers-reduced-motion: reduce) { .msg-agente .avatar::after { animation: none !important; } .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"], .botao-escrita[aria-busy="true"] { animation: none; } }
+/* só o desenho, com o nome para quem ouve a tela */
+@media (max-width: 374px) { .corrigir { width: 40px; padding: 0; } .corrigir .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@media (max-width: 560px) {
+  .acoes-msg { gap: 0; }
+  .acao:not([data-avisando], [aria-pressed="true"]) .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tempo { margin-left: auto; }
+  .tempo[open] { margin-left: 0; }
+  .tempo-primeira { display: none; }
+  .tempo-so-aqui { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .msg-agente .avatar::after { animation: none !important; } .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"], .corrigir[aria-busy="true"] { animation: none; } }
 
 /* ---- v0.55.0: o botão para abrir um app (WhatsApp, discador, SMS, e-mail) ---- */
 .cartao-abrir {
@@ -744,9 +763,10 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .sugestao-comando-desc { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 /* v0.110.0: no dedo, os controles baixos ganham altura para acertar de primeira; com mouse ficam como estão */
 @media (pointer: coarse) {
-  .botao-escrita, .escrita-botao, .fila-botao, .estudo-faixa-botao, .aprendeu-botao, .seguir .sugestao { min-height: 40px; }
-  .acao { min-height: 40px; padding: 6px 10px; font-size: 13px; }
-  .tempo summary { min-height: 40px; }
+  .escrita-botao, .fila-botao, .estudo-faixa-botao, .aprendeu-botao, .seguir .sugestao { min-height: 40px; }
+  .acao { min-width: 44px; min-height: 40px; padding: 6px 10px; }
+  .acao svg { width: 19px; height: 19px; }
+  .corrigir { min-height: 44px; }
   .anexar, .enviar, .mic-chat, .depois { width: 44px; height: 44px; }
   .escrita-fechar, .anexo-tirar { width: 40px; height: 40px; }
   .lateral-topo .botao-icone { width: 44px; height: 44px; }

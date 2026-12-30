@@ -25,11 +25,17 @@
   </header>
 
   <main class="principal">
-    <p class="explica">Uma cópia da <strong>sua própria</strong> voz, pela ElevenLabs, com a sua chave (a clonagem precisa de um plano pago de lá). Só copia quem grava aqui e agora lendo a frase de autorização com o código. Não dá para enviar o áudio de outra pessoa.</p>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></span>
+      <div>
+        <p class="capa-titulo">Uma cópia da sua própria voz</p>
+        <p class="explica">Pela ElevenLabs, com a sua chave (a clonagem precisa de um plano pago de lá). Só copia quem grava aqui e agora, lendo a frase de autorização com o código: não dá para enviar o áudio de outra pessoa.</p>
+      </div>
+    </div>
     <p id="status" class="explica" role="status" aria-live="polite"></p>
 
     <section id="sem-chave" class="cartao" hidden>
-      <h2 class="cartao-titulo">Falta a chave da ElevenLabs</h2>
+      <h2 class="cartao-titulo com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Falta a chave da ElevenLabs</h2>
       <form id="form-chave" class="campo" data-so-web hidden>
         <label class="campo">A sua chave (elevenlabs.io, em API Keys)<input id="chave" type="password" maxlength="200" autocomplete="off" spellcheck="false"></label>
         <div class="botoes"><button class="botao primario" type="submit">Guardar a chave</button></div>
@@ -39,7 +45,7 @@
     </section>
 
     <section id="passo-gravar" class="cartao" hidden>
-      <h2 class="cartao-titulo">1. Grave a autorização</h2>
+      <h2 class="cartao-titulo com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>1. Grave a autorização</h2>
       <label class="campo">O seu nome<input id="nome" type="text" maxlength="40" autocomplete="name"></label>
       <div class="botoes"><button id="btn-frase" class="botao" type="button">Mostrar a frase</button></div>
       <div id="leitura" hidden>
@@ -57,7 +63,7 @@
     </section>
 
     <section id="passo-falar" class="cartao" hidden>
-      <h2 class="cartao-titulo">Falar com a minha voz</h2>
+      <h2 class="cartao-titulo com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.8 6.7a7.5 7.5 0 0 1 0 10.6"/></svg>Falar com a minha voz</h2>
       <p id="voz-info" class="explica"></p>
       <label class="campo">O que a voz vai falar<textarea id="texto" rows="3" maxlength="1000"></textarea></label>
       <div class="botoes"><button id="btn-falar" class="botao primario" type="button">Gerar o áudio</button></div>

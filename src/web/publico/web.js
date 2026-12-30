@@ -130,6 +130,7 @@
   function mostrarSite() {
     const html = versoes[versoes.length - 1];
     $('site-resultado').hidden = !html;
+    $('ideias').hidden = Boolean(html);
     if (!html) return;
     $('site-versao').textContent = `Versão ${versoes.length} · ${Math.max(1, Math.round(html.length / 1024))} KB`;
     // v0.75.0: uma chave dentro do código fica pública com o site (quem abrir, vê): avisa e pergunta antes de baixar
@@ -201,6 +202,18 @@
     if (!achados.length) return texto;
     const ok = window.confirm(`A descrição parece ter ${achados.length > 1 ? 'chaves' : 'uma chave'} (${rotulosDe(achados)}). Um site de uma página é público: a chave não pode ir para o código. Tirar a chave e continuar?`);
     return ok ? Sg.tirarDoTexto(texto, achados) : null;
+  }
+  // v0.113.0: uma ideia pronta vai para o campo, no lugar de outra ideia; o que a pessoa escreveu fica, com a ideia embaixo
+  const ideias = [...document.querySelectorAll('#ideias [data-pedido]')];
+  for (const b of ideias) {
+    b.addEventListener('click', () => {
+      const campo = $('site-pedido');
+      const escrito = campo.value.trim();
+      const eraIdeia = ideias.some((x) => x.dataset.pedido === escrito);
+      campo.value = !escrito || eraIdeia ? b.dataset.pedido : `${escrito}\n${b.dataset.pedido}`.slice(0, campo.maxLength);
+      campo.focus();
+      status('Mude o que quiser na descrição e toque em "Criar o site".');
+    });
   }
   const chaveNoSiteOk = (html) => !chavesEm(html).length || window.confirm('O código do site tem uma chave dentro: quem abrir o site vê. Continuar mesmo assim?');
   $('form-site').addEventListener('submit', async (ev) => {
@@ -368,6 +381,7 @@
     pararPrevia();
     $('site-caixa-continuar').hidden = true;
     $('site-resultado').hidden = true;
+    $('ideias').hidden = false;
     estadoDoSite('');
     mostrarSiteMelhorado('');
   }

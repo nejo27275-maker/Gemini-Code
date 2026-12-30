@@ -49,6 +49,13 @@
 
     <!-- criar site -->
     <section id="aba-site" class="painel" aria-label="Criar site">
+      <div class="capa">
+        <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5.4 4h13.2a2.4 2.4 0 0 1 2.4 2.4v11.2a2.4 2.4 0 0 1 -2.4 2.4h-13.2a2.4 2.4 0 0 1 -2.4 -2.4v-11.2a2.4 2.4 0 0 1 2.4 -2.4zM3 9h18M10 13l-2.5 2.2L10 17.4M14 13l2.5 2.2-2.5 2.2"/></svg></span>
+        <div>
+          <p class="capa-titulo">Diga o que quer e o site aparece</p>
+          <p class="explica">Uma página inteira, num arquivo só, para baixar ou publicar. Depois de pronta, é só pedir as mudanças.</p>
+        </div>
+      </div>
       <form id="form-site" class="compor" novalidate>
         <textarea id="site-pedido" rows="3" maxlength="8000" placeholder="Descreva o site. Ex.: uma página para a minha padaria, com o cardápio, o horário e um botão do WhatsApp" aria-label="Descrição do site" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
         <div class="linha-compor">
@@ -57,6 +64,16 @@
           <button id="btn-criar-site" class="botao primario" type="submit">Criar o site</button>
         </div>
       </form>
+      <!-- v0.113.0: uma ideia escreve a descrição no campo (nada é enviado até a pessoa tocar em "Criar o site") -->
+      <div id="ideias" class="ideias" role="group" aria-labelledby="t-ideias">
+        <p id="t-ideias" class="ideias-titulo">Sem ideia? Comece com uma destas</p>
+        <button class="ideia" type="button" data-pedido="Uma página para a minha padaria, com o cardápio e os preços, o horário, o endereço e um botão do WhatsApp."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 4h2.3l2.3 11h10.3l2.1-7.8H5.6M7.1 19a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M14.7 19a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/></svg><span>Loja ou padaria</span></button>
+        <button class="ideia" type="button" data-pedido="O meu portfólio numa página: quem eu sou, três trabalhos, o que eu faço e como falar comigo."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.5 5.3 5.7.7-4.2 4 1.1 5.7-5.1-2.8-5.1 2.8L8 13.5l-4.2-4 5.7-.7z"/></svg><span>Meu portfólio</span></button>
+        <button class="ideia" type="button" data-pedido="Um convite de aniversário com contagem regressiva, a data, o endereço e um botão para confirmar pelo WhatsApp."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10.5a2.5 2.5 0 0 1 2.5 -2.5zM3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>Convite de festa</span></button>
+        <button class="ideia" type="button" data-pedido="Um jogo da memória com emojis, que conta as jogadas e o tempo e funciona bem no celular."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.9 4.1l.8 4.2a2.6 2.6 0 0 1-4.6 2.1L15.8 15H8.2l-1.8 2.4a2.6 2.6 0 0 1-4.6-2.1l.8-4.2A5 5 0 0 1 7.5 7zM8 9.7v3M6.5 11.2h3M15.4 10.2v.1M17.4 12v.1"/></svg><span>Joguinho</span></button>
+        <button class="ideia" type="button" data-pedido="Uma calculadora de churrasco: pelo número de adultos e de crianças, quanto comprar de carne, pão, carvão e bebida."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20M8 16v-4M12 16V8M16 16v-6"/></svg><span>Calculadora</span></button>
+        <button class="ideia" type="button" data-pedido="Uma lista de tarefas que guarda tudo no aparelho, com o que fazer hoje, o que já foi feito e um botão para limpar."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.4l1.4 1.4L8 5.2M4 12.4l1.4 1.4L8 11.2M4 18.4l1.4 1.4L8 17.2M11.5 6.7H20M11.5 12.7H20M11.5 18.7H20"/></svg><span>Lista de tarefas</span></button>
+      </div>
       <p id="site-estado" class="estado" role="status" aria-live="polite" hidden></p>
       <div id="site-caixa-continuar" class="continuar" hidden>
         <p id="site-erro" class="erro"></p>

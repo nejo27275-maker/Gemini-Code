@@ -12,4 +12,8 @@
 .marcar input { width: 20px; height: 20px; accent-color: var(--acento); }
 .dlg-instrucoes { white-space: pre-wrap; max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
 #sugestao { margin-top: 14px; }
+.nota.pronto { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px 14px; }
+.pronto-textos { min-width: 0; }
+.pronto .nota-texto { font-weight: 600; }
+.pronto .nota-detalhe::first-letter { text-transform: uppercase; }
 .nota .acoes { margin-top: 4px; }

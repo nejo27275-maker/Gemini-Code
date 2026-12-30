@@ -26,17 +26,24 @@
   </header>
 
   <main class="principal">
-    <p class="explica">Um aliado é uma IA com um papel só dela: o professor, o treinador, o que você inventar. Cada um tem as próprias instruções, a própria memória e os arquivos que você der.</p>
-    <p class="explica" data-so-celular>Esta página é da versão web. No celular, os aliados são do terminal: <code>gemini-code aliados</code>.</p>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5.5 8.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 5.4a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.1.8 3.5 2.9 3.5 5.4"/></svg></span>
+      <div>
+        <p class="capa-titulo">Uma IA com um papel só dela</p>
+        <p class="explica">O professor, o treinador, o que você inventar: cada um com as próprias instruções, a própria memória e os arquivos que você der.</p>
+        <p class="explica" data-so-celular>Esta página é da versão web. No celular, os aliados são do terminal: <code>gemini-code aliados</code>.</p>
+      </div>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite">Abrindo…</p>
 
-    <div id="tudo" hidden>
+    <div id="tudo" class="com-lado" hidden>
       <section class="secao" aria-labelledby="t-meus">
-        <h2 id="t-meus">Os seus</h2>
+        <h2 id="t-meus" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.5 5.3 5.7.7-4.2 4 1.1 5.7-5.1-2.8-5.1 2.8L8 13.5l-4.2-4 5.7-.7z"/></svg>Os seus</h2>
         <ul id="meus" class="notas"></ul>
-        <p id="meus-vazio" class="vazio" hidden>Você ainda não tem nenhum. Crie um aqui embaixo ou comece com um pronto.</p>
+        <p id="meus-vazio" class="vazio" hidden>Você ainda não tem nenhum. Crie um ou comece com um pronto.</p>
       </section>
 
+      <div class="lado">
       <section id="aliado" class="cartao" aria-labelledby="a-nome" hidden>
         <div class="aliado-topo">
           <h2 id="a-nome" tabindex="-1"></h2>
@@ -89,7 +96,7 @@
       </section>
 
       <section class="cartao" aria-labelledby="t-criar">
-        <h2 id="t-criar">Criar um aliado</h2>
+        <h2 id="t-criar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.2 19zM14.3 6.5l3.2 3.2"/></svg>Criar um aliado</h2>
         <form id="form-criar" class="campos">
           <label>Nome
             <input id="c-nome" type="text" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ex.: cozinheiro" required>
@@ -113,14 +120,15 @@
           </form>
         </div>
       </section>
+      </div>
 
       <section class="secao" id="secao-prontos" aria-labelledby="t-prontos">
-        <h2 id="t-prontos">Prontos para usar</h2>
+        <h2 id="t-prontos" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 4h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5zM15.5 4h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5zM5.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5zM15.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z"/></svg>Prontos para usar</h2>
         <ul id="prontos" class="notas"></ul>
       </section>
 
       <section class="secao" aria-labelledby="t-trazer">
-        <h2 id="t-trazer">Trazer um aliado de um arquivo</h2>
+        <h2 id="t-trazer" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.3h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.8 13.4l2.2 2.2 2.2-2.2"/></svg>Trazer um aliado de um arquivo</h2>
         <p class="explica">O arquivo que o gemini-code do celular ou esta página exportou.</p>
         <div class="acoes">
           <button id="btn-importar" class="botao" type="button">Escolher o arquivo</button>
@@ -152,6 +160,7 @@
   </dialog>
 </div>
 <script src="/comum.js"></script>
+<script src="/desenhos-nucleo.js"></script>
 <script src="/aliados.js"></script>
 </body>
 </html>

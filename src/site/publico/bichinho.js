@@ -210,7 +210,7 @@
       if (Number(p.value) !== v) p.value = v;
       p.setAttribute('aria-valuetext', `${v} de 100`);
     }
-    mudar('btn-dormir', e.dormindo ? 'Acordar' : 'Dormir');
+    mudar('r-dormir', e.dormindo ? 'Acordar' : 'Dormir');
     document.title = `Gemini Code — ${e.nomeDaIA} (bichinho)`; // o começo igual ao das outras páginas (o app instalado)
     $('chk-nome').parentElement.lastChild.textContent = `Chamar pelo nome (“${e.nomeDaIA}”)`;
   }

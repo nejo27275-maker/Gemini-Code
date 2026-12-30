@@ -27,21 +27,29 @@
   </header>
 
   <main class="principal">
-    <p class="explica">Ferramentas que não gastam IA: tudo roda aqui no navegador, e os seus arquivos não saem do aparelho.</p>
-    <p class="explica" data-so-celular>Esta página é da versão web. No celular, o gemini-code faz o mesmo pelo terminal: <code>gemini-code protecao</code>, <code>criptografia</code>, <code>holograma</code>, <code>agenda</code> e <code>telefone</code>.</p>
-    <div id="abas" class="filtros abas" role="tablist" aria-label="Ferramentas">
-      <button class="filtro" type="button" role="tab" id="aba-golpe" aria-controls="painel-golpe" aria-selected="true">É golpe?</button>
-      <button class="filtro" type="button" role="tab" id="aba-senha" aria-controls="painel-senha" aria-selected="false" tabindex="-1">Senha</button>
-      <button class="filtro" type="button" role="tab" id="aba-cofre" aria-controls="painel-cofre" aria-selected="false" tabindex="-1">Cofre</button>
-      <button class="filtro" type="button" role="tab" id="aba-foto" aria-controls="painel-foto" aria-selected="false" tabindex="-1">Foto</button>
-      <button class="filtro" type="button" role="tab" id="aba-video" aria-controls="painel-video" aria-selected="false" tabindex="-1">Vídeo de fotos</button>
-      <button class="filtro" type="button" role="tab" id="aba-holograma" aria-controls="painel-holograma" aria-selected="false" tabindex="-1">Holograma</button>
-      <button class="filtro" type="button" role="tab" id="aba-prancheta" aria-controls="painel-prancheta" aria-selected="false" tabindex="-1">Prancheta</button>
-      <button class="filtro" type="button" role="tab" id="aba-agenda" aria-controls="painel-agenda" aria-selected="false" tabindex="-1">Agenda</button>
-      <button class="filtro" type="button" role="tab" id="aba-telefone" aria-controls="painel-telefone" aria-selected="false" tabindex="-1">Telefone</button>
-      <button class="filtro" type="button" role="tab" id="aba-projeto" aria-controls="painel-projeto" aria-selected="false" tabindex="-1">Site, app ou APK</button>
-      <button class="filtro" type="button" role="tab" id="aba-code-ia" aria-controls="painel-code-ia" aria-selected="false" tabindex="-1">Sem internet</button>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-3.9l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 0 1-5.3 5L7.5 18.1a2.1 2.1 0 0 1-3-3L13 6.6"/></svg></span>
+      <div>
+        <p class="capa-titulo">Ferramentas que não gastam IA</p>
+        <p class="explica">Tudo roda aqui no navegador, e os seus arquivos não saem do aparelho.</p>
+        <p class="explica" data-so-celular>Esta página é da versão web. No celular, o gemini-code faz o mesmo pelo terminal: <code>gemini-code protecao</code>, <code>criptografia</code>, <code>holograma</code>, <code>agenda</code> e <code>telefone</code>.</p>
+      </div>
     </div>
+    <div class="bancada">
+    <div id="abas" class="filtros abas" role="tablist" aria-label="Ferramentas">
+      <button class="filtro" type="button" role="tab" id="aba-golpe" aria-controls="painel-golpe" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4zM12 10v4.3M12 17v.1"/></svg>É golpe?</button>
+      <button class="filtro" type="button" role="tab" id="aba-senha" aria-controls="painel-senha" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 10.5h9.6a2.2 2.2 0 0 1 2.2 2.2v5.6a2.2 2.2 0 0 1 -2.2 2.2h-9.6a2.2 2.2 0 0 1 -2.2 -2.2v-5.6a2.2 2.2 0 0 1 2.2 -2.2zM8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.2"/></svg>Senha</button>
+      <button class="filtro" type="button" role="tab" id="aba-cofre" aria-controls="painel-cofre" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.7 4h12.6a2.2 2.2 0 0 1 2.2 2.2v10.6a2.2 2.2 0 0 1 -2.2 2.2h-12.6a2.2 2.2 0 0 1 -2.2 -2.2v-10.6a2.2 2.2 0 0 1 2.2 -2.2zM8.8 11.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M12 8.3V7M12 16v-1.3M15.2 11.5h1.3M7.5 11.5h1.3M6.5 19v2M17.5 19v2"/></svg>Cofre</button>
+      <button class="filtro" type="button" role="tab" id="aba-foto" aria-controls="painel-foto" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11V7.5a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H11M4.5 16.6l4-3.6 2.6 2.3M13.8 20.6l.5-2.7 4.7-4.7 2.2 2.2-4.7 4.7z"/></svg>Foto</button>
+      <button class="filtro" type="button" role="tab" id="aba-video" aria-controls="painel-video" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5zM8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/></svg>Vídeo de fotos</button>
+      <button class="filtro" type="button" role="tab" id="aba-holograma" aria-controls="painel-holograma" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 19H3zM12 3.5V13M3 19l9-6 9 6"/></svg>Holograma</button>
+      <button class="filtro" type="button" role="tab" id="aba-prancheta" aria-controls="painel-prancheta" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM12 5v14M9.6 12a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0M3.5 9.5h2.7v5H3.5M20.5 9.5h-2.7v5h2.7"/></svg>Prancheta</button>
+      <button class="filtro" type="button" role="tab" id="aba-agenda" aria-controls="painel-agenda" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10.5a2.5 2.5 0 0 1 2.5 -2.5zM3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Agenda</button>
+      <button class="filtro" type="button" role="tab" id="aba-telefone" aria-controls="painel-telefone" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 3.5h3l1.5 4.3-2 1.5a12 12 0 0 0 6 6l1.5-2 4.3 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.2 5.7a2 2 0 0 1 2-2.2z"/></svg>Telefone</button>
+      <button class="filtro" type="button" role="tab" id="aba-projeto" aria-controls="painel-projeto" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.3h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.8 13.4l2.2 2.2 2.2-2.2"/></svg>Site, app ou APK</button>
+      <button class="filtro" type="button" role="tab" id="aba-code-ia" aria-controls="painel-code-ia" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.3 4.8l-2.6 14.4"/></svg>Sem internet</button>
+    </div>
+    <div class="bancada-mesa">
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <section id="painel-golpe" class="cartao" role="tabpanel" aria-labelledby="aba-golpe">
@@ -215,6 +223,8 @@
       </form>
       <div id="ci-resposta" aria-live="polite"></div>
     </section>
+    </div>
+    </div>
   </main>
 </div>
 <script src="/comum.js"></script>

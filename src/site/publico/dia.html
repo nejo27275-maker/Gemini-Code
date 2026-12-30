@@ -30,8 +30,9 @@
   <main class="principal espera" data-visita>
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
+    <div class="com-lado">
     <section id="conectar" class="cartao" aria-labelledby="t-conectar" hidden data-visita="mostra">
-      <h2 id="t-conectar">Conecte o seu Google</h2>
+      <h2 id="t-conectar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10.5a2.5 2.5 0 0 1 2.5 -2.5zM3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Conecte o seu Google</h2>
       <p class="explica">A agenda, as tarefas e os e-mails do dia aparecem aqui. Só leitura: nada é enviado, apagado ou mandado para a IA.</p>
       <!-- v0.107.0: nas páginas que vêm dentro do app do Android (o Google bloqueia o login dentro de apps que mostram páginas) -->
       <div id="no-app" hidden>
@@ -117,32 +118,32 @@
       </section>
 
       <section class="secao" aria-labelledby="t-hoje">
-        <h2 id="t-hoje">Hoje</h2>
+        <h2 class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10.5a2.5 2.5 0 0 1 2.5 -2.5zM3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span id="t-hoje">Hoje</span></h2>
         <ul id="lista-hoje" class="linhas"></ul>
         <p id="hoje-vazio" class="vazio" hidden>Nada na agenda hoje.</p>
       </section>
 
       <section class="secao" aria-labelledby="t-amanha">
-        <h2 id="t-amanha">Amanhã</h2>
+        <h2 class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 13.5a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0M12 13.5l3-3M10 2.5h4M12 2.5V6M18.5 6.5 20 5"/></svg><span id="t-amanha">Amanhã</span></h2>
         <ul id="lista-amanha" class="linhas"></ul>
         <p id="amanha-vazio" class="vazio" hidden>Nada na agenda amanhã.</p>
       </section>
 
       <!-- v0.72.0: todos os avisos marcados (também os de compromissos que mudaram de hora no Google) -->
       <section id="secao-avisos" class="secao" aria-labelledby="t-avisos" hidden>
-        <h2 id="t-avisos">Avisos marcados</h2>
+        <h2 id="t-avisos" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8a5.4 5.4 0 0 0-5.4 5.4c0 4.8-2.1 6.6-2.1 6.6h15s-2.1-1.8-2.1-6.6A5.4 5.4 0 0 0 12 3.8zM10 19a2.1 2.1 0 0 0 4 0"/></svg>Avisos marcados</h2>
         <ul id="lista-avisos" class="linhas"></ul>
         <p class="explica">Se um compromisso mudar de hora no Google, o aviso não muda sozinho: tire e marque de novo.</p>
       </section>
 
       <section id="secao-tarefas" class="secao" aria-labelledby="t-tarefas">
-        <h2 id="t-tarefas">Tarefas</h2>
+        <h2 id="t-tarefas" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.4l1.4 1.4L8 5.2M4 12.4l1.4 1.4L8 11.2M4 18.4l1.4 1.4L8 17.2M11.5 6.7H20M11.5 12.7H20M11.5 18.7H20"/></svg>Tarefas</h2>
         <ul id="lista-tarefas" class="linhas"></ul>
         <p id="tarefas-vazio" class="vazio" hidden>Nenhuma tarefa pendente.</p>
       </section>
 
       <section id="secao-emails" class="secao" aria-labelledby="t-emails">
-        <h2 id="t-emails">E-mails não lidos</h2>
+        <h2 class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5zM4.3 7.2l7.7 5.9 7.7-5.9"/></svg><span id="t-emails">E-mails não lidos</span></h2>
         <p id="emails-onde" class="explica secao-emails-onde"></p>
         <ul id="lista-emails" class="linhas"></ul>
         <p id="emails-vazio" class="vazio" hidden>Nenhum e-mail não lido na caixa de entrada.</p>
@@ -150,7 +151,7 @@
 
       <!-- v0.71.0: os arquivos do Google Drive mexidos por último (só leitura) -->
       <section id="secao-drive" class="secao" aria-labelledby="t-drive" hidden>
-        <h2 id="t-drive">Recentes no Drive</h2>
+        <h2 class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h7.5L19 9v10a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1-1.5zM13.2 3.7V9H19M8.5 13h7M8.5 16.5h5"/></svg><span id="t-drive">Recentes no Drive</span></h2>
         <ul id="lista-drive" class="linhas"></ul>
         <p id="drive-vazio" class="vazio" hidden>Nenhum arquivo no seu Drive.</p>
         <div id="drive-oferta" class="cartao oferta" hidden>
@@ -169,9 +170,10 @@
       <p id="erros" class="aviso" hidden></p>
     </div>
 
+    <div class="lado">
     <!-- v0.70.0: o tempo (Open-Meteo, a capital escolhida) e o versículo do dia (a Bíblia instalada); fora do Google -->
     <section id="secao-tempo" class="secao cartao" aria-labelledby="t-tempo">
-      <h2 id="t-tempo">Tempo</h2>
+      <h2 id="t-tempo" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 19.5h8.6a3.7 3.7 0 0 0 .5-7.36 5.2 5.2 0 0 0-10-.24 3.85 3.85 0 0 0 .9 7.6zM8.3 8.6a3.4 3.4 0 0 1 4.6-1.9M10.4 2.9v1.5M5.1 5.1l1.1 1.1M15.7 5.1l-1.1 1.1M3 10.2h1.5"/></svg>Tempo</h2>
       <label class="campo"><span>A sua cidade (as capitais)</span><select id="cidade"><option value="">Escolha a cidade…</option></select></label>
       <p id="tempo-hoje" class="tempo" hidden></p>
       <p id="tempo-amanha" class="tempo detalhe" hidden></p>
@@ -179,13 +181,13 @@
     </section>
 
     <section id="secao-versiculo" class="secao cartao" aria-labelledby="t-versiculo" hidden>
-      <h2 id="t-versiculo">Versículo do dia</h2>
+      <h2 id="t-versiculo" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h11A1.5 1.5 0 0 1 18.5 5v15H7a2 2 0 0 1-2-2V5a1.5 1.5 0 0 1 1-1.5zM5 18a2 2 0 0 1 2-2h11.5M12 7v6M9.5 9.5h5"/></svg>Versículo do dia</h2>
       <p id="versiculo-texto" class="versiculo"></p>
       <p id="versiculo-ref" class="detalhe"></p>
     </section>
 
     <section class="secao cartao" aria-labelledby="t-novo">
-      <h2 id="t-novo">Novo compromisso</h2>
+      <h2 id="t-novo" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-10.5a2.5 2.5 0 0 1 2.5 -2.5zM3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Novo compromisso</h2>
       <form id="form-evento" class="formulario" novalidate autocomplete="off">
         <label class="campo"><span>O quê</span><input id="ev-titulo" type="text" maxlength="200" placeholder="Dentista" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <div class="campos-lado">
@@ -208,6 +210,8 @@
         <p class="explica">O compromisso só existe depois que você tocar em Salvar no Google Agenda.</p>
       </div>
     </section>
+    </div>
+    </div>
   </main>
 
   <!-- v0.72.0: o leitor (um e-mail ou um arquivo do Drive na própria página; nada vai para a IA) -->

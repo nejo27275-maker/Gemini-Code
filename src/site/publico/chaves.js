@@ -207,7 +207,7 @@
     abrirChaves: (d) => { if (d) pedirChaveDe(d); else $('t-ias-guardar').scrollIntoView({ block: 'start' }); },
     anunciar: (t) => mensagem('ias-msg', t),
     aoMudar: (e) => {
-      $('ias-ultra').textContent = e.solo ? '' : `Com o ⚡ Ultra ligado: ${e.ultra.mesmo ? 'o mesmo do Normal, pensando no máximo' : e.ultra.rotulo}.`;
+      $('ias-ultra').textContent = e.solo ? '' : `Com o Ultra ligado: ${e.ultra.mesmo ? 'o mesmo do Normal, pensando no máximo' : e.ultra.rotulo}.`;
       $('ias-ultra').hidden = Boolean(e.solo);
       const agora = `${e.normal.ia} ${e.normal.modelo}`;
       const mudou = respondia && respondia !== agora;

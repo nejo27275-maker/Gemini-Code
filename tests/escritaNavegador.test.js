@@ -199,6 +199,7 @@ test('navegador real: a fila (vai em seguida; parada, volta para a caixa), o tem
   assert.match(await js('document.querySelector(".tempo summary").textContent'), /^1ª palavra em \d+,\d s · pronta em \d+,\d s$/);
   await js('document.querySelector(".tempo summary").click()');
   const detalhe = await js('[...document.querySelectorAll(".tempo-detalhe p")].map((p) => p.textContent)');
+  assert.match(detalhe.shift(), /^1ª palavra em \d+,\d s\.$/); // v0.113.0: no celular, a linha de fora mostra só o total
   assert.deepEqual(detalhe, ['Quem respondeu: gemini-3.6-flash.', 'Tokens: 1.284 de entrada (1.024 do cache, mais baratos) e 408 de saída (96 pensando).']);
   assert.ok(await js('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), 'nada sai para o lado');
 

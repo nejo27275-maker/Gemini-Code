@@ -67,8 +67,9 @@
   // ---------------------------------------------------------------------------
   // abrir o arquivo
   // ---------------------------------------------------------------------------
-  $('arquivo').addEventListener('change', async () => {
-    const f = $('arquivo').files && $('arquivo').files[0];
+  $('arquivo').addEventListener('change', () => abrirArquivo($('arquivo').files && $('arquivo').files[0]));
+  G.soltarArquivos($('soltar'), ([f]) => { if (!$('arquivo').disabled) abrirArquivo(f); });
+  async function abrirArquivo(f) {
     if (!f) return;
     if (f.size > MAX_ARQUIVO) { status('O arquivo passa de 2 GB: escolha um menor.', true); return; }
     if (endereco) URL.revokeObjectURL(endereco);
@@ -93,6 +94,8 @@
     if (!duracao) { status('Não consegui saber a duração desse arquivo.', true); return; }
     midia().hidden = false;
     $('previa-caixa').hidden = false;
+    $('soltar').dataset.cheio = 'true';
+    $('soltar-nome').textContent = 'Trocar o arquivo';
     for (const id of ['secao-trecho', 'secao-legendas', 'secao-salvar']) $(id).hidden = false;
     $('queimar-caixa').hidden = !ehVideo;
     $('btn-cortar-video').hidden = !ehVideo;
@@ -102,7 +105,7 @@
     $('baixar').hidden = true;
     mostrarTrecho();
     status('Pronto. Marque o trecho, as legendas e salve.');
-  });
+  }
 
   function trechoAtual() { return E.trecho($('inicio').value, $('fim').value, duracao); }
   function mostrarTrecho() {

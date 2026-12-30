@@ -60,7 +60,32 @@ test('sistema visual: o texto passa de 4,5:1 e a borda de um campo de 3:1, no cl
       assert.ok(contraste(c['--acento-texto'], c[m]) >= 4.5, `${tema}: --acento-texto sobre ${m} = ${contraste(c['--acento-texto'], c[m]).toFixed(2)}`);
     }
     assert.ok(contraste(c['--perigo'], c['--perigo-fundo']) >= 4.5, `${tema}: --perigo sobre --perigo-fundo`);
+    // v0.113.0: a capa é azul nas duas pontas, e o texto dela passa nas duas
+    for (const f of ['--capa-1', '--capa-2']) {
+      assert.ok(matiz(c[f]) > 200 && matiz(c[f]) < 230, `${tema}: ${f} (${c[f]}) não é azul`);
+      for (const x of ['--texto', '--texto-2', '--acento']) assert.ok(contraste(c[x], c[f]) >= 4.5, `${tema}: ${x} sobre ${f} = ${contraste(c[x], c[f]).toFixed(2)}`);
+    }
   }
+});
+
+// v0.113.0: o desenho que já vem escrito na página (a capa, o título de uma seção, uma ideia) é um dos nossos, igual ao do
+// núcleo: se um deles mudar lá, a página que ficou com o antigo aparece aqui
+test('sistema visual: os desenhos escritos nas páginas são os do desenhos-nucleo.js, e toda capa tem o desenho, o título e o texto', () => {
+  const D = require('../src/site/publico/desenhos-nucleo');
+  const nossos = new Set(Object.values(D.DESENHOS));
+  const RE = /<(?:span class="ladrilho" aria-hidden="true"|h[23][^>]*class="com-desenho[^"]*"[^>]*|button class="ideia"[^>]*)><svg viewBox="0 0 24 24"(?: aria-hidden="true")?><path d="([^"]+)"\/><\/svg>/g;
+  let desenhos = 0;
+  let capas = 0;
+  for (const [pasta, nome] of paginas) {
+    const html = ler(pasta, nome);
+    for (const [, d] of html.matchAll(RE)) { desenhos++; assert.ok(nossos.has(d), `${nome}: um desenho que não é do núcleo: ${d.slice(0, 60)}`); }
+    assert.equal((html.match(/class="(?:com-desenho[^"]*)"/g) || []).length, (html.match(/class="com-desenho[^"]*"[^>]*>(?:\s*)<svg/g) || []).length, `${nome}: um título "com-desenho" sem desenho`);
+    const partes = html.split('<div class="capa">').slice(1);
+    capas += partes.length;
+    assert.ok(partes.length <= 1, `${nome}: uma capa só`);
+    for (const c of partes) assert.match(c, /^\s*<span class="ladrilho" aria-hidden="true"><svg [^>]*><path d="[^"]+"\/><\/svg><\/span>\s*<div>\s*<p class="capa-titulo">[^<]{8,60}<\/p>\s*<p class="explica[^"]*"/, nome);
+  }
+  assert.ok(capas >= 12 && desenhos >= 40, `${capas} capas, ${desenhos} desenhos`);
 });
 
 test('sistema visual: nenhuma outra folha define de novo uma cor comum (nem a do chat) nem traz degradê roxo', () => {

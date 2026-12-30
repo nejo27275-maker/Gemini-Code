@@ -113,9 +113,9 @@
   }
   $('rev-acao').addEventListener('change', ajustarCampos);
 
-  $('rev-arquivo').addEventListener('change', async (ev) => {
-    const f = ev.target.files && ev.target.files[0];
-    ev.target.value = '';
+  $('rev-arquivo').addEventListener('change', (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; olhar(f); });
+  G.soltarArquivos($('rev-soltar'), ([f]) => olhar(f));
+  async function olhar(f) {
     if (!f) return;
     arquivo = null;
     $('rev-form').hidden = true;
@@ -132,7 +132,7 @@
     } catch (e) {
       status(`Não consegui ler: ${e.message}.`, true);
     }
-  });
+  }
   $('rev-outro').addEventListener('change', async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     ev.target.value = '';

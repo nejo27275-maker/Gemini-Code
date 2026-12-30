@@ -56,6 +56,8 @@ a.botao { color: inherit; }
 @media (min-width: 960px) {
   .colunas { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
   .coluna-lateral { position: sticky; top: 64px; }
+  /* v0.113.0: sem uma tradução ainda, não há o que ler do lado: os planos usam a largura toda */
+  .colunas:has(> #leitor[hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
 .coluna-lateral { display: flex; flex-direction: column; gap: 12px; }
 .cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px; box-shadow: var(--sombra); }
@@ -89,7 +91,7 @@ a.link:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; bo
 .progresso { height: 8px; border-radius: 4px; background: var(--superficie-2); overflow: hidden; margin: 8px 0 4px; }
 .progresso > div { height: 100%; background: var(--acento); width: 0; transition: width 0.3s ease; }
 .plano-info { color: var(--texto-2); font-size: 13px; margin: 0; }
-.lista-planos { display: flex; flex-direction: column; gap: 6px; }
+.lista-planos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 6px; }
 .lista-planos button { text-align: left; justify-content: space-between; }
 
 .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

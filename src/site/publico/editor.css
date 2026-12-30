@@ -1,5 +1,12 @@
 /* editor.css (v0.105.0) — o editor de vídeo e áudio da versão web (as cores e os cartões vêm do dia.css) */
 .escolher { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.campo.codigo { flex: 1 1 200px; }
+/* v0.113.0: com um arquivo aberto, a área de soltar vira uma linha ("Trocar o arquivo") */
+.soltar[data-cheio] { grid-auto-flow: column; justify-content: center; align-items: center; padding: 10px 14px; }
+.soltar[data-cheio] > .ladrilho { width: 34px; height: 34px; border-radius: 11px; }
+.soltar[data-cheio] strong { display: inline; font-size: 15px; }
+/* no computador, a prévia fica parada na esquerda enquanto os ajustes rolam na direita */
+@media (min-width: 1000px) { .editor > .cartao:first-child { position: sticky; top: 78px; align-self: start; } }
 .previa-caixa { position: relative; margin-top: 12px; }
 .previa { width: 100%; max-height: 60vh; border-radius: 12px; background: #000; display: block; }
 .legenda-viva { position: absolute; left: 8%; right: 8%; bottom: 56px; margin: 0; text-align: center; color: #fff; font-weight: 600; font-size: clamp(14px, 3.2vw, 22px); text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: pre-line; pointer-events: none; }

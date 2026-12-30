@@ -24,30 +24,45 @@
   </header>
 
   <main class="principal">
-    <p class="explica" data-so-celular>Esta página é da versão web: no celular, o gemini-code já roda os comandos, os arquivos, o adb, o pendrive e o telefone pelo chat.</p>
-    <p class="explica">Ligue este site ao gemini-code instalado no seu computador ou celular para rodar comandos, ler e gravar arquivos e usar o adb, o pendrive e o telefone. Cada pedido aparece no terminal do aparelho e só roda depois do seu "s" lá.</p>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15.5V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8.5M2.5 18.5h12.5M17.9 11h2.2a1.4 1.4 0 0 1 1.4 1.4v6.7a1.4 1.4 0 0 1 -1.4 1.4h-2.2a1.4 1.4 0 0 1 -1.4 -1.4v-6.7a1.4 1.4 0 0 1 1.4 -1.4z"/></svg></span>
+      <div>
+        <p class="capa-titulo">O site mexe no seu aparelho, com o seu sim</p>
+        <p class="explica">Ligue este site ao gemini-code instalado no seu computador ou celular para rodar comandos, ler e gravar arquivos e usar o adb, o pendrive e o telefone.</p>
+        <p class="explica" data-so-celular>Esta página é da versão web: no celular, o gemini-code já roda os comandos, os arquivos, o adb, o pendrive e o telefone pelo chat.</p>
+      </div>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite">Conferindo…</p>
 
     <section class="cartao espera" aria-labelledby="t-parear">
-      <h2 id="t-parear">Parear</h2>
-      <p class="explica">1. No aparelho, rode:</p>
-      <div class="comando"><code id="comando-ponte"></code><button id="btn-copiar" class="botao" type="button">Copiar</button></div>
-      <p class="explica">2. Cole aqui a porta e o código que ele mostrar. O código fica guardado cifrado neste navegador e muda cada vez que a ponte é ligada.</p>
-      <form id="form-parear">
-        <div class="linha">
-          <label class="campo curto"><span>Porta</span><input id="porta" type="text" inputmode="numeric" value="8765" autocomplete="off" required></label>
-        </div>
-        <label class="campo"><span>Código</span><input id="codigo" type="password" autocomplete="off" spellcheck="false" required></label>
-        <div class="acoes">
-          <button id="btn-parear" class="botao primario" type="submit">Parear</button>
-          <button id="btn-esquecer" class="botao" type="button" hidden>Esquecer o aparelho</button>
-        </div>
-      </form>
-      <p class="explica pequeno">O navegador pode perguntar se este site pode acessar a rede local: é o pedido para falar com o gemini-code no seu aparelho.</p>
+      <h2 id="t-parear" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Parear</h2>
+      <ol class="passos" role="list">
+        <li>
+          <p>No aparelho, rode este comando:</p>
+          <div class="comando"><code id="comando-ponte"></code><button id="btn-copiar" class="botao" type="button">Copiar</button></div>
+        </li>
+        <li>
+          <p>Cole aqui a porta e o código que ele mostrar:</p>
+          <form id="form-parear">
+            <div class="linha">
+              <label class="campo curto"><span>Porta</span><input id="porta" type="text" inputmode="numeric" value="8765" autocomplete="off" required></label>
+              <label class="campo codigo"><span>Código</span><input id="codigo" type="password" autocomplete="off" spellcheck="false" required></label>
+            </div>
+            <div class="acoes">
+              <button id="btn-parear" class="botao primario" type="submit">Parear</button>
+              <button id="btn-esquecer" class="botao" type="button" hidden>Esquecer o aparelho</button>
+            </div>
+          </form>
+        </li>
+        <li>
+          <p>Peça aqui embaixo ou no chat: cada pedido aparece no terminal do aparelho e só roda depois do seu "s" lá.</p>
+        </li>
+      </ol>
+      <p class="explica pequeno">O código fica guardado cifrado neste navegador e muda cada vez que a ponte é ligada. O navegador pode perguntar se este site pode acessar a rede local: é o pedido para falar com o gemini-code no seu aparelho.</p>
     </section>
 
     <section id="secao-acao" class="cartao" aria-labelledby="t-acao" hidden>
-      <h2 id="t-acao">Pedir ao aparelho</h2>
+      <h2 id="t-acao" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 4.5h13.2a2.4 2.4 0 0 1 2.4 2.4v10.2a2.4 2.4 0 0 1 -2.4 2.4h-13.2a2.4 2.4 0 0 1 -2.4 -2.4v-10.2a2.4 2.4 0 0 1 2.4 -2.4zM7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>Pedir ao aparelho</h2>
       <form id="form-acao">
         <label class="campo"><span>O que fazer</span>
           <select id="acao">

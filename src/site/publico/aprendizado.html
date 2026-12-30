@@ -25,12 +25,18 @@
   </header>
 
   <main class="principal">
-    <p class="explica">Enquanto a gente conversa, eu anoto sozinha o que você me ensina, corrige ou prefere, e uso nas próximas conversas. Tudo o que eu sei de você está aqui, para ver, corrigir e apagar.</p>
+    <div class="capa">
+      <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.6.5.8 1.2.8 1.9h6c0-.7.2-1.4.8-1.9A6 6 0 0 0 12 3z"/></svg></span>
+      <div>
+        <p class="capa-titulo">Eu aprendo com você</p>
+        <p class="explica">Enquanto a gente conversa, eu anoto sozinha o que você me ensina, corrige ou prefere, e uso nas próximas conversas. Tudo o que eu sei de você está aqui, para ver, corrigir e apagar.</p>
+      </div>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite">Abrindo…</p>
 
-    <div id="tudo" hidden>
+    <div id="tudo" class="com-lado" hidden>
       <section class="cartao" aria-labelledby="t-agora">
-        <h2 id="t-agora">Agora</h2>
+        <h2 id="t-agora" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20M8 16v-4M12 16V8M16 16v-6"/></svg>Agora</h2>
         <p id="numeros" class="numeros"></p>
         <div class="opcao">
           <span id="r-ligado">Aprender com as conversas</span>
@@ -47,7 +53,7 @@
       </section>
 
       <section class="cartao" aria-labelledby="t-ensinar">
-        <h2 id="t-ensinar">Ensinar</h2>
+        <h2 id="t-ensinar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.2 19zM14.3 6.5l3.2 3.2"/></svg>Ensinar</h2>
         <form id="form-ensinar" class="uma-linha">
           <input id="ensinar" type="text" maxlength="600" autocomplete="off" aria-label="O que você quer que eu lembre" placeholder="Ex.: a loja fecha às segundas" enterkeyhint="done">
           <button class="botao primario" type="submit">Ensinar</button>
@@ -55,7 +61,7 @@
       </section>
 
       <section class="cartao" id="secao-estudar" aria-labelledby="t-estudar">
-        <h2 id="t-estudar">Estudar um assunto</h2>
+        <h2 id="t-estudar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5zM6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5M22 9.5v5"/></svg>Estudar um assunto</h2>
         <p class="explica">Eu leio a Wikipédia, anoto o principal e faço uma prova: só guardo se acertar mais com as anotações do que sem elas.</p>
         <form id="form-estudar" class="uma-linha">
           <input id="estudar" type="text" maxlength="160" autocomplete="off" aria-label="O assunto para eu estudar" placeholder="Ex.: como se forma um vulcão" enterkeyhint="go">
@@ -72,8 +78,9 @@
         </div>
       </section>
 
+      <div class="lado">
       <section class="secao" aria-labelledby="t-notas">
-        <h2 id="t-notas">As anotações</h2>
+        <h2 id="t-notas" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h7.5L19 9v10a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1-1.5zM13.2 3.7V9H19M8.5 13h7M8.5 16.5h5"/></svg>As anotações</h2>
         <div id="filtros" class="filtros" role="group" aria-label="Mostrar só"></div>
         <input id="busca" class="busca" type="search" autocomplete="off" aria-label="Procurar nas anotações" placeholder="Procurar" hidden>
         <ul id="notas" class="notas"></ul>
@@ -81,7 +88,7 @@
       </section>
 
       <section class="secao" aria-labelledby="t-levar">
-        <h2 id="t-levar">Levar, trazer e esquecer</h2>
+        <h2 id="t-levar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.3h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.8 13.4l2.2 2.2 2.2-2.2"/></svg>Levar, trazer e esquecer</h2>
         <div class="acoes">
           <button id="btn-exportar" class="botao" type="button">Baixar um arquivo</button>
           <button id="btn-importar" class="botao" type="button">Trazer de um arquivo</button>
@@ -102,6 +109,7 @@
           <li data-so-web hidden>Tudo fica só neste navegador, cifrado. Apagar os dados do site apaga as anotações: para guardar, baixe o arquivo.</li>
         </ul>
       </details>
+      </div>
     </div>
   </main>
 

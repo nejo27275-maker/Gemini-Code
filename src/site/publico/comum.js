@@ -338,19 +338,46 @@
   function hostDe(href) {
     try { return new URL(href).host; } catch { return ''; }
   }
+  /** Um desenho de linha (o traço num quadro de 24 x 24, como os de desenhos-nucleo.js). Quem ouve a tela não precisa dele. */
+  function icone(traco, doc = document) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const s = doc.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    const p = doc.createElementNS(NS, 'path');
+    p.setAttribute('d', traco);
+    s.append(p);
+    return s;
+  }
+  /** Troca o texto de um botão sem apagar o desenho dele (o texto de um botão com desenho mora num `.rotulo`). */
+  function rotular(botao, texto) { (botao.querySelector('.rotulo') || botao).textContent = texto; }
   /** O botão diz se copiou, e volta ao rótulo dele. */
   function avisarCopia(botao, ok) {
     if (!botao) return;
     if (!botao.dataset.rotulo) botao.dataset.rotulo = botao.textContent;
-    botao.textContent = ok ? 'Copiado' : 'Não consegui copiar';
+    rotular(botao, ok ? 'Copiado' : 'Não consegui copiar');
+    botao.dataset.avisando = 'true'; // no celular, onde só o desenho aparece, o aviso aparece ao lado dele
     clearTimeout(botao._gcTimer);
-    botao._gcTimer = setTimeout(() => { botao.textContent = botao.dataset.rotulo; }, 1600);
+    botao._gcTimer = setTimeout(() => { rotular(botao, botao.dataset.rotulo); delete botao.dataset.avisando; }, 1600);
   }
   async function copiarTexto(texto, botao) {
     let ok = false;
     try { await navigator.clipboard.writeText(String(texto)); ok = true; } catch { /* sem permissão para a área de transferência */ }
     avisarCopia(botao, ok);
     return ok;
+  }
+  /**
+   * Uma área em que dá para soltar arquivos (além de tocar para escolher): ela fica em destaque com o arquivo em cima, e
+   * `aoSoltar` recebe a lista. Solto fora dela, nada acontece (sem isto o navegador abriria o arquivo no lugar da página).
+   */
+  function soltarArquivos(area, aoSoltar) {
+    const tem = (ev) => Boolean(ev.dataTransfer) && Array.from(ev.dataTransfer.types || []).includes('Files');
+    let dentro = 0;
+    const sair = () => { dentro = 0; delete area.dataset.soltando; };
+    area.addEventListener('dragenter', (ev) => { if (tem(ev)) { dentro += 1; area.dataset.soltando = 'true'; } });
+    area.addEventListener('dragleave', () => { dentro -= 1; if (dentro <= 0) sair(); });
+    area.addEventListener('drop', (ev) => { if (!tem(ev)) return; sair(); const lista = [...ev.dataTransfer.files]; if (lista.length) aoSoltar(lista); });
+    for (const tipo of ['dragover', 'drop']) window.addEventListener(tipo, (ev) => { if (tem(ev)) ev.preventDefault(); });
   }
   /** O que está na tela sem o que é só da tela: a conta em texto corrido, a figurinha pelo nome, sem o topo do código. */
   function semEnfeites(raiz) {
@@ -1498,7 +1525,7 @@
   }
 
   const API = Object.freeze({
-    lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
+    lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
