@@ -196,7 +196,8 @@ test('backups no mesmo milissegundo não se sobrescrevem e a ordem continua cron
   assert.deepEqual(lista.map((x) => fs.readFileSync(x.caminho, 'utf8')), ['c', 'b', 'a']); // mais recente primeiro
 });
 
-// v0.112.0: visto no Mac (/var é um atalho de /private/var); no Termux é o ~/storage
+// v0.112.0: visto no Mac (/var é um atalho de /private/var) e no Windows (a pasta temporária vem com o nome curto,
+// "RUNNER~1"); no Termux é o ~/storage
 test('backups: o que foi guardado pelo caminho de verdade aparece para quem procura pelo atalho, e o contrário', async () => {
   const base = fs.realpathSync(temp());
   const real = path.join(base, 'projeto');
@@ -215,6 +216,10 @@ test('backups: o que foi guardado pelo caminho de verdade aparece para quem proc
   }
   assert.deepEqual(listarBackups(peloAtalho).map((b) => fs.readFileSync(b.caminho, 'utf8')), ['dois', 'um'], 'os dois, do mais novo para o mais antigo');
   assert.equal(restaurarBackup(peloAtalho, 2).restaurado, listarBackups(peloAtalho).at(-1).nome);
+  assert.equal(fs.readFileSync(pelaPasta, 'utf8'), 'um');
+  fs.unlinkSync(pelaPasta); // apagado, o que foi guardado continua achado pelos dois caminhos
+  for (const p of [pelaPasta, peloAtalho]) assert.equal(fs.readFileSync(listarBackups(p).at(-1).caminho, 'utf8'), 'um', p);
+  restaurarBackup(peloAtalho, listarBackups(peloAtalho).length);
   assert.equal(fs.readFileSync(pelaPasta, 'utf8'), 'um');
 });
 

@@ -43,8 +43,8 @@
 - **Confere cada regra do pedido** quando o projeto não tem testes: um caso diferente do exemplo para cada uma, num comando só.
 - **Roda os testes certos de dentro de uma subpasta,** e abrir uma pasta como se fosse um arquivo mostra o que há nela.
 - **Sabe a data de hoje, a pasta de trabalho e o mapa do projeto** desde o começo da conversa.
-- **As cópias de segurança aparecem também por um atalho:** numa pasta como o `~/storage` do Termux, `gemini-code backups ARQUIVO`
-  não achava o que a IA tinha guardado antes de editar.
+- **As cópias de segurança aparecem também por um atalho:** numa pasta como o `~/storage` do Termux, ou com o nome curto do Windows
+  (`GEMINI~1`), `gemini-code backups ARQUIVO` não achava o que a IA tinha guardado antes de editar.
 
 **Mais leve:** um pedido de código saía com umas 36 mil letras de texto fixo; agora são umas 21 mil. As ferramentas grandes e raras só vão
 quando o assunto pede, ou quando a IA precisa delas. `gemini-code config set-pedido completo` volta ao jeito de antes.

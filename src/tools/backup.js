@@ -94,15 +94,22 @@ function podarBackupsAntigos(pasta) {
 
 // v0.3.8: os backups eram criados mas não havia como restaurá-los sem
 // vasculhar ~/.gemini-code/backups à mão.
+/** O caminho com os links seguidos, como o Node dá (é o que as edições guardam). O arquivo pode não existir mais. */
+function comLinksSeguidos(abs) {
+  try { return fs.realpathSync(abs); } catch { /* apagado: vale a pasta dele */ }
+  try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return abs; }
+}
+
 /**
- * Lista os backups de um arquivo, do mais recente para o mais antigo. O mesmo arquivo pode ter dois caminhos (v0.112.0): a
- * pasta aberta por um atalho (no Termux, ~/storage; no Mac, /var e /tmp) e a de verdade. Cada ferramenta guardou pelo que
- * tinha na mão, e quem procurava pelo atalho não achava o que a edição guardou: agora valem as duas pastas, numa lista só.
+ * Lista os backups de um arquivo, do mais recente para o mais antigo. O mesmo arquivo pode ter mais de um caminho (v0.112.0):
+ * a pasta aberta por um atalho (no Termux, ~/storage; no Mac, /var e /tmp), a de verdade e, no Windows, a de verdade com o
+ * nome curto ("GEMINI~1", que o Node não abre por extenso). Cada ferramenta guardou pelo que tinha na mão, e quem procurava
+ * por outro não achava o que a edição guardou: agora valem todos, numa lista só.
  */
 function listarBackups(p) {
   const abs = path.resolve(p);
   const achados = [];
-  for (const pasta of new Set([pastaBackupPara(abs), pastaBackupPara(caminhoReal(abs))])) {
+  for (const pasta of new Set([abs, comLinksSeguidos(abs), caminhoReal(abs)].map(pastaBackupPara))) {
     let nomes = [];
     try { nomes = fs.readdirSync(pasta).filter((n) => n.endsWith('.bak')); } catch { /* nada guardado por este caminho */ }
     for (const nome of nomes) {
