@@ -1,14 +1,7 @@
 {
   "antes": "9708a8e61d723cb6351971b6e576ee8e183e4dc7",
   "modelo": "q9b",
-  "rodadas": 2,
-  "tempo": 1800,
-  "tarefas": [
-    "criar-projeto",
-    "fila-concorrente",
-    "implementar-slug",
-    "saida-longa",
-    "preservar-formato",
-    "segredo-no-env"
-  ]
+  "rodadas": 3,
+  "tempo": 2400,
+  "tarefas": []
 }
