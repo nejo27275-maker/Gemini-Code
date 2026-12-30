@@ -196,6 +196,28 @@ test('backups no mesmo milissegundo não se sobrescrevem e a ordem continua cron
   assert.deepEqual(lista.map((x) => fs.readFileSync(x.caminho, 'utf8')), ['c', 'b', 'a']); // mais recente primeiro
 });
 
+// v0.112.0: visto no Mac (/var é um atalho de /private/var); no Termux é o ~/storage
+test('backups: o que foi guardado pelo caminho de verdade aparece para quem procura pelo atalho, e o contrário', async () => {
+  const base = fs.realpathSync(temp());
+  const real = path.join(base, 'projeto');
+  const atalho = path.join(base, 'atalho');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, atalho, 'junction');
+  const [pelaPasta, peloAtalho] = [path.join(real, 'nota.txt'), path.join(atalho, 'nota.txt')];
+  fs.writeFileSync(pelaPasta, 'um');
+  await require('../src/tools/multiEditTools').execute('edit_files', { edits: [{ path: peloAtalho, old_text: 'um', new_text: 'dois' }] }, { requireConfirm: false }); // guarda pelo caminho de verdade
+  assert.equal(fs.readFileSync(pelaPasta, 'utf8'), 'dois');
+  await new Promise((r) => { setTimeout(r, 5); });
+  backupBeforeWrite(peloAtalho); // e este, pelo atalho
+  fs.writeFileSync(pelaPasta, 'três');
+  for (const p of [pelaPasta, peloAtalho]) {
+    assert.equal(fs.readFileSync(listarBackups(p).at(-1).caminho, 'utf8'), 'um', p);
+  }
+  assert.deepEqual(listarBackups(peloAtalho).map((b) => fs.readFileSync(b.caminho, 'utf8')), ['dois', 'um'], 'os dois, do mais novo para o mais antigo');
+  assert.equal(restaurarBackup(peloAtalho, 2).restaurado, listarBackups(peloAtalho).at(-1).nome);
+  assert.equal(fs.readFileSync(pelaPasta, 'utf8'), 'um');
+});
+
 test('saveConfig não vaza a apiKey destrancada nem congela os padrões em disco', () => {
   const config = require('../src/config');
   const security = require('../src/security');

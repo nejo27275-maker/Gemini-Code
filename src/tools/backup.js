@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { HOME_DIR } = require('../config');
+const { caminhoReal } = require('../caminhos');
 
 const BACKUPS_DIR = path.join(HOME_DIR, 'backups');
 
@@ -21,12 +22,12 @@ const MAX_BACKUPS_POR_ARQUIVO = 20;
 
 // Ordem cronológica crescente. Sufixo "-N" (colisão no mesmo ms) é MAIS NOVO que
 // o nome sem sufixo, mas na ordenação de texto "-" vem antes de "." — por isso o comparador.
-function ordenarBackups(nomes) {
-  const chave = (n) => {
-    const m = n.replace(/\.bak$/, '').match(/^(.*?)(?:-(\d+))?$/);
+function ordenarBackups(lista, nomeDe = (x) => x) {
+  const chave = (x) => {
+    const m = nomeDe(x).replace(/\.bak$/, '').match(/^(.*?)(?:-(\d+))?$/);
     return [m[1], Number(m[2] || 0)];
   };
-  return nomes.slice().sort((a, b) => {
+  return lista.slice().sort((a, b) => {
     const [ta, na] = chave(a);
     const [tb, nb] = chave(b);
     return ta < tb ? -1 : ta > tb ? 1 : na - nb;
@@ -93,19 +94,23 @@ function podarBackupsAntigos(pasta) {
 
 // v0.3.8: os backups eram criados mas não havia como restaurá-los sem
 // vasculhar ~/.gemini-code/backups à mão.
-/** Lista os backups de um arquivo, do mais recente para o mais antigo. */
+/**
+ * Lista os backups de um arquivo, do mais recente para o mais antigo. O mesmo arquivo pode ter dois caminhos (v0.112.0): a
+ * pasta aberta por um atalho (no Termux, ~/storage; no Mac, /var e /tmp) e a de verdade. Cada ferramenta guardou pelo que
+ * tinha na mão, e quem procurava pelo atalho não achava o que a edição guardou: agora valem as duas pastas, numa lista só.
+ */
 function listarBackups(p) {
-  const pasta = pastaBackupPara(path.resolve(p));
-  try {
-    return ordenarBackups(fs.readdirSync(pasta).filter((n) => n.endsWith('.bak')))
-      .reverse()
-      .map((nome) => {
-        const caminho = path.join(pasta, nome);
-        return { nome, caminho, bytes: fs.statSync(caminho).size };
-      });
-  } catch {
-    return [];
+  const abs = path.resolve(p);
+  const achados = [];
+  for (const pasta of new Set([pastaBackupPara(abs), pastaBackupPara(caminhoReal(abs))])) {
+    let nomes = [];
+    try { nomes = fs.readdirSync(pasta).filter((n) => n.endsWith('.bak')); } catch { /* nada guardado por este caminho */ }
+    for (const nome of nomes) {
+      const caminho = path.join(pasta, nome);
+      try { achados.push({ nome, caminho, bytes: fs.statSync(caminho).size }); } catch { /* sumiu no meio */ }
+    }
   }
+  return ordenarBackups(achados, (b) => b.nome).reverse();
 }
 
 /**
