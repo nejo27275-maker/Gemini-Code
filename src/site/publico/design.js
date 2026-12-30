@@ -1503,14 +1503,7 @@
   // ---------------------------------------------------------------------------
   // Exportar
   // ---------------------------------------------------------------------------
-  function baixar(blob, nome) {
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: nome });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }
+  const baixar = G.baixarArquivo;
   /** O PNG de um quadro (ou de tudo): o SVG do núcleo desenhado num canvas. */
   async function gerarPNG(alvo, escala = 2, { maxLado = 8192 } = {}) {
     const texto = N.paraSVG(est.cena, { quadro: alvo, medir });

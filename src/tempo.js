@@ -7,6 +7,7 @@
 
 const { CIDADES, cidade: acharCidade } = require('./automacoes/fluxos');
 const { condicao } = require('./condicaoDoTempo');
+const { comOutraTentativa } = require('./pesquisa/tentativa');
 const { semControlesInvisiveis } = require('./ui/textoSeguro');
 
 const HOST = 'api.open-meteo.com';
@@ -79,11 +80,15 @@ function criarTempo({
   agora = () => Date.now(),
 } = {}) {
   const cache = new Map();
-  async function pedir(url) {
-    const r = await http(url, { metodo: 'GET', timeoutMs: PRAZO_MS });
-    if (!r || !r.status) throw new Error('sem conexão com a previsão do tempo agora');
+  // v0.115.0: um tropeço (a conexão não abriu, o serviço com problema ou calado por 2,5 s) ganha outra tentativa, no mesmo prazo
+  const naPrevisao = comOutraTentativa(async (url, { prazoMs, signal }) => {
+    const r = await http(url, { metodo: 'GET', timeoutMs: prazoMs, signal });
+    if (!r || !r.status) throw Object.assign(new Error('sem conexão com a previsão do tempo agora'), { passageiro: true });
+    if (r.status >= 500) throw Object.assign(new Error(`a previsão do tempo não respondeu bem (HTTP ${r.status})`), { passageiro: true });
     return r;
-  }
+  });
+  const pedir = (url) => naPrevisao(url, { prazoMs: PRAZO_MS });
+  const nasCidades = comOutraTentativa(buscar);
   async function previsao(pedido) {
     const c = typeof pedido === 'object' ? lerLugar(pedido) : acharCidade(String(pedido || '').slice(0, 60)); // um nome solto: só as capitais
     if (!c) throw Object.assign(new Error(NAO_ENTENDI), { status: 400 });
@@ -102,7 +107,7 @@ function criarTempo({
     return dados;
   }
   /** As cidades com esse nome (src/pesquisa/clima.js), para a pessoa escolher a dela. */
-  const procurar = (nome) => require('./pesquisa/clima').procurarCidades(buscar, nome);
+  const procurar = (nome) => require('./pesquisa/clima').procurarCidades(nasCidades, nome);
   /** Uma capital da lista, ou a mais provável com esse nome: { nome, onde, lat, lon } (`onde` vazio: uma capital). */
   async function achar(nome) {
     const escrito = String(nome || '').slice(0, 60);

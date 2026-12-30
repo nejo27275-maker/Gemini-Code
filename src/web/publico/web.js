@@ -253,14 +253,7 @@
   $('site-baixar').addEventListener('click', () => {
     const html = versoes[versoes.length - 1];
     if (!html || !chaveNoSiteOk(html)) return;
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-    const a = criar('a');
-    a.href = url;
-    a.download = 'index.html';
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    G.baixarArquivo(new Blob([html], { type: 'text/html;charset=utf-8' }), 'index.html');
     status('Baixado: index.html (abra no navegador ou publique de graça no Netlify Drop ou no GitHub Pages).');
   });
   $('site-copiar').addEventListener('click', () => { const html = versoes[versoes.length - 1]; if (html && chaveNoSiteOk(html)) { G.copiarTexto(html); status('Código copiado.'); } });

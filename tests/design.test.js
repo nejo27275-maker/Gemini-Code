@@ -646,6 +646,12 @@ test('ícones: 192 e 512, o "mascarável" de fundo inteiro e cantos transparente
   const meio = ((n / 2) * n + n / 2) * 4;
   assert.equal(comum[meio + 3], 255);
   assert.ok(comum[meio + 2] > comum[meio], 'a esfera puxa para o azul/ciano');
+  // v0.115.0: o círculo que o Android recorta (66 de 108) não corta o anel: fora dele, só o fundo e o brilho da esfera
+  const m = 108;
+  const px = desenhar(m, { mascaravel: true });
+  let doAnel = 0;
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) if (Math.hypot(x + 0.5 - m / 2, y + 0.5 - m / 2) > 33 && px[(y * m + x) * 4] > 90) doAnel++;
+  assert.equal(doAnel, 0, 'o anel cabe inteiro');
 });
 
 // ---------------------------------------------------------------------------
@@ -668,11 +674,17 @@ test('android: o manifesto só pede o que o app usa (cada permissão explicada n
   const app = fs.readFileSync(path.join(pasta, 'App.java'), 'utf8');
   // cada peça é uma classe deste app; os ícones e os atalhos são apelidos da mesma tela, e cada um leva a um lugar fixo
   const apelidos = [...man.matchAll(/<activity-alias\s+android:name="\.(\w+)"[^>]*android:targetActivity="([^"]+)"/g)];
-  assert.deepEqual(apelidos.map((m) => m[1]), ['Abrir', 'AbrirNova', 'AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber', 'AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirTreino', 'AbrirMusica', 'AbrirDia', 'AbrirAutomacoes']);
+  assert.deepEqual(apelidos.map((m) => m[1]), ['Abrir', 'AbrirNova', 'AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber', 'Receber', 'TextoSelecionado', 'AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirTreino', 'AbrirMusica', 'AbrirDia', 'AbrirAutomacoes']);
   for (const [, nome, alvo] of apelidos) {
     assert.equal(alvo, '.App', nome);
-    if (nome !== 'Abrir') assert.match(app, new RegExp(`case "\\.${nome}": return new Lugar\\("/`), `${nome} tem o lugar dele`);
+    if (nome !== 'Abrir') assert.match(app, new RegExp(`case "\\.${nome}":\\s*(?:case "[^"]+":\\s*)*return new Lugar\\("/`), `${nome} tem o lugar dele`);
   }
+  // v0.115.0: dois deles recebem o que outro app manda (um texto, fotos, áudios e vídeos), só com estas ações, e o que o app
+  // manda para fora sai por um provedor fechado, com a licença de cada arquivo
+  const acoes = [...man.matchAll(/<activity-alias\s+android:name="\.(\w+)"(?:(?!<activity-alias)[\s\S])*?<\/activity-alias>/g)].map((m) => [m[1], [...m[0].matchAll(/<action android:name="android\.intent\.action\.(\w+)"/g)].map((a) => a[1]).join(' ')]);
+  assert.deepEqual(acoes.filter(([, a]) => a && a !== 'MAIN'), [['Receber', 'SEND SEND_MULTIPLE'], ['TextoSelecionado', 'PROCESS_TEXT']]);
+  assert.match(app, /if \(!quem\.equals\("\.Receber"\) && !quem\.equals\("\.TextoSelecionado"\)\) return;/, 'só eles leem o que veio de fora');
+  assert.match(man, /android:name="\.Compartilhados"\s+android:authorities="br\.geminicode\.app\.compartilhados"\s+android:exported="false"\s+android:grantUriPermissions="true"/);
   const pecas = [...man.matchAll(/<(activity|service|receiver|provider)\s([^>]*)>/g)].map((m) => ({ nome: /android:name="\.(\w+)"/.exec(m[2])[1], fora: /android:exported="true"/.test(m[2]) }));
   for (const { nome } of pecas) assert.ok(fs.existsSync(path.join(pasta, `${nome}.java`)), nome);
   // de fora, só se abrem os ícones (os apelidos) e a câmera (v0.85.0); a tela do app, o painel e os widgets, não
@@ -744,7 +756,7 @@ test('android: os ícones do APK (comum por densidade + adaptável do Android 8+
 });
 
 test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), cheio no adaptável, e o desenho no meio', () => {
-  const { desenharSimbolo, SIMBOLOS } = require('../src/site/icones');
+  const { desenharSimbolo, SIMBOLOS, FUNDO } = require('../src/site/icones');
   // v0.87.0: e o do modo de estudo; v0.99.0: e o do bichinho companheiro
   assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica', 'dia', 'estudo', 'bichinho']);
   for (const tipo of Object.keys(SIMBOLOS)) {
@@ -762,7 +774,7 @@ test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), ch
       for (let x = 0; x < n; x++) {
         const i = (y * n + x) * 4;
         const t = (y + 0.5) / n;
-        const fundo = [14 + 16 * t, 18 - 2 * t, 38 + 26 * t];
+        const fundo = FUNDO[0].map((a, k) => a + (FUNDO[1][k] - a) * t);
         if (px[i + 3] === 255 && Math.abs(px[i] - fundo[0]) + Math.abs(px[i + 1] - fundo[1]) + Math.abs(px[i + 2] - fundo[2]) > 60) diferentes++;
       }
     }

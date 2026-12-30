@@ -139,4 +139,19 @@ gemini-code app atalho remover              # tira só os que ele criou
 
 Para os lembretes e as automações ligarem junto com o computador, veja `docs/AUTOMACOES.md`.
 
+### Tirar tudo (v0.115.0)
+
+```bash
+gemini-code desinstalar          # mostra o que sai e o que fica, e pergunta antes
+gemini-code desinstalar --tudo   # apaga também as conversas, as chaves e os ajustes
+```
+
+- **Sai:** o que está ligado (a janela do ícone, os lembretes, o modelo do aparelho), os ícones, o ligar junto, o comando, a linha dele no
+  PATH, o Node que o instalador baixou só para ele e a pasta do programa. Vale no Windows, no Mac, no Linux e no Termux.
+- **Fica:** o que você criou (a pasta `GeminiCode` e os seus projetos), os programas do sistema (o Node, o Git, o FFmpeg) e, sem o `--tudo`,
+  a pasta `.gemini-code`, com as conversas, as chaves e os ajustes: se instalar de novo, tudo volta.
+- **A pasta do programa só sai se não há nada seu nela.** Com um arquivo seu, uma mudança sua ou uma gravação do git que não está no GitHub,
+  ela fica inteira, e a mensagem diz o que achou.
+- **As chaves continuam valendo** nos sites que as deram, mesmo apagadas daqui: cancele lá, se quiser.
+
 **Conferido** em Windows, Mac e Linux de verdade, nas máquinas do GitHub: criar, abrir pelo ícone, a página chegar e tirar.

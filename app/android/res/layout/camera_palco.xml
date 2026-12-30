@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a imagem, com o que aparece por cima dela: o estado, a gravação, a última foto e a capa de quando está desligada -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <br.geminicode.app.Quadro
+        android:id="@+id/cam_quadro"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:background="@drawable/camera_quadro">
+
+        <TextureView
+            android:id="@+id/cam_previa"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <View
+            android:id="@+id/cam_clarao"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="#FFFFFF" />
+
+        <View
+            android:id="@+id/cam_mexeu"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/camera_mexeu"
+            android:visibility="gone" />
+    </br.geminicode.app.Quadro>
+
+    <LinearLayout
+        android:id="@+id/cam_etiqueta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_margin="12dp"
+        android:background="@drawable/camera_etiqueta"
+        android:gravity="center_vertical"
+        android:minHeight="32dp"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingRight="14dp"
+        android:visibility="gone">
+
+        <View
+            android:id="@+id/cam_ponto"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginRight="8dp"
+            android:background="@drawable/camera_ponto" />
+
+        <TextView
+            android:id="@+id/cam_estado"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="2"
+            android:textColor="@color/camera_texto"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/cam_faixa"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="10dp"
+        android:accessibilityLiveRegion="polite"
+        android:background="@drawable/camera_etiqueta"
+        android:gravity="center_vertical"
+        android:minHeight="52dp"
+        android:orientation="horizontal"
+        android:paddingLeft="16dp"
+        android:paddingRight="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/cam_recado"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:textColor="@color/camera_texto"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/cam_ver"
+            style="@style/AcaoCamera"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/cam_ver" />
+
+        <Button
+            android:id="@+id/cam_perguntar"
+            style="@style/AcaoCamera"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/cam_perguntar" />
+    </LinearLayout>
+
+    <!-- rola quando a tela é baixa (o celular deitado, com letra grande) -->
+    <ScrollView
+        android:id="@+id/cam_capa"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/camera_quadro"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <ImageView
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/camera_simbolo"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:padding="18dp"
+                android:src="@drawable/ic_camera"
+                android:tint="#FFFFFF" />
+
+            <TextView
+                android:id="@+id/cam_capa_titulo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="@string/cam_capa_titulo"
+                android:textColor="@color/camera_texto"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cam_capa_texto"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.1"
+                android:maxWidth="340dp"
+                android:text="@string/cam_capa_texto"
+                android:textColor="@color/camera_texto_2"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/cam_ligar"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/camera_principal"
+                android:minWidth="200dp"
+                android:paddingLeft="26dp"
+                android:paddingRight="26dp"
+                android:stateListAnimator="@null"
+                android:text="@string/cam_ligar"
+                android:textAllCaps="false"
+                android:textColor="@color/camera_no_azul"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

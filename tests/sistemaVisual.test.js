@@ -103,6 +103,31 @@ test('sistema visual: nenhuma outra folha define de novo uma cor comum (nem a do
   }
 });
 
+test('v0.115.0: os ícones têm as cores da marca (a esfera das páginas, nada de roxo) e a barra do navegador combina com o alto da página', () => {
+  const icones = require('../src/site/icones');
+  const esfera = /\.esfera \{[^}]*radial-gradient\(circle at 34% 28%, ([^)]*)\)/.exec(ler(PUB, 'sistema.css'))[1].match(/#[0-9a-f]{6}/g);
+  const hex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  assert.deepEqual(icones.ESFERA.map(([, c]) => hex(c)), esfera, 'a esfera do ícone é a das páginas');
+  const n = 64;
+  for (const tipo of ['esfera', ...Object.keys(icones.SIMBOLOS)]) {
+    const px = tipo === 'esfera' ? icones.desenhar(n) : icones.desenharSimbolo(tipo, n);
+    let roxos = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b, a] = px.subarray(i, i + 4);
+      const m = matiz(hex([r, g, b]));
+      if (a > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 40 && m > 245 && m < 335) roxos++;
+    }
+    assert.ok(roxos < n * n * 0.005, `${tipo}: ${roxos} pontos roxos`); // (uma borda vermelha sobre o azul mistura um ou outro)
+  }
+  // a barra: a cor do alto das páginas (--superficie), no claro e no escuro; o modo voz é escuro sempre
+  const [claro, escuro] = [...ler(PUB, 'sistema.css').matchAll(/--superficie:\s*(#[0-9a-f]{6})/g)].map((m) => m[1]);
+  const paginas = [...fs.readdirSync(PUB).filter((x) => x.endsWith('.html')).map((x) => [x, ler(PUB, x)]), ['web.html', fs.readFileSync(path.join(PUB, '..', '..', 'web', 'publico', 'web.html'), 'utf8')]];
+  for (const [nome, html] of paginas) {
+    const cores = [...html.matchAll(/<meta name="theme-color" content="(#[0-9a-f]{6})"(?: media="\(prefers-color-scheme: (\w+)\)")?>/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(cores, nome === 'index.html' ? [['#02070f', undefined]] : [[claro, 'light'], [escuro, 'dark']], nome);
+  }
+});
+
 test('sistema visual: com as animações do aparelho desligadas, nada ganha uma transição (nem a mínima, que atrasa cada mudança um quadro)', () => {
   for (const nome of fs.readdirSync(PUB).filter((n) => n.endsWith('.css'))) assert.doesNotMatch(ler(PUB, nome), /transition-duration/, nome);
   assert.match(ler(PUB, 'sistema.css'), /prefers-reduced-motion: reduce\) \{ \*, ::before, ::after \{ transition: none !important; \} \}/);

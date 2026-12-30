@@ -138,11 +138,13 @@
       const r = await pedir('/api/voz/falar', { texto });
       const bytes = Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0));
       if (est.urlSaida) URL.revokeObjectURL(est.urlSaida);
-      est.urlSaida = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+      const mp3 = new Blob([bytes], { type: 'audio/mpeg' });
+      est.urlSaida = URL.createObjectURL(mp3);
       $('saida').src = est.urlSaida;
       $('saida').hidden = false;
       $('btn-baixar').href = est.urlSaida;
       $('btn-baixar').hidden = false;
+      G.ligarCompartilhar($('btn-compartilhar'), mp3, 'voz-sintetica.mp3', status);
       status('Pronto. O arquivo leva a etiqueta "voz sintética gerada por IA".');
     } catch (x) { status(x.message); } finally { $('btn-falar').disabled = false; }
   });
@@ -153,6 +155,7 @@
       await pedir('/api/voz/apagar', {});
       $('saida').hidden = true;
       $('btn-baixar').hidden = true;
+      $('btn-compartilhar').hidden = true;
       status('A sua voz foi apagada da ElevenLabs e deste aparelho.');
       await atualizar();
     } catch (x) { status(x.message); }

@@ -2317,7 +2317,7 @@
       // própria IA que responde entende o pedido (resposta-nucleo.js)
       const rapido = corpo.rapido === true && corpo.ultra !== true;
       const melhorarAgora = corpo.melhorar === true && !rapido && !design && // (no Rápido, nada de um pedido a mais antes da resposta)
-        R.valeMelhorarAntes(escrito);
+        R.valeMelhorarAntes(escrito, { anexos: anexos.length > 0 });
       // v0.110.0: a resposta rápida: qualquer pedido pensa como um simples (o Ultra vale mais)
       const nivel = rapido ? 'simples' : R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || treino || musica || estudo || biblia) }).nivel;
       const ultra = corpo.ultra === true;
@@ -2425,7 +2425,8 @@
           // modo medicina, com uma chave no meio ou no widget (onde ninguém vê o aviso), ela usa o que sabe e não anota nada
           // (v0.110.0: com um aliado, não: ele tem a memória dele)
           const Ap = escrito && sozinha && !biblia && !aliado ? window.GeminiWebAprender : null;
-          const aprendeAgora = Boolean(Ap) && !achados.length && modo !== 'medicina' && !doWidget;
+          // (v0.115.0: nem com um texto que veio de outro app: o que é de fora não ensina, só o que a pessoa escreve)
+          const aprendeAgora = Boolean(Ap) && !achados.length && modo !== 'medicina' && !doWidget && corpo.deFora !== true;
           const notas = Ap ? await Ap.preparar(escrito, { conversa: aba.id || '', aprende: aprendeAgora, ferramentas: doAparelho.length > 0 }) : null;
           // (o dado da busca antes das anotações: elas saem da conversa, ele fica)
           const juntoDaFala = (achado ? `\n\n${achado}` : '') + ((notas && notas.junto) || '');

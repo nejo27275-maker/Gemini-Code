@@ -57,7 +57,8 @@ test('execução: reconecta a TV por rede antes, roda os passos sem perguntar e 
   assert.equal(exec.status, 'concluida', JSON.stringify(exec.result));
   assert.deepEqual(adbFalso.chamadas()[0], ['connect', '192.168.0.50:5555'], 'reconecta primeiro, com a porta padrão');
   assert.ok(adbFalso.chamadas().slice(1).every((c) => c[0] === '-s' && c[1] === '192.168.0.50:5555'), 'cada passo vai para a TV certa');
-  assert.deepEqual(adbFalso.noAparelho(), [['input', 'keyevent', 'KEYCODE_WAKEUP'], ['monkey', '-p', 'com.netflix.ninja', '-c', 'android.intent.category.LAUNCHER', '1']]);
+  const mudou = adbFalso.noAparelho().filter((c) => !['getprop', 'cmd'].includes(c[0])); // (as leituras acham a porta do app)
+  assert.deepEqual(mudou, [['input', 'keyevent', 'KEYCODE_WAKEUP'], ['am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LEANBACK_LAUNCHER', '-f', '0x10200000', '-n', 'com.netflix.ninja/.MainActivity']]);
   assert.deepEqual(esperas, [2000]);
   assert.equal(exec.result.passos.length, 4);
   assert.match(exec.result.message, /3 passo\(s\)/);

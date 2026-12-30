@@ -109,17 +109,15 @@ async function criarNoLinux(c, lista, { mesa, casa, node, bin, principal, acoes 
   return r;
 }
 
-async function removerDoLinux(c, { casa }) {
-  const tirados = [];
-  for (const pasta of pastasDoLinux({ env: c.env, casa })) {
-    let nomes = [];
-    try { nomes = fs.readdirSync(pasta).filter((n) => /^gemini-code(?:-[a-z-]+)?\.desktop$/.test(n)); } catch { /* a pasta não existe */ }
-    for (const n of nomes) {
-      const arq = path.join(pasta, n);
-      if ((lerSe(arq) || '').includes(`X-Gemini-Code=${MARCA}`)) { fs.unlinkSync(arq); tirados.push(arq); }
-    }
-  }
-  return tirados;
+const acharNoLinux = (c, { casa }) => pastasDoLinux({ env: c.env, casa }).flatMap((pasta) => {
+  let nomes = [];
+  try { nomes = fs.readdirSync(pasta).filter((n) => /^gemini-code(?:-[a-z-]+)?\.desktop$/.test(n)); } catch { /* a pasta não existe */ }
+  return nomes.map((n) => path.join(pasta, n)).filter((arq) => (lerSe(arq) || '').includes(`X-Gemini-Code=${MARCA}`));
+});
+function removerDoLinux(c, o) {
+  const nossos = acharNoLinux(c, o);
+  for (const arq of nossos) fs.unlinkSync(arq);
+  return nossos;
 }
 
 // ---------------------------------------------------------------------------
@@ -174,22 +172,22 @@ async function criarNoMac(c, lista, { casa, node, bin }) {
   return r;
 }
 
-async function removerDoMac(c, { casa }) {
-  const tirados = [];
+function acharNoMac(c, { casa }) {
   let nomes = [];
   try { nomes = fs.readdirSync(pastaDoMac(casa)).filter((n) => /^Gemini .+\.app$/.test(n)); } catch { /* a pasta não existe */ }
-  for (const n of nomes) {
-    const app = path.join(pastaDoMac(casa), n);
-    if (!ehNossoNoMac(app)) continue;
+  return nomes.map((n) => path.join(pastaDoMac(casa), n)).filter(ehNossoNoMac);
+}
+async function removerDoMac(c, o) {
+  const nossos = acharNoMac(c, o);
+  for (const app of nossos) {
     if (fs.existsSync(LSREGISTER)) await c.rodar({ arquivo: LSREGISTER, args: ['-u', app] }, { prazoMs: 15000 });
     // só o que nós pusemos; se a pessoa guardou algo dentro, a pasta fica
     const dentro = path.join(app, 'Contents');
-    const nossos = (d) => { try { return fs.readdirSync(path.join(dentro, d)).filter((x) => /^gemini-code|^icone\.icns$/.test(x)).map((x) => path.join(d, x)); } catch { return []; } };
-    for (const f of [...nossos('MacOS'), ...nossos('Resources'), 'Info.plist']) fs.rmSync(path.join(dentro, f), { force: true });
+    const postos = (d) => { try { return fs.readdirSync(path.join(dentro, d)).filter((x) => /^gemini-code|^icone\.icns$/.test(x)).map((x) => path.join(d, x)); } catch { return []; } };
+    for (const f of [...postos('MacOS'), ...postos('Resources'), 'Info.plist']) fs.rmSync(path.join(dentro, f), { force: true });
     for (const d of [path.join(dentro, 'MacOS'), path.join(dentro, 'Resources'), dentro, app]) { try { fs.rmdirSync(d); } catch { /* sobrou algo da pessoa */ } }
-    tirados.push(app);
   }
-  return tirados;
+  return nossos;
 }
 
 // ---------------------------------------------------------------------------
@@ -267,9 +265,9 @@ async function criarNoWindows(c, lista, { mesa, casa, node, bin, principal }) {
 
 const DO_SISTEMA = Object.freeze({
   __proto__: null,
-  linux: { criar: criarNoLinux, remover: removerDoLinux },
-  mac: { criar: criarNoMac, remover: removerDoMac },
-  windows: { criar: criarNoWindows, remover: (c) => acharLnk(c, MENU_E_MESA, { tirar: true }) },
+  linux: { criar: criarNoLinux, remover: removerDoLinux, achar: acharNoLinux },
+  mac: { criar: criarNoMac, remover: removerDoMac, achar: acharNoMac },
+  windows: { criar: criarNoWindows, remover: (c) => acharLnk(c, MENU_E_MESA, { tirar: true }), achar: (c) => acharLnk(c, MENU_E_MESA) },
 });
 
 /**
@@ -289,5 +287,10 @@ async function remover(c, { casa = pastaDoUsuario() } = {}) {
   const s = DO_SISTEMA[c.sistema];
   return s ? s.remover(c, { casa }) : [];
 }
+/** Os caminhos dos ícones que nós criamos (só olha). */
+async function achar(c, { casa = pastaDoUsuario() } = {}) {
+  const s = DO_SISTEMA[c.sistema];
+  return s ? s.achar(c, { casa }) : [];
+}
 
-module.exports = { criar, remover, criarLnk, acharLnk, caminhoDoNode, textoDoDesktop, mesaDoLinux, menuDoLinux, arquivosDoMac, desenho, gravar, lerSe, pastaConfig, sh, xml, valor, doExec, idDe, MARCA };
+module.exports = { criar, remover, achar, criarLnk, acharLnk, caminhoDoNode, textoDoDesktop, mesaDoLinux, menuDoLinux, arquivosDoMac, desenho, gravar, lerSe, pastaConfig, sh, xml, valor, doExec, idDe, MARCA };

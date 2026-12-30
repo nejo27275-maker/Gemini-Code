@@ -141,10 +141,11 @@ test.beforeEach(() => {
 });
 test.afterEach(() => { delete process.env.ADB_PM_LIST; });
 
-test('abrir pelo nome: a lista do aparelho escolhe o pacote, a pergunta mostra o app de verdade e só o pacote vai para o monkey', async () => {
+test('abrir pelo nome: a lista do aparelho escolhe o pacote, a pergunta mostra o app de verdade e só o pacote chega ao aparelho', async () => {
   assert.equal(await run({ acao: 'abrir_app', app: 'zap' }), 'App WhatsApp (com.whatsapp) iniciado.');
   assert.match(perguntas[0], /abrir o app WhatsApp \(com\.whatsapp\)/);
-  assert.deepEqual(noAparelho(), [['pm', 'list', 'packages'], ['monkey', '-p', 'com.whatsapp', '-c', 'android.intent.category.LAUNCHER', '1']]);
+  assert.deepEqual(noAparelho()[0], ['pm', 'list', 'packages']);
+  assert.deepEqual(noAparelho().at(-1), ['am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-f', '0x10200000', '-n', 'com.whatsapp/.Main$Tela']);
 
   fs.writeFileSync(DEVICE_LOG, '');
   assert.equal(await run({ acao: 'fechar_app', app: 'Nubank' }), 'App Nubank (com.nu.production) fechado.');
@@ -161,7 +162,7 @@ test('abrir pelo nome: vários possíveis ou nenhum não abrem nada (e dizem os 
   assert.match(varios, /^Erro: mais de um app combina com "banco": com\.exemplo\.bancodois; com\.exemplo\.bancoum\. Pergunte ao usuário/);
   const nenhum = await run({ acao: 'abrir_app', app: 'watsap' }, proibido);
   assert.match(nenhum, /^Erro: não achei o app "watsap" no aparelho\. Parecidos: WhatsApp \(com\.whatsapp\) \(confirme com o usuário\)/);
-  assert.ok(!noAparelho().some((c) => c[0] === 'monkey'), 'nada abriu');
+  assert.ok(!noAparelho().some((c) => c[0] === 'am'), 'nada abriu');
   assert.match(await run({ acao: 'abrir_app', app: 'x'.repeat(200) }, proibido), /longo demais/);
 });
 
@@ -191,7 +192,7 @@ test('abrir pelo nome: as regras "permitir" e "negar" escritas com o PACOTE vale
   fs.writeFileSync(DEVICE_LOG, '');
   const r = await run({ acao: 'abrir_app', app: 'nubank' }, proibido);
   assert.match(r, /^Bloqueado pela regra de permissão "adb\(abrir_app com\.nu\.production\)"/);
-  assert.ok(!noAparelho().some((c) => c[0] === 'monkey'));
+  assert.ok(!noAparelho().some((c) => c[0] === 'am'));
 });
 
 test('a lista "apps" mostra o nome dos conhecidos; o comando em texto aceita nomes com espaço', async () => {

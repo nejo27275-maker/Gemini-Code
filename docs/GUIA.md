@@ -257,6 +257,8 @@ gemini-code doctor
 - **"a cota ... acabou":** o plano grátis tem limite por minuto e por dia. Espere o tempo que a mensagem diz.
 - **"sem conexão com o Google":** confira o Wi-Fi ou os dados e mande de novo.
 - **A versão nova não abriu:** o `gemini-code atualizar` volta sozinho para a de antes e diz o motivo.
+- **Quero tirar do aparelho:** `gemini-code desinstalar` mostra o que sai (o programa, os ícones, o ligar junto) e o que fica, e pergunta
+  antes. As conversas, as chaves e os ajustes ficam; `gemini-code desinstalar --tudo` apaga também, depois de você escrever a confirmação.
 - **Não sei o que é:** `gemini-code testar` confere a internet, a chave, os modelos e o aparelho.
 
 Mais detalhes de cada função: [a lista completa, versão por versão](HISTORICO.md) e os textos desta pasta

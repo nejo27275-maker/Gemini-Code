@@ -59,7 +59,15 @@ function criarAdbFalso() {
   if (a[0] === 'connect') { process.stdout.write('connected to ' + a[1] + '\\n'); process.exit(0); }
   if (a[0] === 'pair') { process.stdout.write(a[2] === '123456' ? 'Successfully paired to ' + a[1] + ' [guid=adb-X]\\n' : 'Failed: Wrong password or connection was dropped.\\n'); process.exit(0); }
   if (a[0] === 'mdns') { process.stdout.write('List of discovered mdns services\\nadb-SALA-abc\\t_adb-tls-pairing._tcp\\t192.168.0.50:37099\\nadb-SALA-abc\\t_adb-tls-connect._tcp\\t192.168.0.50:41235\\n'); process.exit(0); }
+  if (a[0] === 'pull') {
+    // v0.115.0: o vídeo da tela; ADB_VIDEO=vazio imita o aparelho sem codificador
+    fs.writeFileSync(a[2], process.env.ADB_VIDEO === 'vazio' ? '' : Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(3000)]));
+    process.stdout.write(a[1] + ': 1 file pulled\\n'); process.exit(0);
+  }
   if (a[0] === 'exec-out' && a[1] === 'uiautomator') {
+    // v0.115.0: uma página (WebView) vem vazia na primeira leitura
+    const primeira = process.env.ADB_UI_XML + '.primeira';
+    if (fs.existsSync(primeira)) { const x = fs.readFileSync(primeira, 'utf8'); fs.unlinkSync(primeira); process.stdout.write(x + '\\nUI hierchary dumped to: /dev/tty\\n'); process.exit(0); }
     // v0.47.0: a tela (XML do uiautomator); ADB_UI_EXECOUT=0 imita aparelho em que só o arquivo funciona
     if (process.env.ADB_UI_EXECOUT === '0') { process.stdout.write('ERROR: null root node returned by UiTestAutomationBridge.\\n'); process.exit(0); }
     process.stdout.write(fs.readFileSync(process.env.ADB_UI_XML, 'utf8') + '\\nUI hierchary dumped to: /dev/tty\\n'); process.exit(0);
@@ -67,9 +75,10 @@ function criarAdbFalso() {
   if (a[0] === 'exec-out') { process.stdout.write(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])); process.exit(0); }
   if (a[0] === 'shell') {
     const comando = a.slice(1).join(' '); // como o adb real: junta SEM escapar
+    if (/screenrecord/.test(comando) && process.env.ADB_GRAVA_MS) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.ADB_GRAVA_MS));
     // no Windows, o sh do Git; lá o comando vai pela entrada, para nenhuma aspa mudar no caminho até ele
     const shWindows = process.platform === 'win32' && require('path').join(process.env.ProgramFiles, 'Git', 'usr', 'bin', 'sh.exe');
-    const r = cp.spawnSync(shWindows || '/bin/sh', shWindows ? [] : ['-c', comando], { ...(shWindows ? { input: comando + '\\n' } : {}), env: { PATH: process.env.ADB_STUBS, LOG: process.env.ADB_DEVICE_LOG, UIXML: process.env.ADB_UI_XML, PMLIST: process.env.ADB_PM_LIST || '' }, encoding: 'utf8' });
+    const r = cp.spawnSync(shWindows || '/bin/sh', shWindows ? [] : ['-c', comando], { ...(shWindows ? { input: comando + '\\n' } : {}), env: { PATH: process.env.ADB_STUBS, LOG: process.env.ADB_DEVICE_LOG, UIXML: process.env.ADB_UI_XML, PMLIST: process.env.ADB_PM_LIST || '', ANTIGO: process.env.ADB_ANTIGO || '' }, encoding: 'utf8' });
     process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
     process.exit(r.status === null ? 1 : r.status);
   }
@@ -94,8 +103,26 @@ function criarAdbFalso() {
   const DF = 'Filesystem      1K-blocks    Used Available Use%% Mounted on\\n/dev/block/dm-5   8000000 7200000    800000  90%% /data\\n'; // %% por causa do printf
   const DUMPSYS_MEM = 'Total PSS by process:\\n    350,123K: com.netflix.ninja (pid 1234 / activities)\\n    210,000K: com.google.android.youtube.tv (pid 2222)\\n     90,000K: system (pid 1000)\\n\\nTotal PSS by OOM adjustment:\\n';
   const DISKSTATS = 'Package Names: ["com.netflix.ninja","com.google.android.youtube.tv","com.app.pequeno"]\\nApp Sizes: [100000000,200000000,1000]\\nApp Data Sizes: [900000000,50000000,1000]\\nCache Sizes: [300000000,700000000,10]\\n';
+  // v0.115.0: como o Android 13 de verdade responde: as portas de um app (o da Netflix só tem a da TV) e o tema
+  const PORTA = 'printf \'1 activities found:\\n  Activity #0:\\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\\n    %s\\n\'';
+  const CMD = `if [ -n "$ANTIGO" ]; then printf 'cmd: not found\\n' >&2; exit 127; fi
+case "$1" in
+  package) case "$8 $7" in
+    com.nao.existe*) printf 'No activities found\\n';;
+    'com.netflix.ninja android.intent.category.LEANBACK_LAUNCHER') ${PORTA} 'com.netflix.ninja/.MainActivity';;
+    'br.geminicode.app android.intent.category.INFO') ${PORTA} 'br.geminicode.app/.Abrir';;
+    *LEANBACK_LAUNCHER|*INFO|com.netflix.ninja*) printf 'No activities found\\n';;
+    'br.geminicode.app '*) printf '2 activities found:\\n'; ${PORTA} 'br.geminicode.app/.CameraNativa'; ${PORTA} 'br.geminicode.app/.Abrir';;
+    *) ${PORTA} "$8/.Main\\$Tela";;
+  esac;;
+  uimode) printf 'Night mode: %s\\n' "$3";;
+esac`;
   const stubs = {
-    input: '', reboot: '', rm: '',
+    // sem nada depois, o "input" mostra o que sabe; o de um Android antigo não aperta duas teclas juntas
+    input: 'if [ $# = 0 ]; then printf \'Usage: input [<source>] <command>\\n      text <string>\\n\'; if [ -z "$ANTIGO" ]; then printf \'      keycombination [-t duration(ms)] <key code 1> <key code 2> ...\\n\'; fi; fi',
+    cmd: CMD, pkill: '',
+    screenrecord: 'if [ -n "$ANTIGO" ]; then printf \'screenrecord: not found\\n\' >&2; exit 127; fi',
+    reboot: '', rm: '',
     settings: 'if [ "$1" = get ]; then printf \'1.0\\n\'; fi',
     am: 'case "$*" in *nao-abre*) printf \'Error: Activity not started, unable to resolve Intent\\n\';; start*) printf \'Starting: Intent { act=android.intent.action.VIEW }\\n\';; esac',
     getprop: 'printf \'[ro.product.brand]: [Sony]\\n[ro.product.model]: [BRAVIA]\\n[ro.build.version.release]: [11]\\n[ro.build.version.sdk]: [30]\\n[ro.build.characteristics]: [tv]\\n\'',

@@ -5,7 +5,7 @@ name: Instalar com um comando
 on:
   push:
     branches: [main, 'claude/**']
-    paths: [instalar.sh, instalar.ps1, install.sh, src/atualizar.js, package.json, .github/workflows/instalar.yml]
+    paths: [instalar.sh, instalar.ps1, install.sh, src/atualizar.js, src/desinstalar.js, package.json, .github/workflows/instalar.yml]
   pull_request:
   workflow_dispatch:
 
@@ -56,6 +56,25 @@ jobs:
           mkdir -p "$HOME/ocupada" && echo x > "$HOME/ocupada/x"
           if GEMINI_CODE_PASTA="$HOME/ocupada" bash instalar.sh --sim 2>erro.txt; then echo 'devia ter parado'; exit 1; fi
           cat erro.txt; grep -q 'O que fazer:' erro.txt; test -f "$HOME/ocupada/x"
+      # v0.115.0: com os ícones no menu e os lembretes ligando junto, como na casa de alguém
+      - name: Desinstalar tira tudo o que ele pôs, menos o que é da pessoa
+        env: { XDG_CURRENT_DESKTOP: GNOME }
+        run: |
+          gc="$HOME/.local/bin/gemini-code"
+          "$gc" app atalho; "$gc" routines boot --sim
+          echo '{"meu":1}' > "$HOME/.gemini-code/meu.json"
+          "$gc" desinstalar --sim | tee saiu.txt
+          grep -q 'porque há nela um arquivo seu: minha-nota.txt' saiu.txt
+          test -f "$HOME/gemini-code/minha-nota.txt" && test ! -e "$gc"
+          if grep -q '# gemini-code' "$HOME/.profile"; then echo 'a linha do PATH ficou'; exit 1; fi
+          sobrou=$(find "$HOME/.local/share/applications" "$HOME/.config/autostart" "$HOME/Applications" "$HOME/Library/LaunchAgents" -iname '*gemini*' 2>/dev/null || true)
+          test -z "$sobrou" || { echo "sobrou: $sobrou"; exit 1; }
+          # sem nada da pessoa na pasta do programa, ela sai também
+          rm -r "$HOME/gemini-code"
+          bash instalar.sh --sim && "$gc" desinstalar --sim
+          test ! -e "$HOME/gemini-code" && test ! -e "$HOME/.gemini-code-node" && test ! -e "$gc"
+          grep -q meu "$HOME/.gemini-code/meu.json"
+          if pgrep -f 'gemini-code.js routines'; then echo 'os lembretes continuam ligados'; exit 1; fi
 
   windows:
     name: Instalar (Windows, ${{ matrix.casca }})
@@ -105,3 +124,30 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'devia ter parado' }
           if ($s -notmatch 'O que fazer:') { throw 'sem explicacao' }
           $global:LASTEXITCODE = 0; exit 0
+      - name: Desinstalar tira tudo o que ele pos, menos o que e da pessoa
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + $env:Path
+          $bin = "$env:LOCALAPPDATA\gemini-code\bin"
+          gemini-code app atalho; gemini-code routines boot --sim
+          $menu = "$([Environment]::GetFolderPath('Programs'))\Gemini Code.lnk"
+          if (-not (Test-Path $menu)) { throw 'sem o icone' }
+          '{"meu":1}' | Out-File "$env:USERPROFILE\.gemini-code\meu.json"
+          $outras = ([Environment]::GetEnvironmentVariable('Path','User') -split ';' | Where-Object { $_ -ne $bin }) -join ';'
+          $s = gemini-code desinstalar --sim | Out-String
+          $s
+          if ($LASTEXITCODE -ne 0) { throw 'falhou' }
+          if ($s -notmatch 'um arquivo seu: minha-nota\.txt') { throw 'nao disse por que a pasta fica' }
+          if (-not (Test-Path "$env:USERPROFILE\gemini-code\minha-nota.txt")) { throw 'apagou o que e da pessoa' }
+          foreach ($i in 1..40) { if (-not (Test-Path $bin)) { break }; Start-Sleep -Milliseconds 250 }
+          $sobrou = @($bin, $menu, "$([Environment]::GetFolderPath('DesktopDirectory'))\Gemini Code.lnk") + @(Get-ChildItem ([Environment]::GetFolderPath('Startup')) -Filter '*Gemini*' | ForEach-Object FullName) | Where-Object { Test-Path $_ }
+          if ($sobrou) { throw "sobrou: $sobrou" }
+          if ([Environment]::GetEnvironmentVariable('Path','User') -ne $outras) { throw 'o PATH da conta nao voltou ao que era' }
+          # sem nada da pessoa na pasta do programa, ela sai tambem
+          Remove-Item -Recurse -Force "$env:USERPROFILE\gemini-code"
+          ${{ matrix.casca }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw instalar.ps1 | Invoke-Expression"
+          gemini-code desinstalar --sim
+          if ($LASTEXITCODE -ne 0) { throw 'falhou' }
+          if (Test-Path "$env:USERPROFILE\gemini-code") { throw 'a pasta do programa ficou' }
+          if (-not (Test-Path "$env:USERPROFILE\.gemini-code\meu.json")) { throw 'apagou os ajustes da pessoa' }
+          if (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'routines' }) { throw 'os lembretes continuam ligados' }

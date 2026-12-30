@@ -988,6 +988,7 @@
   async function apagarTudo({ tudo = false } = {}) {
     await cofre.apagarTudo().catch(() => {});
     await dadosCrus.limpar().catch(() => {});
+    try { await window.caches.delete('gemini-code-recebido'); } catch { /* sem o cache */ } // o que outro app mandou e ainda esperava (receber-sw.js)
     escolha = null;
     esquecerPausados();
     ajustes = { ...AJUSTES_PADRAO };

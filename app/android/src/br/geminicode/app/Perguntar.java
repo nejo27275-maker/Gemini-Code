@@ -252,7 +252,7 @@ public final class Perguntar extends Activity implements Conversa.Ouvinte, Leito
         v.findViewById(R.id.compartilhar).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View b) {
-                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), null));
+                startActivity(App.outrosApps(Perguntar.this, new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto)));
             }
         });
         botaoOuvir = v.findViewById(R.id.ouvir);

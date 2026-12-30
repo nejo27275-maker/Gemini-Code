@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40000000">
+    <item android:id="@android:id/mask">
+        <shape android:shape="oval"><solid android:color="#FFFFFFFF" /></shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <stroke android:width="4dp" android:color="#FFFFFF" />
+            <solid android:color="#00000000" />
+        </shape>
+    </item>
+    <item android:left="25dp" android:top="25dp" android:right="25dp" android:bottom="25dp">
+        <shape android:shape="rectangle"><solid android:color="@color/camera_gravando" /><corners android:radius="6dp" /></shape>
+    </item>
+</ripple>

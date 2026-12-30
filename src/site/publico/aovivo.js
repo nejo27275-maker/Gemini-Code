@@ -225,12 +225,7 @@
 
   function salvarGravacao(blob) {
     if (!blob || !blob.size) { status('A gravação ficou vazia.', true); return; }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `gemini-code-live-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    G.baixarArquivo(blob, `gemini-code-live-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`);
     status(window.GeminiApp
       ? 'Gravação enviada ao app para salvar na pasta Downloads.'
       : 'Gravação baixada pelo navegador.');

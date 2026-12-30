@@ -10,6 +10,41 @@
     <string name="nome_dia">Gemini Meu dia</string>
     <string name="nome_camera">Gemini Câmera</string>
 
+    <!-- a Gemini Câmera (v0.115.0) -->
+    <string name="cam_capa_titulo">A câmera está desligada</string>
+    <string name="cam_capa_texto">A imagem fica neste aparelho: nada é enviado sozinho. As fotos e os vídeos vão para a galeria, na pasta GeminiCode.</string>
+    <string name="cam_ligar">Ligar a câmera</string>
+    <string name="cam_pedido_titulo">O gemini-code pediu uma foto</string>
+    <string name="cam_pedido_texto">Ligue a câmera e tire a foto: ele copia a imagem, e esta tela se fecha sozinha.</string>
+    <string name="cam_abrindo">Abrindo a câmera…</string>
+    <string name="cam_negada_titulo">A câmera não foi liberada</string>
+    <string name="cam_negada_texto">Sem a permissão do Android, este app não vê nada. Você pode liberar só enquanto usa.</string>
+    <string name="cam_permissoes">Abrir as permissões</string>
+    <string name="cam_sem_titulo">Não achei nenhuma câmera</string>
+    <string name="cam_sem_texto">Se for uma câmera USB, ligue-a no aparelho e tente de novo.</string>
+    <string name="cam_erro_titulo">A câmera não abriu</string>
+    <string name="cam_sem_imagem">Ela ligou, mas a imagem não chegou. Feche os outros apps que usam a câmera e tente de novo.</string>
+    <string name="cam_vigia_titulo">Vigiando em segundo plano</string>
+    <string name="cam_vigia_texto">Pode sair daqui e apagar a tela. O aviso fixo do Android mostra que a câmera está ligada.</string>
+    <string name="cam_parar_vigia">Parar de vigiar</string>
+    <string name="cam_modo_foto">Foto</string>
+    <string name="cam_modo_video">Vídeo</string>
+    <string name="cam_modo_vigiar">Vigiar</string>
+    <string name="cam_tirar">Tirar foto</string>
+    <string name="cam_gravar">Gravar vídeo</string>
+    <string name="cam_parar_video">Parar de gravar</string>
+    <string name="cam_continuar_vigia">Vigiar em segundo plano</string>
+    <string name="cam_trocar">Trocar de câmera</string>
+    <string name="cam_ligar_luz">Ligar a luz</string>
+    <string name="cam_apagar_luz">Apagar a luz</string>
+    <string name="cam_ultima">Ver a última na galeria</string>
+    <string name="cam_ver">Ver</string>
+    <string name="cam_perguntar">Perguntar à IA</string>
+    <string name="cam_com_som">Com som</string>
+    <string name="cam_sem_som">Sem som</string>
+    <string name="cam_avisos_ligados">Avisar: ligado</string>
+    <string name="cam_avisos_desligados">Avisar: desligado</string>
+
     <string name="ok">OK</string>
     <string name="sim">Sim</string>
     <string name="cancelar">Cancelar</string>
@@ -18,6 +53,8 @@
     <string name="ouvir">Ouvir</string>
     <string name="parar">Parar</string>
     <string name="compartilhar">Compartilhar</string>
+    <!-- v0.115.0: o nome no menu do texto selecionado, em qualquer app -->
+    <string name="perguntar_ao_app">Perguntar ao Gemini Code</string>
     <string name="abrir">Abrir</string>
     <string name="escolher">Escolher ou tirar agora</string>
     <string name="salvo">Salvo em Downloads: %1$s</string>

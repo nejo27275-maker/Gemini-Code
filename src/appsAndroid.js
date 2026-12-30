@@ -62,6 +62,7 @@ const LISTA = [
   ['Configurações', ['configuracoes', 'configuracao', 'config', 'ajustes', 'settings', 'definicoes'], ['com.android.settings']],
   ['Play Store', ['playstore', 'googleplay', 'loja', 'lojadeapps'], ['com.android.vending']],
   ['Termux', ['termux'], ['com.termux']],
+  ['Gemini Code', ['geminicode'], ['br.geminicode.app']],
   ['Nubank', ['nubank', 'nu'], ['com.nu.production']],
   ['Mercado Pago', ['mercadopago'], ['com.mercadopago.wallet']],
   ['Mercado Livre', ['mercadolivre', 'mercadolibre'], ['com.mercadolibre']],

@@ -87,7 +87,7 @@ async function aceitaNavegador(nome, url) {
   }
 
   console.log('\nOs números de uma fonte com os de outra:');
-  const serie = async (n, quantos) => (await json(buscar, `${P.ENDERECOS.series}/dados/serie/bcdata.sgs.${n}/dados/ultimos/${quantos}?formato=json`)).map((x) => Number(x.valor));
+  const serie = async (n, quantos) => (await M.daSerie(buscar, n, quantos)).map((x) => x.valor).reverse(); // do mais velho para o mais novo
   const doIbge = async (busca) => json(buscar, `${P.ENDERECOS.ibge}/api/v3/noticias/?busca=${encodeURIComponent(busca)}&qtd=6`).then((j) => j.items.map((x) => `${x.titulo} ${x.introducao}`).join(' '));
   const pct = (v, casas = 2) => v.toFixed(casas).replace('.', ',');
   try {
@@ -126,7 +126,12 @@ async function aceitaNavegador(nome, url) {
   const doDia = T.criarTempo();
   for (const nome of ['Recife', 'Santa Cruz, RN', 'Porto, Portugal']) {
     try {
-      const lugar = await doDia.achar(nome);
+      const lugar = await doDia.achar(nome).catch(async (e) => {
+        if (e.message !== 'demorou demais') throw e;
+        console.log(`aviso ${nome}: o serviço de cidades não respondeu; mais uma vez, com calma`);
+        await pausa(3000);
+        return doDia.achar(nome);
+      });
       const p = await doDia.previsao(lugar);
       const inteira = [p.hoje, p.amanha].every((d) => d && d.max !== null && d.min !== null && d.max >= d.min && d.chuva !== null && d.condicao);
       conferir(nome, inteira, `${lugar.nome}${lugar.onde ? ` (${lugar.onde})` : ''}: ${T.textoDoDia(p.hoje)}; amanhã, ${T.textoDoDia(p.amanha)}`);

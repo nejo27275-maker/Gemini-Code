@@ -9,13 +9,24 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0e1226",
-  "theme_color": "#0e1226",
+  "background_color": "#0b1530",
+  "theme_color": "#0b1530",
   "icons": [
     { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icone-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
+  "share_target": {
+    "action": "/receber",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "titulo",
+      "text": "texto",
+      "url": "link",
+      "files": [{ "name": "arquivos", "accept": ["image/*", "audio/*", "video/*"] }]
+    }
+  },
   "shortcuts": [
     { "name": "Conversas", "short_name": "Conversas", "description": "As conversas guardadas: abrir uma antiga e continuar", "url": "/chat?painel=conversas", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Modo medicina", "short_name": "Medicina", "description": "O chat no modo medicina (explica, sem diagnosticar nem receitar)", "url": "/chat?modo=medicina", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },

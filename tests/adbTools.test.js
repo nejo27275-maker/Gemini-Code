@@ -24,6 +24,12 @@ const sim = async () => 's';
 const nao = async () => 'n';
 const proibido = async () => { throw new Error('não devia perguntar'); };
 const run = (args, ask = sim) => adb.execute('adb', args, { ask });
+/** Roda `fn` com estas variáveis (o adb falso as lê) e devolve o ambiente como estava. */
+const comAmbiente = async (vars, fn) => {
+  const antes = Object.keys(vars).map((k) => [k, process.env[k]]);
+  Object.assign(process.env, vars);
+  try { return await fn(); } finally { for (const [k, v] of antes) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+};
 
 test.beforeEach(() => {
   fs.writeFileSync(LOG, '');
@@ -148,8 +154,114 @@ test('abrir_app: valida o pacote e avisa quando o app não existe (o monkey sai 
   // v0.68.0: um texto que não é pacote é um NOME: procurado na lista do aparelho (aqui, não existe)
   assert.match(await run({ acao: 'abrir_app', app: 'nao e pacote' }), /não achei o app "nao e pacote"/);
   assert.match(await run({ acao: 'abrir_app', app: 'com.netflix.ninja' }), /iniciado/);
-  assert.deepEqual(noAparelho().filter((c) => c[0] === 'monkey')[0], ['monkey', '-p', 'com.netflix.ninja', '-c', 'android.intent.category.LAUNCHER', '1']);
+  assert.deepEqual(noAparelho().at(-1), ['am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LEANBACK_LAUNCHER', '-f', '0x10200000', '-n', 'com.netflix.ninja/.MainActivity']);
+  assert.ok(!noAparelho().some((c) => c[0] === 'monkey'), 'o monkey sorteia a porta: só no Android antigo');
   assert.match(await run({ acao: 'abrir_app', app: 'com.nao.existe' }), /não consegui abrir/);
+});
+
+test('v0.115.0: abrir_app escolhe a porta da frente (INFO), e não a primeira que aparece; no Android antigo, o monkey', async () => {
+  await run({ acao: 'abrir_app', app: 'br.geminicode.app' });
+  assert.equal(noAparelho().at(-1).at(-1), 'br.geminicode.app/.Abrir', 'o chat, e não a câmera');
+  await run({ acao: 'abrir_app', app: 'com.exemplo.app' });
+  assert.equal(noAparelho().at(-1).at(-1), 'com.exemplo.app/.Main$Tela', 'o $ do nome da tela não é interpretado pelo aparelho');
+  await comAmbiente({ ADB_ANTIGO: '1' }, async () => {
+    assert.match(await run({ acao: 'abrir_app', app: 'com.exemplo.app' }), /iniciado/);
+    assert.deepEqual(noAparelho().at(-1), ['monkey', '-p', 'com.exemplo.app', '-c', 'android.intent.category.LAUNCHER', '1']);
+  });
+});
+
+test('v0.115.0: o app na frente em cada Android (o nome do campo mudou no 12 e no 13)', () => {
+  const casos = [
+    ['  topResumedActivity=ActivityRecord{3f34174 u0 br.geminicode.app/.Receber} t47}\n    ResumedActivity: ActivityRecord{1 u0 com.outro/.X t1}\n', 'br.geminicode.app/.Receber'],
+    ['    mResumedActivity: ActivityRecord{1a2b u0 com.netflix.ninja/.MainActivity t12}\n', 'com.netflix.ninja/.MainActivity'],
+    ['  ResumedActivity: ActivityRecord{1a2b u0 com.app/com.app.Tela$Dentro t12}\n', 'com.app/com.app.Tela$Dentro'],
+    ['  mFocusedApp=AppWindowToken{9f token=Token{5 ActivityRecord{77 u0 com.antigo/.Tela t3}}}\n', 'com.antigo/.Tela'],
+    ['  mFocusedApp=null\n  topResumedActivity=null\n', ''],
+    ['', ''],
+  ];
+  for (const [texto, esperado] of casos) assert.equal(adb.appNaFrente(texto), esperado, texto);
+});
+
+test('v0.115.0: digitar com acento usa as teclas mortas do aparelho; o que não dá é dito antes de perguntar', async () => {
+  let pergunta = '';
+  const r = await run({ acao: 'digitar', texto: 'Olá “São” 1º %s' }, async (q) => { pergunta = q; return 's'; });
+  assert.match(pergunta, /digitar: "Olá "São" 1o %s"/, 'a pergunta mostra o que vai ser escrito de verdade');
+  assert.equal(r, 'Texto enviado. (troquei o que o teclado não tem: “ → "  ” → "  º → o)');
+  assert.deepEqual(noAparelho(), [
+    ['input'],
+    ['input', 'text', 'Ol'], ['input', 'keycombination', '57', '33'], ['input', 'keyevent', '29'],
+    ['input', 'text', '%s"S'], ['input', 'keycombination', '57', '42'], ['input', 'keyevent', '29'],
+    ['input', 'text', 'o"%s1o%s%'], ['input', 'text', 's'],
+  ]);
+  fs.writeFileSync(LOG, '');
+  for (const texto of ['oi 😀', 'привет', 'a\u001b[2K', 'tudo\u202Egnp']) assert.match(await run({ acao: 'digitar', texto }, proibido), /o teclado do Android não escreve/, texto);
+  assert.equal(chamadas().length, 0);
+  // o Android que não aperta duas teclas juntas escreve sem os acentos, e diz
+  await comAmbiente({ ADB_ANTIGO: '1' }, async () => {
+    fs.writeFileSync(DEVICE_LOG, '');
+    assert.equal(await run({ acao: 'digitar', texto: 'São João, maçã' }), 'Texto enviado. (este Android não escreve acento por adb: foi sem os acentos)');
+    assert.deepEqual(noAparelho().at(-1), ['input', 'text', 'Sao%sJoao,%smaça']);
+  });
+  // um texto comprido vai em partes, cada uma numa chamada
+  fs.writeFileSync(LOG, '');
+  await run({ acao: 'digitar', texto: 'ã'.repeat(50) });
+  assert.equal(chamadas().length, 1 + 3, 'a pergunta ao "input" e 100 teclas de 40 em 40');
+});
+
+test('v0.115.0: uma página que ainda não mostrou o que tem é lida de novo', async () => {
+  const xml = process.env.ADB_UI_XML;
+  const no = (dentro) => `<?xml version='1.0'?><hierarchy rotation="0"><node text="" class="android.widget.FrameLayout" content-desc="" bounds="[0,0][1080,2400]"><node text="" class="android.webkit.WebView" content-desc="" bounds="[0,0][1080,2000]"${dentro ? `>${dentro}</node>` : ' />'}<node text="Barra" class="android.widget.TextView" content-desc="" clickable="true" bounds="[0,2000][1080,2100]" /></node></hierarchy>`;
+  assert.equal(adb.paginaVazia(no('')), true);
+  assert.equal(adb.paginaVazia(no('<node text="" class="android.view.View" content-desc="" bounds="[0,0][9,9]" />')), true, 'só caixas sem texto');
+  assert.equal(adb.paginaVazia(no('<node text="" content-desc=""><node text="Olá" content-desc="" bounds="[0,0][9,9]" /></node>')), false);
+  assert.equal(adb.paginaVazia(fs.readFileSync(xml, 'utf8')), false, 'sem página nenhuma');
+  fs.writeFileSync(`${xml}.primeira`, no(''));
+  const r = await run({ acao: 'ui' }, proibido);
+  assert.match(r, /"Pesquisar" \(campo de texto\)/, 'a segunda leitura');
+  assert.doesNotMatch(r, /Barra/);
+  assert.equal(chamadas().length, 2);
+  // tocar logo depois de abrir: o botão que ainda não estava na tela é procurado mais uma vez
+  fs.writeFileSync(`${xml}.primeira`, no('<node text="Carregando" class="android.view.View" bounds="[0,0][9,9]" />'));
+  assert.equal(await run({ acao: 'tocar', texto: 'Enviar' }), 'Toquei "Enviar" (1010,2250).');
+});
+
+test('v0.115.0: gravar_tela faz um .mp4 novo, sempre pergunta e não deixa nada no aparelho; "Parar" corta', async () => {
+  const destino = path.join(DIR, 'demo.mp4');
+  let pergunta = '';
+  const r = await run({ acao: 'gravar_tela', segundos: 5, arquivo: destino }, async (q) => { pergunta = q; return 's'; });
+  assert.match(pergunta, /gravar um vídeo da tela por 5 s em .*demo\.mp4 \(tudo o que aparecer nela entra no vídeo\)/);
+  assert.match(r, /^Vídeo da tela salvo: .*demo\.mp4 \(5 s, 3 KB, sem som\)\.$/);
+  const gravou = noAparelho()[0];
+  assert.deepEqual(gravou.slice(0, 3), ['screenrecord', '--time-limit', '5']);
+  assert.match(gravou[3], /^\/sdcard\/gemini-code-tela-[0-9a-f]{12}\.mp4$/);
+  assert.deepEqual(noAparelho().at(-1), ['rm', '-f', gravou[3]]);
+  // o que não serve é dito antes de perguntar: um arquivo que existe, outro final, tempo demais, uma pasta protegida
+  assert.match(await run({ acao: 'gravar_tela', arquivo: destino }, proibido), /já existe/);
+  assert.match(await run({ acao: 'gravar_tela', arquivo: path.join(DIR, 'x.png') }, proibido), /\.mp4/);
+  assert.match(await run({ acao: 'gravar_tela', segundos: 999 }, proibido), /de 1 a 180/);
+  assert.match(await run({ acao: 'gravar_tela', arquivo: path.join(process.env.HOME, '.gemini-code', 'aliados', 'x.mp4') }, proibido), /protegido/);
+  assert.match(await run({ acao: 'gravar_tela', segundos: 2, arquivo: path.join(DIR, 'nao.mp4') }, nao), /cancelada/);
+  await comAmbiente({ ADB_VIDEO: 'vazio' }, async () => assert.match(await run({ acao: 'gravar_tela', segundos: 1, arquivo: path.join(DIR, 'vazio.mp4') }), /não gravou a tela/));
+  await comAmbiente({ ADB_ANTIGO: '1' }, async () => assert.match(await run({ acao: 'gravar_tela', segundos: 1, arquivo: path.join(DIR, 'antigo.mp4') }), /não grava a tela por adb/));
+  // "Parar" no meio
+  fs.writeFileSync(DEVICE_LOG, '');
+  await comAmbiente({ ADB_GRAVA_MS: '20000' }, async () => {
+    const antes = Date.now();
+    const indo = run({ acao: 'gravar_tela', segundos: 20, arquivo: path.join(DIR, 'parado.mp4') });
+    setTimeout(() => require('../src/emAndamento').interromperTodos(), 700);
+    assert.match(await indo, /interrompida pelo usuário/);
+    assert.ok(Date.now() - antes < 10000, 'não espera a gravação acabar');
+  });
+  assert.deepEqual(noAparelho().map((c) => c[0]), ['pkill', 'rm']);
+  assert.deepEqual(['demo.mp4', 'nao.mp4', 'vazio.mp4', 'antigo.mp4', 'parado.mp4'].filter((n) => fs.existsSync(path.join(DIR, n))), ['demo.mp4']);
+});
+
+test('v0.115.0: tema escuro, claro ou auto (do Android 10 em diante)', async () => {
+  assert.equal(await run({ acao: 'tema', valor: 'Escuro' }), 'Tema: escuro.');
+  assert.equal(await run({ acao: 'tema', valor: 'automático' }), 'Tema: automático.');
+  assert.deepEqual(noAparelho(), [['cmd', 'uimode', 'night', 'yes'], ['cmd', 'uimode', 'night', 'auto']]);
+  for (const valor of [undefined, 'azul', '__proto__', 'constructor', 'yes; reboot']) assert.match(await run({ acao: 'tema', valor }, proibido), /escuro, claro ou auto/);
+  await comAmbiente({ ADB_ANTIGO: '1' }, async () => assert.match(await run({ acao: 'tema', valor: 'claro' }), /não muda o tema por adb/));
 });
 
 test('config: sem valor lê; com valor grava; espaço e chave são validados', async () => {
@@ -199,7 +311,7 @@ test('reiniciar, desinstalar, limpar e gravar em secure/global confirmam SEMPRE'
 
 test('a pergunta mostra o texto sem o terminal interpretar \\r, ESC ou caracteres que invertem o texto', async () => {
   let pergunta = '';
-  await run({ acao: 'digitar', texto: 'oi\r\u001b[2Ktudo certo\u202Egnp' }, async (q) => { pergunta = q; return 'n'; });
+  await run({ acao: 'config', espaco: 'system', chave: 'x', valor: 'oi\r\u001b[2Ktudo certo\u202Egnp' }, async (q) => { pergunta = q; return 'n'; });
   // eslint-disable-next-line no-control-regex -- procurar ESC na pergunta \u00e9 o objetivo do teste
   assert.ok(!/[\r\u001b\u202e]/.test(pergunta), JSON.stringify(pergunta));
   assert.match(pergunta, /\\x0D\\x1B\[2Ktudo certo<U\+202E>gnp/);
@@ -307,6 +419,7 @@ test('v0.90.0: o que falta ou não serve é dito ANTES da confirmação (ela mos
     [{ acao: 'tecla', tecla: 'constructor' }, /tecla "constructor" desconhecida/],
     [{ acao: 'tecla', tecla: '__proto__' }, /tecla "__proto__" desconhecida/],
     [{ acao: 'digitar' }, /informe "texto"/],
+    [{ acao: 'digitar', texto: 'oi 😀' }, /não escreve 😀/],
     [{ acao: 'config', espaco: 'outro', chave: 'x' }, /"espaco" deve ser system, secure ou global/],
     [{ acao: 'shell' }, /informe "comando"/],
     [{ acao: 'tocar' }, /"x" precisa ser um número inteiro/],

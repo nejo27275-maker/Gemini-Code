@@ -7,7 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Gemini Code — chat</title>
 <meta name="description" content="Converse com o Gemini e com outras IAs usando a sua própria chave: texto, fotos, áudio, vídeo e imagens, com as conversas guardadas no aparelho.">
-<meta name="theme-color" content="#0e1226">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141924" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
@@ -162,6 +163,7 @@
         <button class="botao-sec" value="renomear" type="submit">Salvar o nome</button>
         <button id="conversa-fixar" class="botao-sec" value="fixar" type="submit">Fixar no topo</button>
         <button class="botao-sec" value="exportar" type="submit">Exportar (.md)</button>
+        <button id="conversa-compartilhar" class="botao-sec" value="compartilhar" type="submit" hidden>Compartilhar</button>
         <button class="botao-sec perigo" value="apagar" type="submit">Apagar</button>
       </div>
       <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Fechar</button></div>
@@ -352,6 +354,12 @@
   <footer class="rodape">
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <ul id="anexos" class="anexos" aria-label="Arquivos para mandar" hidden></ul>
+    <!-- v0.115.0: o que chegou de outro app ("Compartilhar" › Gemini Code), com o que pedir a um toque -->
+    <div id="recebido" class="recebido" hidden>
+      <p id="recebido-texto" class="recebido-texto" role="status"></p>
+      <button id="btn-recebido-fechar" class="escrita-fechar" type="button" aria-label="Fechar as ideias">×</button>
+      <div id="recebido-ideias" class="recebido-ideias" role="group" aria-label="O que pedir"></div>
+    </div>
     <div id="estudo-faixa" class="estudo-faixa" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
       <span id="estudo-faixa-texto" class="estudo-faixa-texto">Modo de estudo</span>

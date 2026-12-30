@@ -242,11 +242,27 @@
     writeText: async (t) => { await pedir('copiar', { texto: String(t).slice(0, 500000) }); },
     readText: async () => { if (!areaDoNavegador) throw new DOMException('sem área de transferência', 'NotAllowedError'); return areaDoNavegador.readText(); },
   }));
-  definir(navigator, 'share', async (dados) => {
+  // v0.115.0: compartilhar arquivos também (uma foto, um áudio, a conversa): o outro app lê de uma pasta só deste app
+  const paraMandar = (dados) => {
     const d = dados && typeof dados === 'object' ? dados : {};
-    const texto = [d.title, d.text, d.url].filter((x) => typeof x === 'string' && x).join('\n').slice(0, 100000);
-    if (!texto) throw new TypeError('nada para compartilhar');
-    await pedir('compartilhar', { texto });
+    return {
+      texto: [d.title, d.text, d.url].filter((x) => typeof x === 'string' && x).join('\n').slice(0, 100000),
+      arquivos: d.files ? Array.from(d.files).filter((f) => f instanceof Blob) : [],
+    };
+  };
+  const cabe = ({ texto, arquivos }) => Boolean(texto || arquivos.length) && arquivos.length <= 10 && arquivos.reduce((n, f) => n + f.size, 0) <= 300 * 1024 * 1024;
+  definir(navigator, 'canShare', (dados) => cabe(paraMandar(dados)));
+  definir(navigator, 'share', async (dados) => {
+    const m = paraMandar(dados);
+    if (!cabe(m)) throw new TypeError(m.texto || m.arquivos.length ? 'grande demais para compartilhar' : 'nada para compartilhar');
+    const passados = [];
+    try {
+      for (const f of m.arquivos) passados.push(await passar(f, f.name));
+      await pedir('compartilhar', { texto: m.texto, arquivos: passados });
+    } catch (e) {
+      for (const arquivo of passados) mandar({ acao: 'arquivo-desistir', arquivo });
+      throw e;
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -265,10 +281,7 @@
     if (!d) return null;
     try {
       if (!/;base64$/i.test(d[2])) return new Blob([decodeURIComponent(d[3])], { type: d[1] || 'text/plain' });
-      const cru = atob(d[3]);
-      const bytes = new Uint8Array(cru.length);
-      for (let i = 0; i < cru.length; i++) bytes[i] = cru.charCodeAt(i);
-      return new Blob([bytes], { type: d[1] });
+      return new Blob([bytesDe(d[3])], { type: d[1] });
     } catch { return null; }
   }
   function emBase64(bytes) {
@@ -276,12 +289,28 @@
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   }
-  async function salvar(blob, nome) {
+  function bytesDe(base64) {
+    const cru = atob(base64);
+    const bytes = new Uint8Array(cru.length);
+    for (let i = 0; i < cru.length; i++) bytes[i] = cru.charCodeAt(i);
+    return bytes;
+  }
+  /** Passa um arquivo da página para o app, em pedaços. @returns {Promise<number>} o número dele no app */
+  async function passar(blob, nome) {
     const { arquivo } = await pedir('arquivo', { nome: String(nome || 'arquivo').slice(0, 200), tipo: String(blob.type || '').split(';')[0].slice(0, 100), tamanho: blob.size });
     try {
       for (let i = 0; i < blob.size; i += PARTE) {
         await pedir('arquivo-parte', { arquivo, dados: emBase64(new Uint8Array(await blob.slice(i, i + PARTE).arrayBuffer())) });
       }
+      return arquivo;
+    } catch (e) {
+      mandar({ acao: 'arquivo-desistir', arquivo });
+      throw e;
+    }
+  }
+  async function salvar(blob, nome) {
+    const arquivo = await passar(blob, nome);
+    try {
       await pedir('arquivo-fim', { arquivo }, 0); // pode abrir a escolha da pasta: sem prazo
     } catch (e) {
       mandar({ acao: 'arquivo-desistir', arquivo });
@@ -387,6 +416,29 @@
     async pedirMicrofone() {
       try { await pedir('microfone', {}, 0); return { ok: true, conferido: true }; }
       catch { return { ok: false, codigo: 'app-sem-microfone', detalhe: '' }; }
+    },
+    /**
+     * v0.115.0: o que outro app mandou ("Compartilhar" › Gemini Code, ou um texto selecionado), uma vez só. Quem diz o que
+     * é de fora e o que não coube é o app (Recebido.java); a página só mostra (chat.js, receberDeFora).
+     * @returns {Promise<{ texto: string, arquivos: File[], fora: number, cortado: boolean } | null>}
+     */
+    async recebido() {
+      const r = await pedir('recebido', {}, 60000).catch((e) => { if (e.codigo === 'desconhecido') return {}; throw e; }); // um app mais antigo que o gemini-code do Termux
+      if (r.tem !== true) return null;
+      const arquivos = [];
+      let fora = Number(r.fora) || 0;
+      for (const [n, a] of (Array.isArray(r.arquivos) ? r.arquivos : []).entries()) {
+        const partes = [];
+        try {
+          for (let fim = false; !fim;) {
+            const p = await pedir('recebido-parte', { arquivo: n }, 120000); // um arquivo da nuvem é baixado na hora
+            if (p.dados) partes.push(bytesDe(p.dados));
+            fim = p.fim === true;
+          }
+          arquivos.push(new File(partes, String(a.nome || 'arquivo'), { type: String(a.tipo || '') }));
+        } catch { fora++; } // o outro app apagou, ou tirou a licença
+      }
+      return { texto: String(r.texto || ''), arquivos, fora, cortado: r.cortado === true };
     },
     ajustes: () => mandar({ acao: 'ajustes' }),
     porWidget: () => mandar({ acao: 'por-widget' }),

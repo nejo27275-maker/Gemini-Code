@@ -101,15 +101,23 @@ const INDICES = Object.freeze([
 ]);
 const indicesDe = (texto) => { const t = comoTexto(texto).slice(0, 200); return INDICES.filter((i) => i.re.test(t)).slice(0, 4); };
 
-/** O valor mais novo de uma série: { data: "01/11/2026", valor } ou null. A ordem em que ele manda varia de uma para outra. */
-async function daSerie(buscar, n) {
-  const j = await json(buscar, `${SERIES}/dados/serie/bcdata.sgs.${n}/dados/ultimos/3?formato=json`);
-  return lista(j).map((x) => ({ data: comoTexto(x.data), valor: numeroEmTexto(x.valor, -100, 1e7) }))
-    .filter((x) => /^\d\d\/\d\d\/\d{4}$/.test(x.data) && x.valor !== null)
-    .sort((a, b) => (b.data.split('/').reverse().join('') > a.data.split('/').reverse().join('') ? 1 : -1))[0] || null;
+/**
+ * Os `quantos` valores mais novos de uma série, do mais novo para o mais velho: [{ data: "01/11/2026", valor }]. A ordem em que
+ * ele manda varia de uma para outra. v0.115.0: às vezes o Banco Central responde "nada mudou" (HTTP 304) a quem nunca perguntou,
+ * e repete no mesmo endereço. Pedir um valor a mais é outro endereço, com a mesma resposta dentro.
+ */
+async function daSerie(buscar, n, quantos = 3) {
+  for (let q = quantos; ; q++) {
+    try {
+      const j = await json(buscar, `${SERIES}/dados/serie/bcdata.sgs.${n}/dados/ultimos/${q}?formato=json`);
+      return lista(j).map((x) => ({ data: comoTexto(x.data), valor: numeroEmTexto(x.valor, -100, 1e7) }))
+        .filter((x) => /^\d\d\/\d\d\/\d{4}$/.test(x.data) && x.valor !== null)
+        .sort((a, b) => (b.data.split('/').reverse().join('') > a.data.split('/').reverse().join('') ? 1 : -1)).slice(0, quantos);
+    } catch (e) { if (!e || e.status !== 304 || q >= quantos + 2) throw e; }
+  }
 }
 async function doIndice(buscar, indice, agora) {
-  const valores = await Promise.all(indice.series.map((n) => daSerie(buscar, n)));
+  const valores = await Promise.all(indice.series.map(async (n) => (await daSerie(buscar, n))[0] || null));
   if (!valores.some(Boolean) || (indice.series.length === 1 && !valores[0])) return null;
   return { titulo: indice.nome, uri: indice.uri, site: 'Banco Central do Brasil', quando: `consultado em ${dataDe(agora)}`, trecho: indice.diz(valores) };
 }

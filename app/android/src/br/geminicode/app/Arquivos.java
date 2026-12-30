@@ -19,13 +19,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Os arquivos que uma página baixa (uma imagem, a música, os cartões): ela manda em pedaços, eles se juntam num arquivo
+ * Os arquivos que uma página manda para outro app (Compartilhados) ou baixa (uma imagem, a música, os cartões): ela manda em pedaços, eles se juntam num arquivo
  * só deste app e, no fim, vão para a pasta Downloads do aparelho (Android 10+) ou para onde a pessoa escolher (antes).
  * Nunca por cima de outro arquivo: com o mesmo nome, o Android numera.
  */
@@ -35,6 +37,11 @@ final class Arquivos {
     interface Fim {
         /** `erro` null: deu certo; `onde` é o endereço do arquivo salvo (null: falta escolher a pasta). */
         void fim(Uri onde, String nome, String tipo, String erro);
+    }
+
+    interface Prontos {
+        /** `onde` null: não deu; `tipo`: o que serve para todos (image/*, se são fotos de tipos diferentes). */
+        void prontos(ArrayList<Uri> onde, String tipo);
     }
 
     private static final class Aberto {
@@ -159,6 +166,45 @@ final class Arquivos {
                 }
             }
         });
+    }
+
+    /** v0.115.0: os arquivos que a página acabou de passar vão para outro app, e não para Downloads. */
+    void paraOutroApp(final List<Integer> ids, final Prontos f) {
+        fila.execute(new Runnable() {
+            @Override
+            public void run() {
+                ArrayList<Uri> l = new ArrayList<>();
+                String tipo = null;
+                Compartilhados.limpar(contexto);
+                try {
+                    for (int id : ids) {
+                        Aberto a = abertos.remove(id);
+                        if (a == null) throw new IOException("não está mais aberto");
+                        a.saida.close();
+                        if (a.escrito != a.tamanho) throw new IOException("faltou um pedaço");
+                        l.add(Compartilhados.guardar(contexto, a.temporario, a.nome));
+                        tipo = tipoDosDois(tipo, a.tipo);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    l = null;
+                }
+                final ArrayList<Uri> onde = l;
+                final String deTodos = tipo;
+                tela.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        f.prontos(onde, deTodos);
+                    }
+                });
+            }
+        });
+    }
+
+    /** O tipo que serve para os dois: o mesmo, a família (image/*) ou qualquer um. */
+    static String tipoDosDois(String um, String outro) {
+        if (um == null || um.equals(outro)) return outro;
+        String familia = um.substring(0, um.indexOf('/') + 1);
+        return outro.startsWith(familia) ? familia + "*" : "*/*";
     }
 
     void desistir(final int id) {

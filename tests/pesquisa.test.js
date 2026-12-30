@@ -117,8 +117,19 @@ test('um tropeço passageiro da fonte ganha mais uma tentativa; uma recusa e o "
     } });
     return { n, achou: r.itens.some((x) => /13,75%/.test(x.trecho)), falhas: r.falhas.join() };
   };
-  // (o Banco Central respondeu assim de verdade: um 304 a quem nunca perguntou se algo mudou)
+  // o Banco Central respondeu assim de verdade: um 304 a quem nunca perguntou se algo mudou, e de novo no mesmo endereço. Depois
+  // de dois, a pergunta vai para outro endereço (um valor a mais), que traz a mesma resposta
   assert.deepStrictEqual(await tentar(304, 1), { n: 2, achou: true, falhas: '' });
+  assert.deepStrictEqual(await tentar(304, 2), { n: 3, achou: true, falhas: '' });
+  const pedidos = [];
+  const M = require('../src/pesquisa/numeros');
+  const ordem = [{ data: '08/12/2026', valor: '1.5' }, { data: '09/12/2026', valor: '2.5' }, { data: '10/12/2026', valor: '3.5' }, { data: '07/12/2026', valor: '0.5' }];
+  const so4 = async (url) => { pedidos.push(/ultimos\/(\d+)/.exec(url)[1]); if (!url.includes('ultimos/4')) throw P.erroHttp(304); return JSON.stringify(ordem); };
+  assert.deepStrictEqual(await M.daSerie(so4, 433), [{ data: '10/12/2026', valor: 3.5 }, { data: '09/12/2026', valor: 2.5 }, { data: '08/12/2026', valor: 1.5 }]);
+  assert.deepStrictEqual(pedidos, ['3', '4']);
+  const sempre = await tentar(304, 99);
+  assert.deepStrictEqual([sempre.n, sempre.achou], [6, false], 'três endereços, duas vezes cada');
+  assert.match(sempre.falhas, /HTTP 304/);
   assert.deepStrictEqual(await tentar(503, 1), { n: 2, achou: true, falhas: '' });
   const caiu = await tentar(503, 9);
   assert.deepStrictEqual([caiu.n, caiu.achou], [2, false], 'só mais uma');

@@ -206,6 +206,7 @@ const ARQUIVOS = Object.freeze({
   '/minha-voz.js': ['minha-voz.js', JS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
+  '/receber-sw.js': ['receber-sw.js', JS], // v0.115.0: a parte do service worker que recebe de outro app
 });
 // v0.59.0: os ícones do app são desenhados na primeira vez que alguém pede (src/site/icones.js)
 const ICONES = Object.freeze({
@@ -2754,7 +2755,7 @@ function criarServidorSite({
     // v0.107.0: melhorar antes faz a pessoa esperar outro pedido: só quando ela pede para criar algo; nas perguntas, a
     // própria IA que responde entende o pedido (resposta-nucleo.js)
     const R = RESPOSTA;
-    const melhorarAgora = corpo.melhorar === true && !(corpo.rapido === true && corpo.ultra !== true) && R.valeMelhorarAntes(escrito);
+    const melhorarAgora = corpo.melhorar === true && !(corpo.rapido === true && corpo.ultra !== true) && R.valeMelhorarAntes(escrito, { anexos: anexos.length > 0 });
     // v0.110.0: a resposta rápida: qualquer pedido pensa como um simples (o Ultra vale mais)
     const nivel = corpo.rapido === true && corpo.ultra !== true ? 'simples' : R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
@@ -2936,7 +2937,8 @@ function criarServidorSite({
     // o que sabe e não anota nada
     const usaNotas = Boolean(aprendiz && escrito && !atual.nome);
     const deOutraPagina = Boolean(bichinhoCtx) || CONTEXTOS_DE_PAGINA.some((k) => corpo[k] !== undefined && corpo[k] !== null);
-    const aprendeAgora = usaNotas && !comChave && modoCtx !== 'medicina' && !deOutraPagina;
+    // (v0.115.0: nem com um texto que veio de outro app: o que é de fora não ensina, só o que a pessoa escreve)
+    const aprendeAgora = usaNotas && !comChave && modoCtx !== 'medicina' && !deOutraPagina && corpo.deFora !== true;
     let notas = null;
     try {
       if (usaNotas) notas = await aprendiz.preparar(escrito, { conversa: conversaAtual || '', aprende: aprendeAgora });

@@ -99,7 +99,7 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
-  voz: 'voice', tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos', aprendizado: 'aprender', learn: 'aprender',
+  uninstall: 'desinstalar', voz: 'voice', tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos', aprendizado: 'aprender', learn: 'aprender',
 });
 // v0.102.1: atalho em português sem alterar o significado de `seguranca` sozinho.
 if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-eventos', 'limpar-eventos', 'clear-events'].includes(rest[0])) {
@@ -109,7 +109,7 @@ if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-e
 }
 const AJUDA_NO_SUBCOMANDO = new Set([
   'agenda', 'agent', 'aliados', 'antivirus', 'app', 'aprender', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'computador', 'config',
-  'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
+  'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'desinstalar', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'modelos', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
   'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'widget', 'xadrez',
 ]);
@@ -191,10 +191,11 @@ Uso:
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]
+                                                Mede DE VERDADE: tempo da 1ª resposta e total, imagem, câmeras e modo zap; relatório sem a chave (v0.104.0)
   gemini-code vtuber [instalar|status|apagar]   Modo VTuber: a câmera segue o seu rosto e o boneco imita (v0.104.0)
   gemini-code minha-voz [estado|falar|apagar]   Uma cópia da sua própria voz (ElevenLabs, com frase de autorização) (v0.104.0)
-                                                Mede DE VERDADE: tempo da 1ª resposta e total, imagem, câmeras e modo zap; relatório sem a chave (v0.104.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
+  gemini-code desinstalar [--tudo]              Tira o Gemini Code do aparelho: mostra o que sai e o que fica, e pergunta antes (v0.115.0)
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
   gemini-code config show                    Mostra a configuração atual
@@ -1248,7 +1249,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app', 'criptografia', 'crypto', 'ia', 'ias']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'desinstalar', 'uninstall', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app', 'criptografia', 'crypto', 'ia', 'ias']);
 
 // v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
 const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
@@ -2021,6 +2022,15 @@ async function main() {
       imprimirLinhas(at.linhasDoResultado(r, { doIcone: porque, servico: sr.estado().rodando }));
       if (!r.ok) process.exitCode = 1;
       require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'desinstalar':
+    case 'uninstall': {
+      // v0.115.0: tira do aparelho o que o gemini-code pôs nele (src/desinstalar.js); o que é da pessoa fica
+      const prompt = require('../src/ui/prompt'); // antes: a pasta do programa pode sair no meio
+      process.exitCode = await require('../src/desinstalar').executar(rest, { ask, mostrar: imprimirLinhas });
+      prompt.closeShared();
       return;
     }
 

@@ -15,6 +15,7 @@
  *    GitHub Pages servem. "/chat.html" e "/chat/" usam a mesma cópia de "/chat".
  *  - Uma resposta redirecionada nunca é guardada como veio: o navegador recusa abrir uma página com ela. */
 'use strict';
+self.importScripts('/receber-sw.js'); // v0.115.0: o que outro app manda pelo "Compartilhar" (self.GeminiReceber)
 const VERSAO = '0.0.0'; // webapp exportar: a versão
 const ARQUIVOS = {}; // webapp exportar: os endereços do site, cada um com o resumo do arquivo
 const PREFIXO = 'gemini-code-web-';
@@ -186,9 +187,9 @@ async function responder(e, endereco) {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (self.GeminiReceber.eh(req, url)) { e.respondWith(self.GeminiReceber.responder(req)); return; }
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   const endereco = chave(url.pathname);
   if (!endereco) return;
   const resposta = responder(e, endereco);

@@ -1,6 +1,7 @@
 // src/site/icones.js (v0.59.0) — os ícones do app (o site instalado no celular, o atalho do Termux:Widget e o app de
 // Android): desenhados aqui, pixel a pixel, e gravados em PNG (src/png.js) — nada de imagem binária no repositório.
-// A esfera do modo voz (ciano e violeta, com brilho e um anel), num fundo escuro de cantos redondos. "mascaravel":
+// A esfera da marca (a mesma das páginas: a .esfera de sistema.css, com o anel), num fundo escuro de cantos redondos; o azul
+// é a cor principal e não há roxo (v0.115.0). "mascaravel":
 // fundo inteiro e a esfera dentro da área segura (o Android recorta o ícone no formato do aparelho).
 'use strict';
 
@@ -10,12 +11,25 @@ const cache = new Map();
 
 const misturar = (a, b, t) => a + (b - a) * t;
 const limitar = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const entre = (a, b, t) => [misturar(a[0], b[0], t), misturar(a[1], b[1], t), misturar(a[2], b[2], t)];
+
+// o fundo de todos: azul-noite, mais claro embaixo (`t`: a altura, de 0 a 1)
+const FUNDO = Object.freeze([[11, 21, 48], [16, 44, 104]]);
+const fundoEm = (t) => entre(FUNDO[0], FUNDO[1], t);
+// as cores da .esfera de sistema.css, da luz para a sombra
+const ESFERA = Object.freeze([[0.05, [234, 249, 255]], [0.2, [143, 227, 251]], [0.46, [59, 166, 238]], [0.74, [31, 95, 214]], [1, [26, 63, 156]]]);
+function corDaEsfera(p) {
+  const i = ESFERA.findIndex(([ate]) => p < ate);
+  if (i === 0) return ESFERA[0][1];
+  if (i < 0) return ESFERA[ESFERA.length - 1][1];
+  return entre(ESFERA[i - 1][1], ESFERA[i][1], (p - ESFERA[i - 1][0]) / (ESFERA[i][0] - ESFERA[i - 1][0]));
+}
 
 /** RGBA de um ícone n x n. */
 function desenhar(n, { mascaravel = false } = {}) {
   const px = new Uint8ClampedArray(n * n * 4);
   const c = n / 2;
-  const R = n * (mascaravel ? 0.27 : 0.31);
+  const R = n * (mascaravel ? 0.207 : 0.31); // (no adaptável, o anel inteiro dentro do círculo que o Android recorta: 66 de 108)
   const canto = mascaravel ? 0 : n * 0.22;
   const AMOSTRAS = 4; // 4x4 por pixel nas bordas: sem serrilhado
   // o anel: uma elipse inclinada em volta da esfera
@@ -24,7 +38,12 @@ function desenhar(n, { mascaravel = false } = {}) {
   const anelInc = -0.38;
   const cosI = Math.cos(anelInc);
   const sinI = Math.sin(anelInc);
-  const larguraAnel = Math.max(1, n * 0.012);
+  const meiaLargura = Math.max(0.55, n * 0.009);
+  /** A distância de um ponto até a linha do anel (a mesma largura na ponta e no meio). */
+  const ateOAnel = (ax, ay) => {
+    const q = Math.hypot(ax / anelA, ay / anelB);
+    return q < 0.01 ? n : Math.abs(q - 1) * q / Math.hypot(ax / (anelA * anelA), ay / (anelB * anelB));
+  };
 
   const dentroDoFundo = (x, y) => {
     if (!canto) return true;
@@ -35,42 +54,21 @@ function desenhar(n, { mascaravel = false } = {}) {
   /** A cor de um ponto do ícone (um ponto fora do fundo de cantos redondos é transparente). */
   function amostra(fx, fy) {
     if (!dentroDoFundo(fx, fy)) return null;
-    // fundo: azul-noite com um leve degradê
-    const t = fy / n;
-    let cr = misturar(14, 30, t);
-    let cg = misturar(18, 16, t);
-    let cb = misturar(38, 64, t);
     const dx = fx - c;
     const dy = fy - c;
     const d = Math.hypot(dx, dy);
     // brilho em volta da esfera
-    const brilho = d > R ? Math.exp(-(((d - R) / (n * 0.11)) ** 2)) * 0.55 : 0;
-    cr = misturar(cr, 103, brilho);
-    cg = misturar(cg, 232, brilho);
-    cb = misturar(cb, 249, brilho);
+    const brilho = d > R ? Math.exp(-(((d - R) / (n * 0.12)) ** 2)) * 0.6 : 0;
+    let [cr, cg, cb] = entre(fundoEm(fy / n), [56, 150, 248], brilho);
     // o anel: a metade de cima passa atrás da esfera, a de baixo na frente (mesma força: sem emenda nas pontas)
     const ax = dx * cosI + dy * sinI;
     const ay = -dx * sinI + dy * cosI;
-    const el = Math.abs(Math.hypot(ax / anelA, ay / anelB) - 1) * Math.min(anelA, anelB);
-    const noAnel = limitar(1 - el / larguraAnel) * 0.8;
-    const anel = (r0, g0, b0) => [misturar(r0, 226, noAnel), misturar(g0, 210, noAnel), misturar(b0, 255, noAnel)];
+    const noAnel = limitar(meiaLargura - ateOAnel(ax, ay) + 0.5) * 0.85;
+    const anel = (r0, g0, b0) => entre([r0, g0, b0], [199, 236, 255], noAnel);
     if (noAnel > 0 && ay < 0) [cr, cg, cb] = anel(cr, cg, cb);
     if (d <= R) {
-      // a esfera: luz de cima à esquerda, ciano no centro, violeta na borda
-      const nz = Math.sqrt(Math.max(0, 1 - (d / R) ** 2));
-      const luz = limitar((-dx * 0.45 - dy * 0.55) / R * 0.5 + nz * 0.75);
-      const borda = limitar(d / R) ** 1.6;
-      const k = 0.55 + luz * 0.6;
-      const sr = misturar(103, 124, borda) * k;
-      const sg = misturar(232, 58, borda) * k;
-      const sb = misturar(249, 237, borda) * k;
-      // reflexo
-      const rx = fx - (c - R * 0.36);
-      const ry = fy - (c - R * 0.4);
-      const ref = Math.exp(-((rx * rx + ry * ry) / ((R * 0.22) ** 2))) * 0.85;
-      cr = misturar(sr, 255, ref);
-      cg = misturar(sg, 255, ref);
-      cb = misturar(sb, 255, ref);
+      // a luz vem de cima, à esquerda: o degradê redondo da página (o centro em 34% 28%, até o canto mais longe)
+      [cr, cg, cb] = corDaEsfera(Math.hypot(dx + R * 0.32, dy + R * 0.44) / (R * 1.953));
     }
     if (noAnel > 0 && ay >= 0) [cr, cg, cb] = anel(cr, cg, cb);
     return [cr, cg, cb];
@@ -82,7 +80,7 @@ function desenhar(n, { mascaravel = false } = {}) {
     if (Math.abs(Math.hypot(dx, dy) - R) < 1.5) return true;
     const ax = dx * cosI + dy * sinI;
     const ay = -dx * sinI + dy * cosI;
-    if (Math.abs(Math.hypot(ax / anelA, ay / anelB) - 1) * Math.min(anelA, anelB) < larguraAnel + 1.5) return true;
+    if (ateOAnel(ax, ay) < meiaLargura + 1.5) return true;
     return canto > 0 && (fx < canto + 1 || fx > n - canto - 1) && (fy < canto + 1 || fy > n - canto - 1);
   }
   for (let y = 0; y < n; y++) {
@@ -153,7 +151,7 @@ function sdLosango(x, y, a, b) {
 
 const BRANCO = [248, 250, 252];
 const CIANO = [103, 232, 249];
-const VIOLETA_ESCURO = [91, 33, 182];
+const AZUL = [30, 64, 175];
 const NOITE = [12, 16, 34];
 const OURO = [251, 191, 36];
 
@@ -166,15 +164,15 @@ const sdCruz = (u, v) => Math.min(sdCaixa(u, v, -0.04, -0.08, 0.085, 0.5, 0.03),
 const SIMBOLOS = Object.freeze({
   // um tabuleiro 4 x 4 com um peão na frente
   xadrez: [
-    { forma: (u, v) => sdCaixa(u, v, 0, 0, 0.95, 0.95, 0.14), cor: (u, v) => ((Math.floor((u + 0.95) / 0.475) + Math.floor((v + 0.95) / 0.475)) % 2 ? VIOLETA_ESCURO : [56, 189, 248]) },
+    { forma: (u, v) => sdCaixa(u, v, 0, 0, 0.95, 0.95, 0.14), cor: (u, v) => ((Math.floor((u + 0.95) / 0.475) + Math.floor((v + 0.95) / 0.475)) % 2 ? AZUL : [56, 189, 248]) },
     { forma: (u, v) => sdPeao(u, v) - 0.075, cor: NOITE },
     { forma: sdPeao, cor: BRANCO },
   ],
   // um livro (as páginas aparecendo) com a cruz dourada
   biblia: [
     { forma: (u, v) => sdCaixa(u, v, 0.1, 0.08, 0.64, 0.86, 0.1), cor: [254, 243, 199] },
-    { forma: (u, v) => sdCaixa(u, v, -0.04, -0.04, 0.66, 0.88, 0.12), cor: (u, v) => [misturar(109, 72, (v + 1) / 2), misturar(98, 52, (v + 1) / 2), misturar(244, 199, (v + 1) / 2)] },
-    { forma: (u, v) => sdCaixa(u, v, -0.6, -0.04, 0.035, 0.8, 0.02), cor: [139, 128, 249] },
+    { forma: (u, v) => sdCaixa(u, v, -0.04, -0.04, 0.66, 0.88, 0.12), cor: (u, v) => entre([59, 130, 246], [29, 78, 216], (v + 1) / 2) },
+    { forma: (u, v) => sdCaixa(u, v, -0.6, -0.04, 0.035, 0.8, 0.02), cor: [147, 197, 253] },
     { forma: sdCruz, cor: OURO },
   ],
   // três nós ligados: o gatilho em cima, o "sim" (verde) e o "não" (vermelho) embaixo
@@ -191,7 +189,7 @@ const SIMBOLOS = Object.freeze({
     { forma: (u, v) => Math.min(sdCaixa(u, v, 0, -0.8, 0.17, 0.1, 0.04), sdCaixa(u, v, 0, -0.68, 0.07, 0.08, 0.02)), cor: BRANCO },
     { forma: (u, v) => sdSegmento(u, v, 0.5, -0.5, 0.64, -0.64, 0.14), cor: BRANCO },
     { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.76), cor: BRANCO },
-    { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.62), cor: (u, v) => [misturar(34, 21, (v + 1) / 2), misturar(197, 128, (v + 1) / 2), misturar(94, 61, (v + 1) / 2)] },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.62), cor: (u, v) => entre([34, 197, 94], [21, 128, 61], (v + 1) / 2) },
     {
       forma: (u, v) => Math.min(sdSegmento(u, v, 0, -0.44, 0, -0.32, 0.07), sdSegmento(u, v, 0, 0.52, 0, 0.64, 0.07),
         sdSegmento(u, v, -0.54, 0.1, -0.42, 0.1, 0.07), sdSegmento(u, v, 0.42, 0.1, 0.54, 0.1, 0.07)),
@@ -199,9 +197,9 @@ const SIMBOLOS = Object.freeze({
     },
     { forma: (u, v) => Math.min(sdSegmento(u, v, 0, 0.1, 0.27, -0.2, 0.11), sdCirculo(u, v, 0, 0.1, 0.09)), cor: BRANCO },
   ],
-  // v0.67.0: o estúdio de música — duas colcheias ligadas, brancas, num disco violeta
+  // v0.67.0: o estúdio de música — duas colcheias ligadas, brancas, num disco do ciano ao azul
   musica: [
-    { forma: (u, v) => sdCirculo(u, v, 0, 0, 0.96), cor: (u, v) => [misturar(139, 76, (v + 1) / 2), misturar(92, 29, (v + 1) / 2), misturar(246, 149, (v + 1) / 2)] },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0, 0.96), cor: (u, v) => entre([14, 165, 233], [29, 78, 216], (v + 1) / 2) },
     {
       forma: (u, v) => Math.min(
         sdSegmento(u, v, -0.24, -0.5, 0.5, -0.66, 0.12), // a barra que liga
@@ -217,9 +215,17 @@ const SIMBOLOS = Object.freeze({
     { forma: (u, v) => Math.min(sdCaixa(u, v, -0.4, -0.7, 0.075, 0.17, 0.06), sdCaixa(u, v, 0.4, -0.7, 0.075, 0.17, 0.06)), cor: [226, 232, 240] },
     { forma: (u, v) => Math.min(sdSegmento(u, v, -0.36, 0.26, -0.1, 0.5, 0.16), sdSegmento(u, v, -0.1, 0.5, 0.38, -0.02, 0.16)), cor: [22, 163, 74] },
   ],
+  // v0.115.0: a Gemini Câmera — o corpo branco com o visor em cima, a lente nas cores da marca e o brilho nela
+  camera: [
+    { forma: (u, v) => Math.min(sdTrapezio(u, v, -0.76, -0.42, 0.26, 0.42) - 0.03, sdCaixa(u, v, 0, 0.1, 0.94, 0.64, 0.2)), cor: BRANCO },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.46), cor: [26, 63, 156] },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.34), cor: (u, v) => entre([143, 227, 251], [31, 95, 214], (u + v + 0.6) / 1.3) },
+    { forma: (u, v) => sdCirculo(u, v, -0.12, -0.03, 0.08), cor: BRANCO },
+    { forma: (u, v) => sdCirculo(u, v, 0.7, -0.28, 0.07), cor: [59, 166, 238] },
+  ],
   // v0.87.0: o modo de estudo — o capelo de formatura (a copa, o tampo em losango e a borla dourada) num disco verde
   estudo: [
-    { forma: (u, v) => sdCirculo(u, v, 0, 0, 0.96), cor: (u, v) => [misturar(16, 4, (v + 1) / 2), misturar(185, 120, (v + 1) / 2), misturar(129, 87, (v + 1) / 2)] },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0, 0.96), cor: (u, v) => entre([16, 185, 129], [4, 120, 87], (v + 1) / 2) },
     { forma: (u, v) => sdTrapezio(u, v, -0.12, 0.4, 0.46, 0.4) - 0.04, cor: [30, 41, 59] },
     { forma: (u, v) => sdLosango(u, v + 0.2, 0.92, 0.4), cor: NOITE },
     {
@@ -232,7 +238,7 @@ const SIMBOLOS = Object.freeze({
   // bochechas e o bico laranja
   bichinho: [
     { forma: (u, v) => Math.min(sdSegmento(u, v, -0.04, -0.7, -0.16, -0.98, 0.16), sdSegmento(u, v, 0.06, -0.7, 0.24, -0.94, 0.16)), cor: [21, 128, 61] },
-    { forma: (u, v) => sdCirculo(u, v, 0, 0.08, 0.86), cor: (u, v) => [misturar(74, 22, (v + 1) / 2), misturar(222, 163, (v + 1) / 2), misturar(128, 74, (v + 1) / 2)] },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.08, 0.86), cor: (u, v) => entre([74, 222, 128], [22, 163, 74], (v + 1) / 2) },
     { forma: (u, v) => Math.max(sdCirculo(u, v, 0, 0.5, 0.5), sdCirculo(u, v, 0, 0.08, 0.86)), cor: [220, 252, 231] },
     { forma: (u, v) => Math.min(sdCirculo(u, v, -0.54, 0.14, 0.11), sdCirculo(u, v, 0.54, 0.14, 0.11)), cor: [251, 113, 133] },
     { forma: (u, v) => Math.min(sdCirculo(u, v, -0.3, -0.12, 0.15), sdCirculo(u, v, 0.3, -0.12, 0.15)), cor: NOITE },
@@ -256,15 +262,14 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
       const fy = y + 0.5;
       const fundo = mascaravel ? 1 : limitar(0.5 - sdCaixa(fx, fy, c, c, c, c, canto));
       if (fundo <= 0) continue;
-      const t = fy / n;
-      let cor = [misturar(14, 30, t), misturar(18, 16, t), misturar(38, 64, t)];
+      let cor = fundoEm(fy / n);
       const u = (fx - c) / H;
       const v = (fy - c) / H;
       for (const k of camadas) {
         const a = limitar(0.5 - k.forma(u, v) * H);
         if (a <= 0) continue;
         const cc = typeof k.cor === 'function' ? k.cor(u, v) : k.cor;
-        cor = [misturar(cor[0], cc[0], a), misturar(cor[1], cc[1], a), misturar(cor[2], cc[2], a)];
+        cor = entre(cor, cc, a);
       }
       const i = (y * n + x) * 4;
       px[i] = cor[0];
@@ -279,7 +284,7 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
 /** Os pixels (RGBA) do ícone de um atalho. */
 const pixelsDe = (tipo, n) => (tipo === 'esfera' ? desenhar(n) : desenharSimbolo(tipo, n));
 
-/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0), 'dia' (v0.69.0), 'estudo' (v0.87.0) ou 'bichinho' (v0.99.0). */
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0), 'dia' (v0.69.0), 'estudo' (v0.87.0), 'bichinho' (v0.99.0) ou 'camera' (v0.115.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
   const chave = `${tipo}:${n}:${mascaravel}`;
@@ -332,4 +337,4 @@ function icnsDe(tipo) {
   return Buffer.concat([cab, corpo]);
 }
 
-module.exports = { icone, desenhar, iconeDe, icoDe, icnsDe, desenharSimbolo, SIMBOLOS };
+module.exports = { icone, desenhar, iconeDe, icoDe, icnsDe, desenharSimbolo, SIMBOLOS, FUNDO, ESFERA };

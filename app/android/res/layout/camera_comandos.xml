@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a opção do modo (o som do vídeo, o aviso de quem vigia), os três modos e o disparo entre a última foto e trocar -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="16dp">
+
+    <TextView
+        android:id="@+id/cam_opcao"
+        style="@style/OpcaoCamera"
+        android:drawableStart="@drawable/ic_sino"
+        android:text="@string/cam_avisos_desligados"
+        android:visibility="invisible" />
+
+    <LinearLayout
+        android:id="@+id/cam_modos"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginLeft="16dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginRight="16dp"
+        android:background="@drawable/camera_modos"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/cam_modo_foto"
+            style="@style/ModoCamera"
+            android:text="@string/cam_modo_foto" />
+
+        <TextView
+            android:id="@+id/cam_modo_video"
+            style="@style/ModoCamera"
+            android:text="@string/cam_modo_video" />
+
+        <TextView
+            android:id="@+id/cam_modo_vigiar"
+            style="@style/ModoCamera"
+            android:text="@string/cam_modo_vigiar" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="76dp"
+        android:layout_marginTop="14dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/cam_ultima"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/camera_botao"
+            android:contentDescription="@string/cam_ultima"
+            android:scaleType="centerCrop"
+            android:visibility="invisible" />
+
+        <ImageView
+            android:id="@+id/cam_disparo"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_marginLeft="36dp"
+            android:layout_marginRight="36dp"
+            android:background="@drawable/camera_disparo_foto"
+            android:contentDescription="@string/cam_tirar"
+            android:scaleType="center" />
+
+        <ImageView
+            android:id="@+id/cam_trocar"
+            style="@style/BotaoCamera"
+            android:contentDescription="@string/cam_trocar"
+            android:src="@drawable/ic_trocar"
+            android:visibility="invisible" />
+    </LinearLayout>
+</LinearLayout>

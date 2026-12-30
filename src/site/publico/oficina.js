@@ -43,16 +43,7 @@
     delete caixa.dataset.blobs;
     caixa.replaceChildren();
   }
-  function baixar(blob, nome) {
-    const url = URL.createObjectURL(blob);
-    const a = criar('a');
-    a.href = url;
-    a.download = nome;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  }
+  const baixar = G.baixarArquivo;
   const botao = (texto, aoTocar, primario = false) => { const b = criar('button', primario ? 'botao primario' : 'botao', texto); b.type = 'button'; b.addEventListener('click', aoTocar); return b; };
   const semExtensao = (n) => String(n || 'arquivo').replace(/\.[a-z0-9]{1,5}$/i, '').slice(0, 80) || 'arquivo';
   /** Um formulário que faz algo demorado: um envio por vez, e o erro sempre aparece. */

@@ -15,14 +15,16 @@
   const WEB = G.modo === 'web';
   // v0.107.0: o que o app do Android pede no endereço: a conversa do widget (#...&c=ID; quem confere o id é o servidor,
   // ou o cofre na versão web), uma conversa nova (#...&nova), um modo (#...&modo=medicina) ou a lista das conversas
-  // (#...&painel=conversas; ao abrir a página, estes dois são o G.abertura). Lido antes de lerToken, que limpa o endereço
+  // (#...&painel=conversas; ao abrir a página, estes dois são o G.abertura). Lido antes de lerToken, que limpa o endereço.
+  // v0.115.0: chegou alguma coisa de outro app (#...&recebido; "recebido=nao": não coube no aparelho)
   const lerPedidoDoApp = () => ({
     id: (/[#&]c=(c_[a-z0-9]{6,12}_[a-f0-9]{8})(?:&|$)/.exec(location.hash) || [])[1] || '',
     nova: /[#&]nova(?:&|$)/.test(location.hash),
     modo: (/[#&]modo=([a-z]{2,20})(?:&|$)/.exec(location.hash) || [])[1] || '',
     lista: /[#&]painel=conversas(?:&|$)/.test(location.hash),
+    recebido: (/[#&]recebido(=nao)?(?:&|$)/.exec(location.hash) || [''])[0].replace(/[#&]$/, '').slice(1),
   });
-  const limparEndereco = (p) => { if (p.id || p.nova || p.modo || p.lista) history.replaceState(null, '', location.pathname); };
+  const limparEndereco = (p) => { if (p.id || p.nova || p.modo || p.lista || p.recebido) history.replaceState(null, '', location.pathname); };
   const pedidoDoApp = lerPedidoDoApp();
   const token = G.lerToken();
   limparEndereco(pedidoDoApp);
@@ -33,6 +35,7 @@
   const TRACOS = Object.freeze({
     copiar: 'M10.5 8h8A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 9 18.5v-9A1.5 1.5 0 0 1 10.5 8zM15 8V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H9',
     ouvir: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.8 6.7a7.5 7.5 0 0 1 0 10.6',
+    compartilhar: 'M15 5.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 18.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8.6 10.6l6.8-3.7M8.6 13.4l6.8 3.7',
     reagir: 'M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0M9 9.8v.6M15 9.8v.6M8.4 14a4.4 4.4 0 0 0 7.2 0',
   });
   const app = $('app');
@@ -235,6 +238,9 @@
     };
     const copiar = acao('', TRACOS.copiar, 'Copiar resposta');
     acoes.append(copiar);
+    // v0.115.0: mandar a resposta para outro app (WhatsApp, e-mail...), onde o aparelho tem isso
+    const compartilhar = G.podeCompartilhar() ? acao('', TRACOS.compartilhar, 'Compartilhar') : null;
+    if (compartilhar) acoes.append(compartilhar);
     // v0.53.0: ouvir a resposta em voz alta (a síntese do navegador)
     const ouvir = G.podeFalar() ? acao(' acao-ouvir', TRACOS.ouvir, 'Ouvir') : null;
     if (ouvir) {
@@ -284,6 +290,7 @@
       rolar();
     };
     copiar.addEventListener('click', () => G.copiarResposta(texto, conteudo, copiar));
+    if (compartilhar) compartilhar.addEventListener('click', () => { G.compartilhar({ texto: G.textoDaResposta(texto) }).catch((e) => avisarNaBandeja(e.message)); });
     if (ouvir) ouvir.addEventListener('click', () => falarResposta(texto, ouvir));
     reagir.addEventListener('click', () => { escolherReacao(li); });
     return {
@@ -743,7 +750,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : rapido ? { rapido: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : rapido ? { rapido: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}), ...(temDeFora(texto) ? { deFora: true } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -1929,15 +1936,23 @@
    * A conversa que já existe (ao abrir ou recarregar a página). Se a pessoa mandou algo enquanto o histórico chegava,
    * o histórico entra ACIMA do que já está na tela (nada some); `substituir` refaz a tela inteira.
    */
+  let abriu = false; // a página falou com o gemini-code (ou, na versão web, com o cofre destrancado)
   async function carregar({ substituir = false } = {}) {
     if (!token) { semChave(); return; }
     let d;
     const trocasAntes = trocasDeTamanho;
     try {
       const r = await api('/api/historico', {});
-      if (!r.ok) { if (r.status === 401) semChave(); else if (!cartaoDaChave) arrumarVazio(false); return; }
+      // v0.115.0: sem o histórico (o gemini-code desligado, a chave de outra vez), o que estava escrito volta do mesmo
+      // jeito: a caixa vazia parecia texto perdido, e o que se escrevia nela apagava o guardado. Trancado (423), não: o
+      // rascunho está no cofre, e a página abre de novo com a senha
+      if (!r.ok) {
+        if (r.status === 401) semChave(); else if (!cartaoDaChave) arrumarVazio(false);
+        if (r.status !== 423) rascunhoVoltou = voltarRascunho();
+        return;
+      }
       d = await r.json();
-    } catch { if (!cartaoDaChave) arrumarVazio(false); return; /* sem conexão: a página segue vazia */ }
+    } catch { if (!cartaoDaChave) arrumarVazio(false); rascunhoVoltou = voltarRascunho(); return; /* sem conexão: a página segue vazia */ }
     // v0.53.2: o servidor ouve pelo aparelho: o microfone aparece mesmo sem o reconhecimento do navegador
     if (d.ouvirNoAparelho === true && !ouvinte) {
       ouvinte = G.ouvinteDoAparelho(api, d.ouvidoDoComputador);
@@ -1992,7 +2007,8 @@
     if (trocasDeTamanho === trocasAntes && RE.TAMANHOS.includes(d.tamanhoResposta)) { tamanhoAtual = d.tamanhoResposta; elResposta.value = tamanhoAtual; }
     marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
     voltarReacoes(); // v0.99.0: as reações desta conversa (guardadas só neste navegador)
-    voltarRascunho(); // v0.107.0: o que estava escrito e não foi mandado
+    abriu = true;
+    rascunhoVoltou = voltarRascunho(); // v0.107.0: o que estava escrito e não foi mandado
     atualizarVazio();
     rolar(true);
     if (d.chave && d.chave.precisa) pedirChave(); else if (!cartaoDaChave) arrumarVazio(false);
@@ -2042,6 +2058,7 @@
   function limparTela() {
     pararDeFalar();
     tirarSeguir();
+    elRecebido.hidden = true;
     marcarEncerrada(false);
     elLista.replaceChildren();
     pendentes.clear();
@@ -2097,6 +2114,7 @@
     guardarRascunho(true);
   }
   let esperaDoRascunho = 0;
+  let rascunhoVoltou = Promise.resolve();
   let lendoRascunho = 1; // o guardado que ainda não voltou para a caixa (começa em 1: o da abertura da página)
   // o rascunho nunca guarda uma chave colada (v0.105.0): com uma, ele é apagado
   const temSegredo = (t) => Boolean(window.GeminiSegredos && t && window.GeminiSegredos.acharSegredos(t).length);
@@ -2347,6 +2365,7 @@
     ajustarAltura();
     guardarRascunho(true);
     correcao.fechar();
+    elRecebido.hidden = true;
     enviar(t);
     return true;
   }
@@ -2551,6 +2570,100 @@
   });
 
   // ---------------------------------------------------------------------------
+  // v0.115.0: o que chega de outro app ("Compartilhar" › Gemini Code, ou um texto selecionado › Gemini Code no app do
+  // Android): o texto vem para a caixa e os arquivos para a bandeja, numa conversa nova, com o que pedir a um toque. Nada
+  // vai para a IA sozinho, e o que é de fora não ensina nada a ela (só o que a própria pessoa escreve ensina).
+  // ---------------------------------------------------------------------------
+  const CAIXA_DO_RECEBIDO = 'gemini-code-recebido'; // a de receber-sw.js
+  const RECEBIDO_VALE_MS = 24 * 3600 * 1000;
+  const IDEIAS_DO_RECEBIDO = Object.freeze({
+    texto: [['Resumir', 'Resuma este texto:'], ['Explicar', 'Explique este texto de um jeito simples:'], ['É golpe?', 'Esta mensagem parece golpe? Diga os sinais e o que fazer:'],
+      ['Responder', 'Escreva uma resposta para esta mensagem:'], ['Traduzir', 'Traduza para o português:']],
+    imagem: [['O que é isto?', 'O que aparece nesta foto?'], ['Ler o texto', 'Escreva o texto que aparece nesta foto.'], ['É golpe?', 'Isto parece golpe? Diga os sinais e o que fazer.']],
+    audio: [['Transcrever', 'Transcreva este áudio, com a pontuação certa.'], ['Resumir', 'Resuma o que dizem neste áudio.'], ['Responder', 'Escreva uma resposta para o que dizem neste áudio.']],
+    video: [['Resumir', 'Resuma o que acontece neste vídeo.'], ['Transcrever', 'Transcreva o que dizem neste vídeo.']],
+  });
+  const elRecebido = $('recebido');
+  const deFora = []; // as frases dos textos que chegaram enquanto esta página está aberta
+  /** Esta mensagem leva um texto que veio de outro app? Uma frase dele basta: mexer no resto não o torna da pessoa. */
+  const temDeFora = (texto) => deFora.some((t) => texto.includes(t));
+  const frasesDe = (t) => { const f = t.split(/[\n.!?;]+/).map((x) => x.trim()).filter((x) => x.length >= 12).slice(0, 500); return f.length ? f : [t]; };
+  /**
+   * Sem o que a pessoa não vê: os caracteres de controle e de direção, os de largura zero e os "tags", que escondem ordens
+   * para a IA no meio de um texto comum. A quebra de linha e o que junta um emoji ficam.
+   */
+  const soVisivel = (t) => String(t || '').replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    // eslint-disable-next-line no-control-regex -- é justamente o que sai
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]|[\u{e0000}-\u{e007f}]/gu, '').trim();
+
+  /** Pega o que chegou, uma vez só (a caixa some). @returns {Promise<{ texto: string, arquivos: File[], fora: number, cortado: boolean } | null>} */
+  async function pegarRecebido() {
+    if (window.GeminiApp) return window.GeminiApp.recebido ? window.GeminiApp.recebido() : null;
+    if (typeof caches === 'undefined' || !await caches.has(CAIXA_DO_RECEBIDO)) return null;
+    const caixa = await caches.open(CAIXA_DO_RECEBIDO);
+    const nota = await caixa.match('/recebido/nota');
+    const d = nota ? await nota.json().catch(() => null) : null;
+    const vale = Boolean(d) && Date.now() - Number(d.quando) < RECEBIDO_VALE_MS;
+    const arquivos = [];
+    for (let i = 0; vale && i < Math.min(Number(d.arquivos) || 0, MAX_ANEXOS); i++) {
+      const r = await caixa.match(`/recebido/${i}`);
+      if (!r) continue;
+      let nome = '';
+      try { nome = decodeURIComponent(r.headers.get('x-nome') || ''); } catch { /* um nome que não se lê */ }
+      const b = await r.blob();
+      arquivos.push(new File([b], nome || 'arquivo', { type: b.type }));
+    }
+    await caches.delete(CAIXA_DO_RECEBIDO);
+    return vale ? { texto: String(d.texto || ''), arquivos, fora: Number(d.fora) || 0, cortado: d.cortado === true } : null;
+  }
+
+  let recebendo = false;
+  async function receberDeFora(chegou) {
+    // trancado (a senha do app), sem o gemini-code ligado ou sem a chave da página: fica guardado até a página abrir de verdade
+    if (!abriu || recebendo) return;
+    recebendo = true;
+    try {
+      // no meio de uma resposta, espera ela acabar (até lá continua guardado: fechar a página não perde)
+      if (chegou && (ocupado || esperando)) avisarNoMeio('O que chegou do outro app entra aqui quando esta resposta terminar.');
+      while (ocupado || esperando) await new Promise((ok) => { setTimeout(ok, 300); });
+      const r = await pegarRecebido();
+      if (!r) return;
+      const texto = soVisivel(r.texto);
+      if (!texto && !r.arquivos.length) { if (r.fora) avisarNaBandeja('O que o outro app mandou não abriu ou é grande demais para o chat.'); return; }
+      await rascunhoVoltou;
+      if (conversaAtual || elLista.children.length) await comecarNova();
+      if (texto) {
+        deFora.push(...frasesDe(texto));
+        if (!elTexto.value.includes(texto)) escreverNaCaixa([elTexto.value.trimEnd(), texto].filter(Boolean).join('\n\n')); // (compartilhar duas vezes não repete)
+      }
+      adicionarArquivos(r.arquivos);
+      mostrarRecebido(r.arquivos.length ? G.tipoDoArquivo(r.arquivos[0]).midia || 'imagem' : 'texto', r);
+    } catch { avisarNaBandeja('Não consegui abrir o que veio do outro app. Compartilhe de novo.'); } finally { recebendo = false; }
+  }
+  /** A faixa com o que pedir: tocar só escreve o pedido no começo da caixa (outra ideia entra no lugar dele). */
+  function mostrarRecebido(tipo, { fora, cortado }) {
+    let pedido = '';
+    const ideias = IDEIAS_DO_RECEBIDO[tipo].map(([nome, frase]) => {
+      const b = criar('button', 'sugestao', nome);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        const resto = pedido && elTexto.value.startsWith(pedido) ? elTexto.value.slice(pedido.length).trimStart() : elTexto.value;
+        pedido = frase;
+        escreverNaCaixa(resto ? `${frase}\n\n${resto}` : frase);
+        elTexto.focus();
+        elTexto.setSelectionRange(frase.length, frase.length);
+        elTexto.scrollTop = 0;
+      });
+      return b;
+    });
+    $('recebido-ideias').replaceChildren(...ideias);
+    elRecebido.hidden = false;
+    $('recebido-texto').textContent = ['Chegou de outro app: confira antes de mandar.', cortado ? 'O texto era grande demais: veio só o começo.' : '',
+      fora ? (fora === 1 ? 'Um arquivo ficou de fora: não abriu ou não coube.' : `${fora} arquivos ficaram de fora: não abriram ou não couberam.`) : ''].filter(Boolean).join(' ');
+  }
+  $('btn-recebido-fechar').addEventListener('click', () => { elRecebido.hidden = true; elTexto.focus(); });
+
+  // ---------------------------------------------------------------------------
   // v0.65.0: as conversas guardadas, como no ChatGPT — a lista do lado (no celular, desliza por cima), buscar,
   // abrir uma antiga e continuar, e o menu de cada uma (renomear, fixar, exportar, apagar)
   // ---------------------------------------------------------------------------
@@ -2716,6 +2829,7 @@
   async function menuDaConversa(e) {
     const { valor: acao, dados: nome } = await G.abrirDialogo(dlgConversa, {
       antes: () => {
+        $('conversa-compartilhar').hidden = !G.podeCompartilhar(new File([''], 'conversa.txt', { type: 'text/plain' }));
         $('conversa-nome').value = e.titulo;
         $('conversa-fixar').textContent = e.fixada ? 'Tirar do topo' : 'Fixar no topo';
       },
@@ -2732,8 +2846,11 @@
         await pedirConversas('/api/conversas/fixar', { id: e.id, fixada: !e.fixada });
       } else if (acao === 'exportar') {
         const d = await pedirConversas('/api/conversas/exportar', { id: e.id });
-        baixarTexto(d.markdown, `${nomeDeArquivo(d.titulo)}.md`);
+        G.baixarArquivo(new Blob([d.markdown], { type: 'text/markdown;charset=utf-8' }), `${nomeDeArquivo(d.titulo)}.md`);
         anunciar('Conversa exportada (o arquivo foi para os downloads).');
+      } else if (acao === 'compartilhar') { // num arquivo de texto, que qualquer app abre
+        const d = await pedirConversas('/api/conversas/exportar', { id: e.id });
+        await G.compartilhar({ arquivo: new File([d.markdown], `${nomeDeArquivo(d.titulo)}.txt`, { type: 'text/plain' }) });
       } else if (acao === 'apagar') {
         if (!window.confirm(`Apagar a conversa "${e.titulo}"? Ela sai da lista e não volta.`)) return;
         const d = await pedirConversas('/api/conversas/apagar', { id: e.id });
@@ -2744,16 +2861,6 @@
     carregarConversas();
   }
   const nomeDeArquivo = (t) => String(t || 'conversa').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'conversa';
-  function baixarTexto(texto, nome) {
-    const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
-    const a = criar('a');
-    a.href = url;
-    a.download = nome;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }
   async function pedirConversas(caminho, corpo) {
     const r = await api(caminho, corpo);
     const d = await r.json().catch(() => ({}));
@@ -2767,6 +2874,8 @@
   async function atenderPedido(p) {
     if (p.id) await abrirConversa(p.id);
     else if (p.nova && (conversaAtual || elLista.children.length)) await comecarNova();
+    if (p.recebido.endsWith('=nao')) avisarNaBandeja('O que você compartilhou não coube no espaço deste aparelho.');
+    else await receberDeFora(Boolean(p.recebido)); // sempre: com a página trancada, o que chegou espera a senha (e a página abre de novo)
   }
   pronto.then(async () => {
     await atenderPedido(pedidoDoApp);
@@ -2777,7 +2886,7 @@
   window.addEventListener('hashchange', () => {
     const p = lerPedidoDoApp();
     if (G.lerToken() !== token) { // o site do Termux foi ligado de novo, com outra chave: a página recomeça com ela
-      const parte = p.id ? `c=${p.id}` : p.nova ? 'nova' : p.modo ? `modo=${p.modo}` : p.lista ? 'painel=conversas' : '';
+      const parte = p.id ? `c=${p.id}` : p.nova ? 'nova' : p.modo ? `modo=${p.modo}` : p.lista ? 'painel=conversas' : p.recebido;
       if (parte) history.replaceState(null, '', `${location.pathname}#${parte}`);
       location.reload();
       return;

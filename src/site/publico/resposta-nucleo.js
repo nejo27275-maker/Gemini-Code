@@ -88,10 +88,13 @@
   /** Uma conversa curta e simples ("oi", "valeu", "qual a capital da França?")? Na dúvida, não. */
   const conversaSimples = (texto) => comoTexto(texto).trim() !== '' && avaliar(texto).nivel === 'simples';
 
-  /** Vale a pena pedir antes a outra IA que deixe este pedido mais claro? Só ao criar algo, com o pedido ainda curto. */
-  function valeMelhorarAntes(texto) {
+  /**
+   * Vale a pena pedir antes a outra IA que deixe este pedido mais claro? Só ao criar algo, com o pedido ainda curto. Com uma
+   * foto, um áudio ou um vídeo junto (`anexos`), não: ela não vê o arquivo, e a pessoa esperaria à toa ("escreva o texto desta foto").
+   */
+  function valeMelhorarAntes(texto, { anexos = false } = {}) {
     const t = comoTexto(texto).trim();
-    return t.length <= MAX_CRIAR && avaliar(t).criar;
+    return !anexos && t.length <= MAX_CRIAR && avaliar(t).criar;
   }
 
   // ------------------------------------------------------------------------------------------------------------------

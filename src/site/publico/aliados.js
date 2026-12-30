@@ -173,14 +173,7 @@
     }
     if (n > 1) status(`Juntei ${n} arquivos.`);
   });
-  function baixar(nome, texto) {
-    const url = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
-    const a = criar('a');
-    a.href = url;
-    a.download = nome;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  }
+  const baixar = (nome, texto) => G.baixarArquivo(new Blob([texto], { type: 'application/json' }), nome);
   $('btn-exportar').addEventListener('click', async () => {
     const nome = aberto.nome;
     const r = await fazer(() => chamar('exportar', { nome, comMemoria: $('com-memoria').checked }), 'Baixei o arquivo do aliado.');

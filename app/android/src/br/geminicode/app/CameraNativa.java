@@ -6,14 +6,17 @@ import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
-import android.content.ContentValues;
+import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
-import android.provider.MediaStore;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
+import android.graphics.Outline;
 import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
@@ -21,102 +24,182 @@ import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureFailure;
 import android.hardware.camera2.CaptureRequest;
-import android.hardware.camera2.TotalCaptureResult;
 import android.media.Image;
 import android.media.ImageReader;
+import android.media.MediaActionSound;
 import android.media.MediaRecorder;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Size;
+import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
-import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Collections;
+import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
-import java.util.Locale;
+import java.util.List;
 import java.util.Set;
 
 /**
- * Câmera nativa do Gemini Code. Usa Camera2 diretamente, sem Termux:API ou app de câmera externo.
- * Só compara quadros em baixa resolução para movimento; não identifica nem acompanha pessoas.
+ * A Gemini Câmera: Camera2 direto, sem o Termux:API nem outro app de câmera. A imagem fica neste aparelho: este código não
+ * fala com a internet. "Vigiar" só compara quadros pequenos: não identifica nem acompanha pessoas.
+ *
+ * v0.115.0, a tela nova: três modos (foto, vídeo e vigiar) em vez de oito botões espremidos; a prévia sem esticar; o vídeo
+ * em pé, com som se a pessoa quiser, e na galeria (ficava escondido na pasta do app); a luz; a câmera USB; e a última foto
+ * com "Perguntar à IA", que só a põe na bandeja do chat.
+ *
+ * Duas linhas: a da tela e a da câmera (`fundo`). O que a câmera usa (o aparelho, a sessão, o gravador) só muda na dela.
  */
 public final class CameraNativa extends Activity implements TextureView.SurfaceTextureListener {
     private static final int PEDIDO_CAMERA = 850;
     private static final int PEDIDO_NOTIFICACOES = 851;
     private static final int PEDIDO_TERMUX = 852;
+    private static final int PEDIDO_MICROFONE = 853;
     private static final String PREFERENCIAS = "gemini_camera";
     private static final String FOTOS_DO_TERMUX = "fotos_pedidas_pelo_termux";
-    private int orientacaoSensor = 90;
     private static final String CANAL_CAMERA = "gemini-camera-alertas";
+    private static final int FOTO = 0;
+    private static final int VIDEO = 1;
+    private static final int VIGIAR = 2;
+    private static final int QUADROS = 30;
+    private static final int MAX_RECONEXOES = 5;
+    private static final long PRAZO_DA_IMAGEM_MS = 8000;
+
+    // a tela
+    private Quadro quadro;
     private TextureView preview;
+    private View capa;
+    private TextView capaTitulo;
+    private TextView capaTexto;
+    private Button capaBotao;
+    private View etiqueta;
+    private View ponto;
     private TextView estado;
-    private Button movimento;
-    private Button alertas;
-    private Button monitoramento;
-    private boolean alertasAtivos = false;
-    private boolean aguardandoPermissaoAlertas = false;
-    private long ultimaNotificacaoMovimento = 0L;
+    private View faixa;
+    private TextView recado;
+    private View ver;
+    private View perguntar;
+    private TextView opcao;
+    private View[] modos;
+    private ImageView disparo;
+    private ImageView ultima;
+    private View trocar;
+    private ImageView luz;
+    private View mexeu;
+    private final Handler tela = new Handler();
+    private final Runnable esconderFaixa = () -> faixa.setVisibility(View.GONE);
+    private final Runnable apagarContorno = () -> mexeu.setVisibility(View.GONE);
+    private boolean modoUmaFoto;
+    private boolean avisos;
+    private boolean aguardandoPermissaoAlertas;
+    private boolean ligada; // a imagem está aparecendo
+    private boolean negada; // o Android disse não à câmera
+    private int vezes;
+    private String ultimaVez = "";
+    private Uri ultimaUri;
+    private String ultimoTipo;
+
+    // as duas linhas leem
+    private volatile boolean consentiuNestaSessao;
+    private volatile boolean pausada = true;
+    private volatile int cameraFacing = CameraCharacteristics.LENS_FACING_BACK;
+    private volatile int modo = FOTO;
+    private volatile boolean comSom;
+    private volatile boolean luzLigada;
+    private volatile boolean esperandoImagem;
+    private volatile SurfaceTexture textura;
+    private volatile Lente lente;
+    private volatile Size tamanhoPreview;
+    private volatile Handler fundo;
+
+    // só a linha da câmera
     private HandlerThread thread;
-    private Handler fundo;
     private CameraDevice camera;
     private CameraCaptureSession sessao;
-    private CaptureRequest.Builder pedidoPreview;
+    private Surface superficiePreview;
     private ImageReader leitorFoto;
     private ImageReader leitorMovimento;
-    private Surface superficiePreview;
+    private Size tamanhoVideo;
     private MediaRecorder gravador;
-    private File arquivoVideo;
-    private Button video;
-    private boolean gravando = false;
-    private boolean modoUmaFoto = false;
-    private int cameraFacing = CameraCharacteristics.LENS_FACING_BACK;
-    private Size tamanhoPreview;
-    private String cameraId;
-    private boolean analisarMovimento = true;
-    private boolean cameraAbrindo = false;
-    private boolean consentiuNestaSessao = false;
-    private boolean pausada = true;
-    private int tentativasReconexao = 0;
+    private NaGaleria destino;
+    private ParcelFileDescriptor aberto;
+    private long gravandoDesde;
+    private boolean gravandoSom;
+    private boolean cameraAbrindo;
+    private boolean fotografando;
+    private int tentativasReconexao;
+    private long ultimoMovimento = -60000;
+    private long ultimaNotificacao = -60000;
     private final FrameMotionDetector detectorMovimento = new FrameMotionDetector();
+    private MediaActionSound sons;
 
     @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        modoUmaFoto = getIntent().getBooleanExtra("gemini_code_one_shot", false);
-        // v0.103.0: girar a tela recria a atividade; o "sim" desta sessão continua valendo (a câmera volta sozinha)
-        consentiuNestaSessao = saved != null && saved.getBoolean("consentiu", false);
-        cameraFacing = getIntent().getIntExtra("gemini_camera_facing", CameraCharacteristics.LENS_FACING_BACK);
-        if (getIntent().getBooleanExtra("gemini_code_delete_photo", false)) {
-            apagarFotoCompartilhada(getIntent().getStringExtra("gemini_code_photo_name"));
+    protected void onCreate(Bundle guardado) {
+        super.onCreate(guardado);
+        Intent i = getIntent();
+        if (i.getBooleanExtra("gemini_code_delete_photo", false)) {
+            apagarFotoCompartilhada(i.getStringExtra("gemini_code_photo_name"));
             finish();
             return;
         }
+        modoUmaFoto = i.getBooleanExtra("gemini_code_one_shot", false);
+        cameraFacing = i.getIntExtra("gemini_camera_facing", CameraCharacteristics.LENS_FACING_BACK);
+        if (guardado != null) {
+            // girar a tela recria a atividade: o "sim" desta sessão continua valendo, e a câmera volta sozinha
+            consentiuNestaSessao = guardado.getBoolean("consentiu");
+            cameraFacing = guardado.getInt("lado", cameraFacing);
+            modo = guardado.getInt("modo");
+            comSom = guardado.getBoolean("som");
+            avisos = guardado.getBoolean("avisos");
+            vezes = guardado.getInt("vezes");
+            ultimaVez = guardado.getString("ultimaVez", "");
+            ultimaUri = guardado.getParcelable("ultima");
+            ultimoTipo = guardado.getString("ultimoTipo");
+        }
+        sons = new MediaActionSound();
         montarTela();
     }
 
-    @Override protected void onSaveInstanceState(Bundle estadoSalvo) {
-        super.onSaveInstanceState(estadoSalvo);
-        estadoSalvo.putBoolean("consentiu", consentiuNestaSessao);
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putBoolean("consentiu", consentiuNestaSessao);
+        b.putInt("lado", cameraFacing);
+        b.putInt("modo", modo);
+        b.putBoolean("som", comSom);
+        b.putBoolean("avisos", avisos);
+        b.putInt("vezes", vezes);
+        b.putString("ultimaVez", ultimaVez);
+        b.putParcelable("ultima", ultimaUri);
+        b.putString("ultimoTipo", ultimoTipo);
     }
 
     /**
-     * Apaga a foto que o gemini-code pediu (gemini-code camera foto) e já copiou. v0.103.0: só uma foto que ESTE app
-     * tirou a pedido do Termux (a lista guardada em salvarFoto); outro app que mande o mesmo pedido não apaga as fotos
-     * que a pessoa tirou.
+     * Apaga a foto que o gemini-code pediu (gemini-code camera foto) e já copiou: só uma foto que ESTE app tirou a pedido
+     * do Termux (a lista guardada em salvarFoto); outro app que mande o mesmo pedido não apaga as fotos da pessoa.
      */
     private void apagarFotoCompartilhada(String nome) {
         if (nome == null || !nome.matches("gemini-code-[0-9-]+\\.jpg")) return;
@@ -124,181 +207,293 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         Set<String> pedidas = new HashSet<>(prefs.getStringSet(FOTOS_DO_TERMUX, new HashSet<>()));
         if (!pedidas.remove(nome)) return;
         prefs.edit().putStringSet(FOTOS_DO_TERMUX, pedidas).apply();
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 29) {
             getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?",
                 new String[] { nome, Environment.DIRECTORY_PICTURES + "/GeminiCode%" });
         }
     }
 
+    // -----------------------------------------------------------------------------------------------------------------
+    // A tela
+    // -----------------------------------------------------------------------------------------------------------------
+
     private void montarTela() {
-        LinearLayout raiz = new LinearLayout(this);
-        raiz.setOrientation(LinearLayout.VERTICAL);
-        raiz.setPadding(16, 16, 16, 16);
-        raiz.setBackgroundColor(0xff101820);
-
-        estado = new TextView(this);
-        estado.setTextColor(0xffffffff);
-        estado.setTextSize(14);
-        estado.setText("A câmera só inicia depois da sua autorização.");
-        estado.setPadding(4, 8, 4, 12);
-
-        preview = new TextureView(this);
-        preview.setSurfaceTextureListener(this);
-        raiz.addView(estado, new LinearLayout.LayoutParams(-1, -2));
-        raiz.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout botoes = new LinearLayout(this);
-        Button iniciar = new Button(this);
-        iniciar.setText("Iniciar câmera");
-        iniciar.setOnClickListener(v -> pedirConfirmacao());
-        Button foto = new Button(this);
-        foto.setText("Tirar foto");
-        foto.setOnClickListener(v -> capturarFoto());
-        video = new Button(this);
-        video.setText("Gravar vídeo");
-        video.setOnClickListener(v -> { if (gravando) pararGravacao(); else iniciarGravacao(); });
-        movimento = new Button(this);
-        atualizarTextoMovimento();
-        movimento.setOnClickListener(v -> {
-            analisarMovimento = !analisarMovimento;
-            if (!analisarMovimento) detectorMovimento.reset();
-            atualizarTextoMovimento();
+        setContentView(R.layout.camera);
+        quadro = findViewById(R.id.cam_quadro);
+        preview = findViewById(R.id.cam_previa);
+        capa = findViewById(R.id.cam_capa);
+        capaTitulo = findViewById(R.id.cam_capa_titulo);
+        capaTexto = findViewById(R.id.cam_capa_texto);
+        capaBotao = findViewById(R.id.cam_ligar);
+        etiqueta = findViewById(R.id.cam_etiqueta);
+        ponto = findViewById(R.id.cam_ponto);
+        estado = findViewById(R.id.cam_estado);
+        faixa = findViewById(R.id.cam_faixa);
+        recado = findViewById(R.id.cam_recado);
+        ver = findViewById(R.id.cam_ver);
+        perguntar = findViewById(R.id.cam_perguntar);
+        opcao = findViewById(R.id.cam_opcao);
+        disparo = findViewById(R.id.cam_disparo);
+        ultima = findViewById(R.id.cam_ultima);
+        trocar = findViewById(R.id.cam_trocar);
+        luz = findViewById(R.id.cam_luz);
+        mexeu = findViewById(R.id.cam_mexeu);
+        modos = new View[] { findViewById(R.id.cam_modo_foto), findViewById(R.id.cam_modo_video), findViewById(R.id.cam_modo_vigiar) };
+        capa.setClipToOutline(true);
+        ultima.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline o) {
+                o.setOval(0, 0, v.getWidth(), v.getHeight());
+            }
         });
-        alertas = new Button(this);
-        atualizarTextoAlertas();
-        alertas.setOnClickListener(v -> alternarAlertas());
-        monitoramento = new Button(this);
-        atualizarTextoMonitoramento();
-        monitoramento.setOnClickListener(v -> alternarMonitoramentoSegundoPlano());
-        Button alternar = new Button(this);
-        alternar.setText(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Usar frontal" : "Usar traseira");
-        alternar.setOnClickListener(v -> alternarCamera());
-        Button fechar = new Button(this);
-        fechar.setText("Fechar");
-        fechar.setOnClickListener(v -> finish());
-        botoes.addView(iniciar, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(foto, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(video, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(movimento, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(alertas, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(monitoramento, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(alternar, new LinearLayout.LayoutParams(0, -2, 1));
-        botoes.addView(fechar, new LinearLayout.LayoutParams(0, -2, 1));
-        raiz.addView(botoes);
-        setContentView(raiz);
+        ultima.setClipToOutline(true);
+        preview.setSurfaceTextureListener(this);
+
+        for (int m = 0; m < modos.length; m++) {
+            final int este = m;
+            modos[m].setOnClickListener(v -> escolherModo(este));
+        }
+        // quem pediu quer uma foto: sem os outros modos
+        if (modoUmaFoto) findViewById(R.id.cam_modos).setVisibility(View.INVISIBLE);
+        findViewById(R.id.cam_fechar).setOnClickListener(v -> finish());
+        disparo.setOnClickListener(v -> disparar());
+        trocar.setOnClickListener(v -> alternarCamera());
+        luz.setOnClickListener(v -> alternarLuz());
+        opcao.setOnClickListener(v -> alternarOpcao());
+        ultima.setOnClickListener(v -> abrirNaGaleria());
+        ver.setOnClickListener(v -> abrirNaGaleria());
+        perguntar.setOnClickListener(v -> perguntarNoChat());
+        mostrarModo();
+        if (ultimaUri != null) naCamera(() -> mostrarMiniatura(ultimaUri));
+    }
+
+    /** O que cada modo mostra: a opção dele, o desenho do disparo e o que o leitor de tela diz. */
+    private void mostrarModo() {
+        boolean grava = etiqueta.getTag() != null;
+        for (int m = 0; m < modos.length; m++) {
+            modos[m].setSelected(m == modo);
+            modos[m].setEnabled(!grava);
+            modos[m].setAlpha(grava && m != modo ? 0.4f : 1);
+        }
+        opcao.setVisibility(modo == FOTO ? View.INVISIBLE : View.VISIBLE);
+        opcao.setSelected(modo == VIDEO ? comSom : avisos);
+        opcao.setText(modo == VIDEO ? (comSom ? R.string.cam_com_som : R.string.cam_sem_som) : avisos ? R.string.cam_avisos_ligados : R.string.cam_avisos_desligados);
+        opcao.setCompoundDrawablesRelativeWithIntrinsicBounds(modo == VIDEO ? R.drawable.ic_microfone : R.drawable.ic_sino, 0, 0, 0);
+        opcao.setEnabled(!grava);
+        disparo.setBackgroundResource(modo == FOTO ? R.drawable.camera_disparo_foto : modo == VIGIAR ? R.drawable.camera_disparo_vigiar : grava ? R.drawable.camera_disparo_parar : R.drawable.camera_disparo_video);
+        if (modo == VIGIAR) disparo.setImageResource(R.drawable.ic_olho);
+        else disparo.setImageDrawable(null);
+        disparo.setContentDescription(getString(modo == FOTO ? R.string.cam_tirar : modo == VIGIAR ? R.string.cam_continuar_vigia : grava ? R.string.cam_parar_video : R.string.cam_gravar));
+        disparo.setEnabled(ligada);
+        disparo.setAlpha(ligada ? 1 : 0.35f);
+        trocar.setEnabled(!grava);
+        luz.setSelected(luzLigada);
+        luz.setContentDescription(getString(luzLigada ? R.string.cam_apagar_luz : R.string.cam_ligar_luz));
+        if (!grava) {
+            boolean vigia = modo == VIGIAR && ligada;
+            etiqueta.setVisibility(vigia ? View.VISIBLE : View.GONE);
+            ponto.setVisibility(View.GONE);
+            if (vigia) estado.setText(vezes == 0 ? "Vigiando: nada se mexeu" : "Algo se mexeu às " + ultimaVez + (vezes == 1 ? "" : " (" + vezes + " vezes)"));
+        }
+        // vigiando ou gravando, a tela não apaga sozinha (apagar pausa a câmera)
+        quadro.setKeepScreenOn(ligada && (grava || modo == VIGIAR));
+    }
+
+    /** O que aparece no lugar da imagem. Sem `botao` (0), só o texto. */
+    private void mostrarCapa(CharSequence titulo, CharSequence texto, int botao, Runnable aoTocar) {
+        esperandoImagem = false;
+        ligada = false;
+        capa.animate().cancel();
+        capa.setAlpha(1);
+        capa.setVisibility(View.VISIBLE);
+        capaTitulo.setText(titulo);
+        capaTexto.setText(texto);
+        capaTexto.setVisibility(texto.length() == 0 ? View.GONE : View.VISIBLE);
+        capaBotao.setVisibility(botao == 0 ? View.GONE : View.VISIBLE);
+        if (botao != 0) capaBotao.setText(botao);
+        capaBotao.setOnClickListener(aoTocar == null ? null : v -> aoTocar.run());
+        luz.setVisibility(View.INVISIBLE);
+        mostrarModo();
+    }
+
+    private void capaDesligada() {
+        mostrarCapa(getString(modoUmaFoto ? R.string.cam_pedido_titulo : R.string.cam_capa_titulo),
+            getString(modoUmaFoto ? R.string.cam_pedido_texto : R.string.cam_capa_texto), R.string.cam_ligar, this::pedirConfirmacao);
+    }
+
+    /** O toque em "Ligar a câmera", com o texto que diz para onde a imagem vai logo acima: é ele que autoriza. */
+    private void pedirConfirmacao() {
+        consentiuNestaSessao = true;
+        ligar();
+    }
+
+    private void ligar() {
+        if (!consentiuNestaSessao || CameraMonitorService.ativo) return;
+        mostrarCapa(getString(R.string.cam_abrindo), "", 0, null);
+        tentar();
+    }
+
+    private void tentar() {
+        naCamera(() -> {
+            tentativasReconexao = 0;
+            abrirCamera();
+        });
+    }
+
+    private void naCamera(Runnable r) {
+        Handler f = fundo;
+        if (f != null) f.post(r);
+    }
+
+    private void naTela(Runnable r) {
+        runOnUiThread(() -> { if (!isDestroyed()) r.run(); });
+    }
+
+    /** Um recado curto embaixo da imagem; some sozinho no tempo de ler. */
+    private void mostrar(String texto) {
+        naTela(() -> {
+            tela.removeCallbacks(esconderFaixa);
+            recado.setText(texto);
+            ver.setVisibility(View.GONE);
+            perguntar.setVisibility(View.GONE);
+            faixa.setVisibility(View.VISIBLE);
+            faixa.bringToFront();
+            tela.postDelayed(esconderFaixa, Math.max(4000, texto.length() * 90L));
+        });
+    }
+
+    private void escolherModo(int novo) {
+        if (novo == modo) return;
+        modo = novo;
+        faixa.setVisibility(View.GONE);
+        if (novo == VIGIAR) {
+            vezes = 0;
+            ultimaVez = "";
+        }
+        mostrarModo();
+        naCamera(this::criarSessao);
+    }
+
+    private void disparar() {
+        if (!ligada) return;
+        if (modo == VIGIAR) {
+            alternarMonitoramentoSegundoPlano();
+            return;
+        }
+        disparo.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        if (modo == FOTO) naCamera(this::capturarFoto);
+        else naCamera(() -> { if (gravador == null) iniciarGravacao(); else pararGravacao(); });
+    }
+
+    /** Os botões de volume também disparam, como na câmera do celular. */
+    @Override
+    public boolean onKeyDown(int tecla, KeyEvent e) {
+        if (!ehDisparo(tecla)) return super.onKeyDown(tecla, e);
+        if (e.getRepeatCount() == 0) disparar();
+        return true;
+    }
+
+    @Override
+    public boolean onKeyUp(int tecla, KeyEvent e) {
+        return ehDisparo(tecla) || super.onKeyUp(tecla, e);
+    }
+
+    private boolean ehDisparo(int tecla) {
+        return ligada && modo != VIGIAR && (tecla == KeyEvent.KEYCODE_VOLUME_UP || tecla == KeyEvent.KEYCODE_VOLUME_DOWN || tecla == KeyEvent.KEYCODE_CAMERA);
     }
 
     private void alternarCamera() {
-        if (cameraAbrindo) { mostrar("Aguarde a câmera terminar de abrir."); return; }
-        if (gravando) { mostrar("Pare a gravação antes de trocar de câmera."); return; }
-        cameraFacing = cameraFacing == CameraCharacteristics.LENS_FACING_BACK
-            ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
-        fecharCamera();
-        if (preview != null && preview.isAvailable()) abrirCamera();
-        mostrar(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Selecionada câmera traseira." : "Selecionada câmera frontal.");
-    }
-
-    private void atualizarTextoMonitoramento() {
-        if (monitoramento != null) monitoramento.setText(CameraMonitorService.ativo ? (CameraMonitorService.comIa ? "Segundo plano: ligado (IA)" : "Segundo plano: ligado") : "Monitorar em segundo plano");
-    }
-
-    private void alternarMonitoramentoSegundoPlano() {
-        if (CameraMonitorService.ativo) {
-            stopService(new android.content.Intent(this, CameraMonitorService.class));
-            atualizarTextoMonitoramento();
-            mostrar("Monitoramento em segundo plano desligado.");
-            if (!CameraMonitorService.ativo && consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA);
-            mostrar("Conceda a permissão da câmera e toque novamente para iniciar o monitoramento.");
-            return;
-        }
-        AlertDialog.Builder dialogo = new AlertDialog.Builder(this)
-            .setTitle("Monitoramento em segundo plano")
-            .setMessage("A câmera traseira continuará ativa mesmo quando você sair desta tela. Uma notificação permanente ficará visível enquanto estiver ativo.\n\n"
-                + "Só local: a análise de movimento é feita no aparelho; nenhuma imagem é gravada ou enviada.\n\n"
-                + "Com IA: a cada movimento (no máximo um por minuto), uma foto pequena vai ao Gemini Code no Termux, que pede ao modelo configurado para descrever e contar o que aparece. A foto é apagada em até dois minutos.")
-            .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss())
-            .setPositiveButton("Só local", (dialog, which) -> iniciarMonitoramento(false));
-        if (android.os.Build.VERSION.SDK_INT >= 29) dialogo.setNeutralButton("Com IA", (dialog, which) -> {
-            if (checkSelfPermission(Termux.PERMISSAO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[] { Termux.PERMISSAO }, PEDIDO_TERMUX);
+        naCamera(() -> {
+            if (gravador != null || cameraAbrindo) return;
+            try {
+                List<Lente> todas = Lente.todas((CameraManager) getSystemService(Context.CAMERA_SERVICE));
+                if (todas.size() < 2) return;
+                int agora = 0;
+                for (int i = 0; i < todas.size(); i++) if (lente != null && todas.get(i).lado == lente.lado) agora = i;
+                cameraFacing = todas.get((agora + 1) % todas.size()).lado;
+            } catch (CameraAccessException | RuntimeException e) {
+                mostrar("Não deu para trocar de câmera: " + mensagem(e));
                 return;
             }
-            iniciarMonitoramento(true);
+            luzLigada = false;
+            fecharCamera();
+            naTela(this::ligar);
         });
-        dialogo.show();
     }
 
-    private void iniciarMonitoramento(boolean comIa) {
-        fecharCamera();
-        android.content.Intent servico = new android.content.Intent(this, CameraMonitorService.class);
-        servico.putExtra(CameraMonitorService.EXTRA_IA, comIa);
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(servico);
-            else startService(servico);
-            mostrar(comIa ? "Monitoramento com IA iniciado: o Gemini Code no Termux analisa cada movimento." : "Monitoramento local em segundo plano iniciado.");
-            atualizarTextoMonitoramento();
-        } catch (Exception e) {
-            mostrar("Não foi possível iniciar o monitoramento: " + mensagem(e));
+    private void alternarLuz() {
+        luzLigada = !luzLigada;
+        mostrarModo();
+        naCamera(this::repetir);
+    }
+
+    private void alternarOpcao() {
+        if (modo == VIGIAR) {
+            alternarAlertas();
+            return;
         }
-    }
-
-    private void atualizarTextoAlertas() {
-        if (alertas != null) alertas.setText(alertasAtivos ? "Alertas: ligados" : "Alertas: desligados");
+        if (!comSom && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, PEDIDO_MICROFONE);
+            return;
+        }
+        comSom = !comSom;
+        mostrarModo();
     }
 
     private void alternarAlertas() {
-        if (alertasAtivos) { alertasAtivos = false; atualizarTextoAlertas(); mostrar("Notificações de movimento desligadas."); return; }
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (!avisos && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             aguardandoPermissaoAlertas = true;
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PEDIDO_NOTIFICACOES);
             return;
         }
-        alertasAtivos = true; atualizarTextoAlertas(); mostrar("Notificações de movimento ligadas.");
+        avisos = !avisos;
+        mostrarModo();
     }
 
-    private void notificarMovimento() {
-        if (!alertasAtivos || System.currentTimeMillis() - ultimaNotificacaoMovimento < 30000L) return;
-        ultimaNotificacaoMovimento = System.currentTimeMillis();
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-        NotificationManager gerente = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (gerente == null) return;
-        if (android.os.Build.VERSION.SDK_INT >= 26) gerente.createNotificationChannel(new NotificationChannel(CANAL_CAMERA, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));
-        Notification.Builder construtor = android.os.Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(this, CANAL_CAMERA) : new Notification.Builder(this);
-        Notification aviso = construtor.setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("Gemini Code · Câmera")
-            .setContentText("Movimento detectado pela análise local.")
-            .setAutoCancel(true).build();
-        gerente.notify(8501, aviso);
+    private void abrirNaGaleria() {
+        if (ultimaUri == null) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ultimaUri, ultimoTipo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException e) {
+            mostrar(getString(R.string.sem_app_para_isso));
+        }
     }
 
-    private void atualizarTextoMovimento() {
-        if (movimento != null) movimento.setText(analisarMovimento ? "Movimento: ligado" : "Movimento: desligado");
+    /** A foto (ou o vídeo) vai para a bandeja do chat; quem escreve a pergunta e manda é a pessoa. */
+    private void perguntarNoChat() {
+        if (ultimaUri != null) startActivity(App.perguntarSobre(this, ultimaUri, ultimoTipo));
     }
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // A câmera
+    // -----------------------------------------------------------------------------------------------------------------
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (preview == null) return;
         pausada = false;
-        atualizarTextoMonitoramento();
-        if (CameraMonitorService.ativo) mostrar("Monitoramento em segundo plano ativo; desligue pelo botão ou pela notificação.");
         iniciarThread();
-        if (!CameraMonitorService.ativo && consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
-        else if (preview != null) preview.setSurfaceTextureListener(this);
+        if (CameraMonitorService.ativo) capaDoMonitor();
+        else if (negada && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) capaNegada();
+        else if (!consentiuNestaSessao) capaDesligada();
+        else ligar();
     }
 
     @Override
     protected void onPause() {
         pausada = true;
-        cameraAbrindo = false;
-        fecharCamera();
+        naCamera(this::fecharCamera);
         pararThread();
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        tela.removeCallbacksAndMessages(null);
+        if (sons != null) sons.release();
+        super.onDestroy();
     }
 
     private void iniciarThread() {
@@ -308,154 +503,216 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         fundo = new Handler(thread.getLooper());
     }
 
+    /** Espera o que já foi pedido (fechar a câmera, terminar o vídeo) e encerra a linha dela. */
     private void pararThread() {
         if (thread == null) return;
         thread.quitSafely();
-        try { thread.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         thread = null;
         fundo = null;
     }
 
-    private void pedirConfirmacao() {
-        new AlertDialog.Builder(this)
-            .setTitle("Ativar câmera")
-            .setMessage("A câmera traseira ficará ativa enquanto esta tela estiver aberta. Nenhuma imagem é enviada automaticamente; fotos ficam no espaço privado deste app.")
-            .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss())
-            .setPositiveButton("Continuar", (dialog, which) -> {
-                consentiuNestaSessao = true;
-                if (preview != null && preview.isAvailable()) abrirCamera();
-                else if (preview != null) preview.setSurfaceTextureListener(this);
-            })
-            .show();
-    }
-
     private void abrirCamera() {
-        if (pausada || !consentiuNestaSessao || fundo == null || isFinishing() || camera != null || cameraAbrindo) return;
+        if (pausada || !consentiuNestaSessao || textura == null || camera != null || cameraAbrindo || isFinishing()) return;
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA);
+            naTela(() -> requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA));
             return;
         }
-        cameraAbrindo = true;
         try {
             CameraManager gerente = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-            escolherCamera(gerente);
-            gerente.openCamera(cameraId, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice aberta) {
-                    cameraAbrindo = false;
-                    if (pausada || !consentiuNestaSessao) { aberta.close(); return; }
-                    camera = aberta;
-                    tentativasReconexao = 0;
-                    criarSessaoPreview();
-                }
-                @Override public void onDisconnected(CameraDevice desconectada) {
-                    cameraAbrindo = false;
-                    desconectada.close();
-                    if (camera == desconectada) camera = null;
-                    encerrarGravacaoPorFalha();
-                    liberarSessao();
-                    liberarLeitores();
-                    mostrar("Câmera desconectada; tentando reconectar.");
-                    agendarReconexao();
-                }
-                @Override public void onError(CameraDevice comErro, int erro) {
-                    cameraAbrindo = false;
-                    comErro.close();
-                    if (camera == comErro) camera = null;
-                    encerrarGravacaoPorFalha();
-                    liberarSessao();
-                    liberarLeitores();
-                    mostrar("Erro da câmera: " + erro);
-                    agendarReconexao();
-                }
-            }, fundo);
-        } catch (SecurityException e) {
-            cameraAbrindo = false;
-            liberarLeitores();
-            mostrar("Permissão da câmera não concedida.");
-        } catch (Exception e) {
-            cameraAbrindo = false;
-            liberarLeitores();
-            mostrar("Não foi possível abrir a câmera: " + mensagem(e));
-            agendarReconexao();
-        }
-    }
-
-    private void escolherCamera(CameraManager gerente) throws CameraAccessException {
-        for (String id : gerente.getCameraIdList()) {
-            CameraCharacteristics c = gerente.getCameraCharacteristics(id);
-            Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-            if (facing != null && facing == cameraFacing) {
-                cameraId = id;
-                Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
-                orientacaoSensor = sensor == null ? 90 : sensor;
-                android.hardware.camera2.params.StreamConfigurationMap mapa =
-                    c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-                if (mapa == null) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "formatos indisponíveis");
-                tamanhoPreview = escolherTamanho(mapa.getOutputSizes(SurfaceTexture.class), 640, 480);
-                Size foto = escolherTamanho(mapa.getOutputSizes(ImageFormat.JPEG), 1600, 1200);
-                Size movimentoSize = escolherTamanho(mapa.getOutputSizes(ImageFormat.YUV_420_888), 320, 240);
-                leitorFoto = ImageReader.newInstance(foto.getWidth(), foto.getHeight(), ImageFormat.JPEG, 2);
-                leitorFoto.setOnImageAvailableListener(this::salvarFoto, fundo);
-                leitorMovimento = ImageReader.newInstance(movimentoSize.getWidth(), movimentoSize.getHeight(), ImageFormat.YUV_420_888, 2);
-                leitorMovimento.setOnImageAvailableListener(this::analisarQuadro, fundo);
+            List<Lente> todas = Lente.todas(gerente);
+            lente = Lente.escolher(todas, cameraFacing);
+            if (lente == null) {
+                naTela(() -> mostrarCapa(getString(R.string.cam_sem_titulo), getString(R.string.cam_sem_texto), R.string.tentar, this::ligar));
                 return;
             }
+            boolean outras = todas.size() > 1;
+            naTela(() -> trocar.setVisibility(outras ? View.VISIBLE : View.INVISIBLE));
+            cameraAbrindo = true;
+            gerente.openCamera(lente.id, new CameraDevice.StateCallback() {
+                @Override
+                public void onOpened(CameraDevice aberta) {
+                    cameraAbrindo = false;
+                    if (pausada) {
+                        aberta.close();
+                        return;
+                    }
+                    camera = aberta;
+                    criarSessao();
+                }
+
+                @Override
+                public void onDisconnected(CameraDevice desconectada) {
+                    caiu(desconectada, "Outro app pegou a câmera, ou ela foi desligada.");
+                }
+
+                @Override
+                public void onError(CameraDevice comErro, int erro) {
+                    caiu(comErro, motivo(erro));
+                }
+            }, fundo);
+        } catch (CameraAccessException | RuntimeException e) {
+            cameraAbrindo = false;
+            agendarReconexao(e instanceof CameraAccessException ? motivo((CameraAccessException) e) : mensagem(e));
         }
-        throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "nenhuma câmera traseira disponível");
     }
 
-    private Size escolherTamanho(Size[] tamanhos, int larguraMax, int alturaMax) throws CameraAccessException {
-        if (tamanhos == null || tamanhos.length == 0) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "tamanho de imagem indisponível");
-        Size melhorDentroDoLimite = null;
-        Size menorDisponivel = tamanhos[0];
-        long maiorAreaPermitida = 0;
-        long menorArea = Long.MAX_VALUE;
-        for (Size s : tamanhos) {
-            long area = (long) s.getWidth() * s.getHeight();
-            if (area < menorArea) { menorArea = area; menorDisponivel = s; }
-            if (s.getWidth() <= larguraMax && s.getHeight() <= alturaMax && area > maiorAreaPermitida) {
-                maiorAreaPermitida = area;
-                melhorDentroDoLimite = s;
-            }
-        }
-        return melhorDentroDoLimite != null ? melhorDentroDoLimite : menorDisponivel;
+    private void caiu(CameraDevice qual, String porque) {
+        cameraAbrindo = false;
+        if (camera == null || camera == qual) fecharCamera();
+        qual.close();
+        agendarReconexao(porque);
     }
 
-    private void criarSessaoPreview() {
+    /** Tenta de novo sozinha, até 5 vezes, cada vez esperando mais; depois diz o motivo e deixa o botão. */
+    private void agendarReconexao(String porque) {
+        Handler f = fundo;
+        if (f == null || pausada) return;
+        if (tentativasReconexao >= MAX_RECONEXOES) {
+            naTela(() -> mostrarCapa(getString(R.string.cam_erro_titulo), porque, R.string.tentar, this::ligar));
+            return;
+        }
+        tentativasReconexao++;
+        naTela(() -> { if (!esperandoImagem) mostrarCapa(getString(R.string.cam_abrindo), porque, 0, null); });
+        f.postDelayed(this::abrirCamera, Math.min(1000L * tentativasReconexao, 5000L));
+    }
+
+    /** Os tamanhos deste modo, a moldura com a proporção certa e, com a tela já arrumada, a imagem. */
+    private void criarSessao() {
+        if (camera == null || lente == null || pausada || gravador != null) return;
         try {
-            SurfaceTexture textura = preview.getSurfaceTexture();
-            if (textura == null || camera == null) return;
-            textura.setDefaultBufferSize(tamanhoPreview.getWidth(), tamanhoPreview.getHeight());
-            runOnUiThread(() -> configurarTransformacao(preview.getWidth(), preview.getHeight()));
-            if (superficiePreview != null) superficiePreview.release();
-            superficiePreview = new Surface(textura);
-            pedidoPreview = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            pedidoPreview.addTarget(superficiePreview);
-            pedidoPreview.addTarget(leitorMovimento.getSurface());
-            camera.createCaptureSession(
-                Arrays.asList(superficiePreview, leitorFoto.getSurface(), leitorMovimento.getSurface()),
-                new CameraCaptureSession.StateCallback() {
-                    @Override public void onConfigured(CameraCaptureSession pronta) {
-                        if (camera == null) { pronta.close(); return; }
-                        sessao = pronta;
-                        try {
-                            pedidoPreview.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-                            sessao.setRepeatingRequest(pedidoPreview.build(), null, fundo);
-                            mostrar("Câmera ativa · análise local · sem gravação automática.");
-                        } catch (CameraAccessException e) { mostrar("Falha ao iniciar prévia: " + mensagem(e)); }
-                    }
-                    @Override public void onConfigureFailed(CameraCaptureSession falhou) {
-                        mostrar("O aparelho não aceitou a configuração da câmera.");
-                    }
-                }, fundo
-            );
-        } catch (Exception e) { mostrar("Falha na prévia: " + mensagem(e)); }
+            int m = modo;
+            liberarLeitores();
+            Size principal;
+            if (m == VIDEO) principal = tamanhoVideo = Lente.tamanho(lente.mapa.getOutputSizes(MediaRecorder.class), 1280, 720, 16.0 / 9);
+            else principal = Lente.tamanho(lente.mapa.getOutputSizes(ImageFormat.JPEG), modoUmaFoto ? 1600 : 4080, modoUmaFoto ? 1200 : 3072, 4.0 / 3);
+            tamanhoPreview = Lente.tamanho(lente.mapa.getOutputSizes(SurfaceTexture.class), 1440, 1080, (double) principal.getWidth() / principal.getHeight());
+            if (m == FOTO) {
+                leitorFoto = ImageReader.newInstance(principal.getWidth(), principal.getHeight(), ImageFormat.JPEG, 2);
+                leitorFoto.setOnImageAvailableListener(this::salvarFoto, fundo);
+            } else if (m == VIGIAR) {
+                Size pequeno = Lente.menorCom(lente.mapa.getOutputSizes(ImageFormat.YUV_420_888), 320 * 240);
+                leitorMovimento = ImageReader.newInstance(pequeno.getWidth(), pequeno.getHeight(), ImageFormat.YUV_420_888, 2);
+                leitorMovimento.setOnImageAvailableListener(this::analisarQuadro, fundo);
+                detectorMovimento.reset();
+            }
+            naTela(this::arrumarMoldura);
+        } catch (CameraAccessException | RuntimeException e) {
+            fecharCamera();
+            agendarReconexao(mensagem(e));
+        }
     }
 
-    /** Graus da tela (0, 90, 180, 270) conforme o aparelho está girado agora. */
+    /** A moldura toma a proporção da imagem; a sessão só começa com a tela já medida (medir muda o tamanho da textura). */
+    private void arrumarMoldura() {
+        final Lente l = lente;
+        final Size t = tamanhoPreview;
+        if (l == null || t == null || pausada) return;
+        boolean emPe = CameraContas.trocaOsLados(l.sensor, grausDaTela(), l.externa());
+        boolean mudou = quadro.proporcao(emPe ? (float) t.getHeight() / t.getWidth() : (float) t.getWidth() / t.getHeight());
+        if (!mudou) {
+            configurarTransformacao();
+            naCamera(() -> iniciarSessao(null));
+            return;
+        }
+        quadro.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                quadro.getViewTreeObserver().removeOnPreDrawListener(this);
+                configurarTransformacao();
+                naCamera(() -> iniciarSessao(null));
+                return true;
+            }
+        });
+    }
+
+    /** Liga a imagem. Com `video`, a mesma imagem também vai para o gravador. */
+    private void iniciarSessao(final Surface video) {
+        final CameraDevice desta = camera;
+        final SurfaceTexture t = textura;
+        if (desta == null || t == null || pausada || (video == null && gravador != null)) return;
+        try {
+            if (video == null) {
+                t.setDefaultBufferSize(tamanhoPreview.getWidth(), tamanhoPreview.getHeight());
+                if (superficiePreview != null) superficiePreview.release();
+                superficiePreview = new Surface(t);
+            }
+            List<Surface> saidas = new ArrayList<>();
+            saidas.add(superficiePreview);
+            if (video != null) saidas.add(video);
+            if (leitorFoto != null) saidas.add(leitorFoto.getSurface());
+            if (leitorMovimento != null) saidas.add(leitorMovimento.getSurface());
+            desta.createCaptureSession(saidas, new CameraCaptureSession.StateCallback() {
+                @Override
+                public void onConfigured(CameraCaptureSession pronta) {
+                    if (camera != desta || pausada) {
+                        pronta.close();
+                        return;
+                    }
+                    sessao = pronta;
+                    fotografando = false;
+                    repetir();
+                    if (video != null) comecouAGravar();
+                    else {
+                        esperandoImagem = true;
+                        fundo.postDelayed(() -> {
+                            if (esperandoImagem && sessao == pronta) semImagem();
+                        }, PRAZO_DA_IMAGEM_MS);
+                    }
+                }
+
+                @Override
+                public void onConfigureFailed(CameraCaptureSession falhou) {
+                    if (camera != desta) return;
+                    if (video != null) encerrarVideo("Este aparelho não aceitou gravar neste tamanho.");
+                    else agendarReconexao("O aparelho não aceitou a configuração da câmera.");
+                }
+            }, fundo);
+            sessao = null; // a de antes acaba aqui
+        } catch (CameraAccessException | RuntimeException e) {
+            if (video != null) encerrarVideo("O vídeo não começou: " + mensagem(e));
+            else agendarReconexao(mensagem(e));
+        }
+    }
+
+    /** O pedido que se repete a cada quadro: a imagem na tela, o que o modo usa e a luz. */
+    private void repetir() {
+        if (camera == null || sessao == null) return;
+        try {
+            CaptureRequest.Builder p = camera.createCaptureRequest(gravador != null ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
+            p.addTarget(superficiePreview);
+            if (gravador != null) p.addTarget(gravador.getSurface());
+            if (leitorMovimento != null) p.addTarget(leitorMovimento.getSurface());
+            p.set(CaptureRequest.CONTROL_AF_MODE, modo == VIDEO ? lente.focoVideo : lente.focoFoto);
+            if (lente.temLuz) p.set(CaptureRequest.FLASH_MODE, luzLigada ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+            sessao.setRepeatingRequest(p.build(), null, fundo);
+        } catch (CameraAccessException | RuntimeException e) {
+            mostrar("A imagem parou: " + mensagem(e));
+        }
+    }
+
+    /** A câmera ligou e nenhum quadro chegou: melhor dizer do que ficar em "Abrindo…" para sempre. */
+    private void semImagem() {
+        fecharCamera();
+        naTela(() -> mostrarCapa(getString(R.string.cam_erro_titulo), getString(R.string.cam_sem_imagem), R.string.tentar, this::ligar));
+    }
+
+    /** O primeiro quadro chegou: some a capa. */
+    private void apareceu() {
+        if (!esperandoImagem) return;
+        esperandoImagem = false;
+        ligada = true;
+        luz.setVisibility(lente != null && lente.temLuz ? View.VISIBLE : View.INVISIBLE);
+        if (capa.getVisibility() == View.VISIBLE) capa.animate().alpha(0).setDuration(180).withEndAction(() -> capa.setVisibility(View.GONE));
+        mostrarModo();
+    }
+
     private int grausDaTela() {
-        int rotacao = getWindowManager().getDefaultDisplay().getRotation();
-        switch (rotacao) {
+        switch (getWindowManager().getDefaultDisplay().getRotation()) {
             case Surface.ROTATION_90: return 90;
             case Surface.ROTATION_180: return 180;
             case Surface.ROTATION_270: return 270;
@@ -463,256 +720,456 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         }
     }
 
-    /** A orientação da foto: o sensor (quase sempre deitado) mais a rotação da tela; a frontal gira ao contrário. */
-    private int orientacaoJpeg() {
-        int tela = grausDaTela();
-        if (cameraFacing == CameraCharacteristics.LENS_FACING_FRONT) return (orientacaoSensor + tela) % 360;
-        return (orientacaoSensor - tela + 360) % 360;
+    private int orientacao() {
+        return CameraContas.orientacao(lente.sensor, grausDaTela(), lente.frontal(), lente.externa());
     }
 
-    /** A prévia na TextureView fica em pé e sem esticar em qualquer rotação (o exemplo Camera2Basic do Android). */
-    private void configurarTransformacao(int largura, int altura) {
-        if (preview == null || tamanhoPreview == null || largura == 0 || altura == 0) return;
-        int rotacao = getWindowManager().getDefaultDisplay().getRotation();
-        Matrix matriz = new Matrix();
-        RectF vista = new RectF(0, 0, largura, altura);
-        RectF buffer = new RectF(0, 0, tamanhoPreview.getHeight(), tamanhoPreview.getWidth());
-        float cx = vista.centerX(), cy = vista.centerY();
-        if (rotacao == Surface.ROTATION_90 || rotacao == Surface.ROTATION_270) {
-            buffer.offset(cx - buffer.centerX(), cy - buffer.centerY());
-            matriz.setRectToRect(vista, buffer, Matrix.ScaleToFit.FILL);
-            float escala = Math.max((float) altura / tamanhoPreview.getHeight(), (float) largura / tamanhoPreview.getWidth());
-            matriz.postScale(escala, escala, cx, cy);
-            matriz.postRotate(90 * (rotacao - 2), cx, cy);
-        } else if (rotacao == Surface.ROTATION_180) {
-            matriz.postRotate(180, cx, cy);
-        }
-        preview.setTransform(matriz);
-    }
-
-    private void iniciarGravacao() {
-        if (camera == null || sessao == null || gravando || tamanhoPreview == null) { mostrar("A câmera ainda não está pronta para gravar."); return; }
-        try {
-            File pasta = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
-            if (pasta == null) pasta = getFilesDir();
-            if (!pasta.exists() && !pasta.mkdirs()) throw new java.io.IOException("pasta privada indisponível");
-            arquivoVideo = new File(pasta, "gemini-code-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date()) + ".mp4");
-            gravador = new MediaRecorder();
-            gravador.setVideoSource(MediaRecorder.VideoSource.SURFACE);
-            gravador.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            gravador.setOutputFile(arquivoVideo.getAbsolutePath());
-            gravador.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-            gravador.setVideoSize(tamanhoPreview.getWidth(), tamanhoPreview.getHeight());
-            gravador.setVideoFrameRate(20);
-            gravador.setVideoEncodingBitRate(1500000);
-            gravador.prepare();
-            final Surface superficieVideo = gravador.getSurface();
-            sessao.close(); sessao = null;
-            camera.createCaptureSession(Arrays.asList(superficiePreview, leitorMovimento.getSurface(), superficieVideo), new CameraCaptureSession.StateCallback() {
-                @Override public void onConfigured(CameraCaptureSession nova) {
-                    if (camera == null || pausada) { nova.close(); liberarGravador(); return; }
-                    sessao = nova;
-                    try {
-                        CaptureRequest.Builder pedido = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-                        pedido.addTarget(superficiePreview); pedido.addTarget(leitorMovimento.getSurface()); pedido.addTarget(superficieVideo);
-                        nova.setRepeatingRequest(pedido.build(), null, fundo);
-                        gravador.start(); gravando = true; atualizarTextoVideo();
-                        mostrar("Gravando vídeo localmente · sem áudio · sem envio automático.");
-                    } catch (Exception e) { mostrar("Falha ao iniciar vídeo: " + mensagem(e)); liberarGravador(); criarSessaoPreview(); }
-                }
-                @Override public void onConfigureFailed(CameraCaptureSession falhou) { mostrar("O aparelho não aceitou a configuração de vídeo."); liberarGravador(); criarSessaoPreview(); }
-            }, fundo);
-        } catch (Exception e) { liberarGravador(); mostrar("Falha ao preparar vídeo: " + mensagem(e)); }
-    }
-
-    private void pararGravacao() {
-        if (!gravando) return;
-        gravando = false;
-        try { if (sessao != null) sessao.stopRepeating(); } catch (Exception ignored) { }
-        try { if (gravador != null) gravador.stop(); }
-        catch (RuntimeException e) { if (arquivoVideo != null) arquivoVideo.delete(); mostrar("Gravação inválida; arquivo descartado."); }
-        liberarGravador();
-        liberarSessao();
-        if (camera != null && !pausada) criarSessaoPreview();
-        if (arquivoVideo != null && arquivoVideo.exists() && arquivoVideo.length() > 0) mostrar("Vídeo salvo no espaço privado do app: " + arquivoVideo.getName());
-    }
-
-    private void atualizarTextoVideo() {
-        runOnUiThread(() -> { if (video != null) video.setText(gravando ? "Parar vídeo" : "Gravar vídeo"); });
-    }
-
-    private void agendarReconexao() {
-        if (fundo == null || pausada || !consentiuNestaSessao || tentativasReconexao >= 5) return;
-        tentativasReconexao++;
-        fundo.postDelayed(() -> {
-            if (!pausada && camera == null && !cameraAbrindo) abrirCamera();
-        }, Math.min(1000L * tentativasReconexao, 5000L));
-    }
-
-    private void encerrarGravacaoPorFalha() {
-        if (gravando && gravador != null) {
-            try { gravador.stop(); }
-            catch (RuntimeException e) { if (arquivoVideo != null) arquivoVideo.delete(); }
-        }
-        liberarGravador();
-    }
-
-    private void liberarSessao() {
-        if (sessao != null) { try { sessao.close(); } catch (Exception ignored) { } sessao = null; }
-    }
-
-    private void liberarLeitores() {
-        if (leitorFoto != null) { leitorFoto.close(); leitorFoto = null; }
-        if (leitorMovimento != null) { leitorMovimento.close(); leitorMovimento = null; }
-    }
-
-    private void liberarGravador() {
-        gravando = false;
-        if (gravador != null) { try { gravador.reset(); } catch (Exception ignored) { } try { gravador.release(); } catch (Exception ignored) { } gravador = null; }
-        if (arquivoVideo != null && arquivoVideo.exists() && arquivoVideo.length() == 0) arquivoVideo.delete();
-        atualizarTextoVideo();
-    }
-    private void analisarQuadro(ImageReader reader) {
-        Image imagem = null;
-        try {
-            imagem = reader.acquireLatestImage();
-            if (imagem == null) return;
-            if (!analisarMovimento) return;
-            Image.Plane plano = imagem.getPlanes()[0];
-            ByteBuffer buffer = plano.getBuffer().duplicate();
-            int largura = imagem.getWidth(), altura = imagem.getHeight();
-            byte[] amostra = new byte[32 * 18];
-            for (int y = 0; y < 18; y++) {
-                for (int x = 0; x < 32; x++) {
-                    int px = Math.min(largura - 1, x * largura / 32);
-                    int py = Math.min(altura - 1, y * altura / 18);
-                    int indice = py * plano.getRowStride() + px * plano.getPixelStride();
-                    amostra[y * 32 + x] = buffer.get(indice);
-                }
-            }
-            if (detectorMovimento.detect(amostra)) { mostrar("Movimento detectado · análise local."); notificarMovimento(); }
-        } catch (Exception e) {
-            mostrar("Análise de movimento indisponível: " + mensagem(e));
-        } finally {
-            if (imagem != null) imagem.close();
-        }
-    }
-
-    private void capturarFoto() {
-        if (gravando) { mostrar("Pare a gravação antes de tirar uma foto."); return; }
-        if (camera == null || sessao == null || leitorFoto == null) {
-            mostrar("A câmera ainda não está pronta.");
-            return;
-        }
-        try {
-            CaptureRequest.Builder captura = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
-            captura.addTarget(leitorFoto.getSurface());
-            captura.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            captura.set(CaptureRequest.JPEG_ORIENTATION, orientacaoJpeg());
-            sessao.capture(captura.build(), new CameraCaptureSession.CaptureCallback() {
-                @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult result) {
-                    try { if (sessao != null && pedidoPreview != null) sessao.setRepeatingRequest(pedidoPreview.build(), null, fundo); }
-                    catch (CameraAccessException e) { mostrar("Foto capturada; prévia precisa ser reiniciada."); }
-                }
-            }, fundo);
-            mostrar("Capturando foto…");
-        } catch (Exception e) { mostrar("Não foi possível capturar: " + mensagem(e)); }
-    }
-
-    private void salvarFoto(ImageReader reader) {
-        Image imagem = null;
-        try {
-            imagem = reader.acquireNextImage();
-            if (imagem == null) return;
-            ByteBuffer buffer = imagem.getPlanes()[0].getBuffer();
-            byte[] bytes = new byte[buffer.remaining()];
-            buffer.get(bytes);
-            String nome = "gemini-code-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date()) + ".jpg";
-            ContentValues valores = new ContentValues();
-            valores.put(MediaStore.Images.Media.DISPLAY_NAME, nome);
-            valores.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            Uri uri = null;
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                valores.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/GeminiCode");
-                valores.put(MediaStore.Images.Media.IS_PENDING, 1);
-                uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, valores);
-            }
-            if (uri != null) {
-                try (java.io.OutputStream saida = getContentResolver().openOutputStream(uri, "w")) {
-                    if (saida == null) throw new java.io.IOException("não foi possível abrir o destino da foto");
-                    saida.write(bytes);
-                } catch (Exception e) {
-                    getContentResolver().delete(uri, null, null);
-                    throw e;
-                }
-                ContentValues publicar = new ContentValues();
-                publicar.put(MediaStore.Images.Media.IS_PENDING, 0);
-                getContentResolver().update(uri, publicar, null, null);
-                if (modoUmaFoto) {
-                    SharedPreferences prefs = getSharedPreferences(PREFERENCIAS, MODE_PRIVATE);
-                    Set<String> pedidas = new HashSet<>(prefs.getStringSet(FOTOS_DO_TERMUX, new HashSet<>()));
-                    pedidas.add(nome);
-                    prefs.edit().putStringSet(FOTOS_DO_TERMUX, pedidas).apply();
-                }
-                mostrar("Foto salva em Pictures/GeminiCode: " + nome);
-                if (modoUmaFoto) runOnUiThread(this::finish);
-            } else {
-                File pasta = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-                if (pasta == null) pasta = getFilesDir();
-                if (!pasta.exists() && !pasta.mkdirs()) throw new java.io.IOException("pasta privada indisponível");
-                File arquivo = new File(pasta, nome);
-                try (FileOutputStream saida = new FileOutputStream(arquivo)) { saida.write(bytes); }
-                mostrar("Foto salva no espaço privado do app: " + nome);
-                if (modoUmaFoto) runOnUiThread(this::finish);
-            }
-        } catch (Exception e) { mostrar("Falha ao salvar foto: " + mensagem(e)); }
-        finally { if (imagem != null) imagem.close(); }
+    /** A prévia em pé e sem esticar em qualquer posição do aparelho. */
+    private void configurarTransformacao() {
+        Lente l = lente;
+        Size t = tamanhoPreview;
+        int largura = preview.getWidth();
+        int altura = preview.getHeight();
+        if (l == null || t == null || largura == 0 || altura == 0) return;
+        float[] c = CameraContas.encaixe(largura, altura, t.getWidth(), t.getHeight(), l.sensor, grausDaTela(), l.externa());
+        float x = largura / 2f;
+        float y = altura / 2f;
+        Matrix m = new Matrix();
+        m.setRectToRect(new RectF(0, 0, largura, altura), new RectF(x - c[0] / 2, y - c[1] / 2, x + c[0] / 2, y + c[1] / 2), Matrix.ScaleToFit.FILL);
+        m.postScale(c[2], c[2], x, y);
+        m.postRotate(c[3], x, y);
+        preview.setTransform(m);
     }
 
     private void fecharCamera() {
-        encerrarGravacaoPorFalha();
-        liberarSessao();
-        if (superficiePreview != null) { superficiePreview.release(); superficiePreview = null; }
-        if (camera != null) { camera.close(); camera = null; }
+        encerrarVideo(null);
+        if (sessao != null) {
+            try {
+                sessao.close();
+            } catch (RuntimeException e) {
+                // a câmera já tinha fechado
+            }
+            sessao = null;
+        }
+        if (camera != null) {
+            camera.close();
+            camera = null;
+        }
+        cameraAbrindo = false;
         liberarLeitores();
+        if (superficiePreview != null) {
+            superficiePreview.release();
+            superficiePreview = null;
+        }
         detectorMovimento.reset();
     }
 
-    private void mostrar(String texto) {
-        runOnUiThread(() -> { if (estado != null) estado.setText(texto); });
+    private void liberarLeitores() {
+        if (leitorFoto != null) {
+            leitorFoto.close();
+            leitorFoto = null;
+        }
+        if (leitorMovimento != null) {
+            leitorMovimento.close();
+            leitorMovimento = null;
+        }
     }
 
-    private String mensagem(Exception e) {
+    // -----------------------------------------------------------------------------------------------------------------
+    // Foto
+    // -----------------------------------------------------------------------------------------------------------------
+
+    private void capturarFoto() {
+        if (camera == null || sessao == null || leitorFoto == null || fotografando) return;
+        try {
+            CaptureRequest.Builder p = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            p.addTarget(leitorFoto.getSurface());
+            p.set(CaptureRequest.CONTROL_AF_MODE, lente.focoFoto);
+            p.set(CaptureRequest.JPEG_ORIENTATION, orientacao());
+            p.set(CaptureRequest.JPEG_QUALITY, (byte) 92);
+            if (lente.temLuz && luzLigada) p.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH);
+            fotografando = true;
+            sessao.capture(p.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override
+                public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long quando, long quadros) {
+                    sons.play(MediaActionSound.SHUTTER_CLICK);
+                    naTela(CameraNativa.this::clarao);
+                }
+
+                @Override
+                public void onCaptureFailed(CameraCaptureSession s, CaptureRequest r, CaptureFailure falha) {
+                    fotografando = false;
+                    mostrar("A foto não saiu. Tente de novo.");
+                }
+            }, fundo);
+        } catch (CameraAccessException | RuntimeException e) {
+            fotografando = false;
+            mostrar("A foto não saiu: " + mensagem(e));
+        }
+    }
+
+    private void clarao() {
+        View c = findViewById(R.id.cam_clarao);
+        c.animate().cancel();
+        c.setAlpha(0.8f);
+        c.animate().alpha(0).setDuration(200);
+    }
+
+    private void salvarFoto(ImageReader leitor) {
+        fotografando = false;
+        NaGaleria nova = null;
+        try (Image imagem = leitor.acquireNextImage()) {
+            if (imagem == null) return;
+            ByteBuffer dados = imagem.getPlanes()[0].getBuffer();
+            byte[] bytes = new byte[dados.remaining()];
+            dados.get(bytes);
+            nova = NaGaleria.novo(this, false);
+            try (OutputStream saida = new ParcelFileDescriptor.AutoCloseOutputStream(nova.abrir())) {
+                saida.write(bytes);
+            }
+            nova.publicar();
+            if (modoUmaFoto) {
+                // o gemini-code copia esta e pede para apagar: só as desta lista podem ser apagadas
+                SharedPreferences prefs = getSharedPreferences(PREFERENCIAS, MODE_PRIVATE);
+                Set<String> pedidas = new HashSet<>(prefs.getStringSet(FOTOS_DO_TERMUX, new HashSet<>()));
+                pedidas.add(nova.nome);
+                prefs.edit().putStringSet(FOTOS_DO_TERMUX, pedidas).commit();
+                naTela(this::finish);
+            } else guardou(nova, "Foto guardada");
+        } catch (IOException | RuntimeException e) {
+            if (nova != null) nova.descartar();
+            mostrar("Não deu para guardar a foto: " + mensagem(e));
+        }
+    }
+
+    /** Diz onde ficou e oferece abrir ou perguntar sobre ela no chat. */
+    private void guardou(NaGaleria n, String o) {
+        String texto = o + (n.uri == null ? " na pasta do app" : " na galeria");
+        if (pausada) {
+            runOnUiThread(() -> Toast.makeText(getApplicationContext(), texto, Toast.LENGTH_SHORT).show());
+            return;
+        }
+        mostrar(texto);
+        if (n.uri == null) return;
+        naTela(() -> {
+            tela.removeCallbacks(esconderFaixa);
+            ultimaUri = n.uri;
+            ultimoTipo = n.tipo;
+            ver.setVisibility(View.VISIBLE);
+            perguntar.setVisibility(View.VISIBLE);
+        });
+        mostrarMiniatura(n.uri);
+    }
+
+    private void mostrarMiniatura(Uri uri) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        try {
+            Bitmap b = getContentResolver().loadThumbnail(uri, new Size(192, 192), null);
+            naTela(() -> {
+                ultima.setImageBitmap(b);
+                ultima.setVisibility(View.VISIBLE);
+            });
+        } catch (IOException | RuntimeException e) {
+            // a pessoa apagou, ou o aparelho não fez a miniatura: o "Ver" continua na faixa
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // Vídeo
+    // -----------------------------------------------------------------------------------------------------------------
+
+    private void iniciarGravacao() {
+        if (camera == null || sessao == null || gravador != null || tamanhoVideo == null) return;
+        try {
+            destino = NaGaleria.novo(this, true);
+            aberto = destino.abrir();
+            MediaRecorder g = gravador = new MediaRecorder();
+            // com som só quando a pessoa liga, e o microfone fecha junto com a gravação
+            boolean som = gravandoSom = comSom && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            if (som) g.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
+            g.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+            g.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            g.setOutputFile(aberto.getFileDescriptor());
+            g.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+            g.setVideoSize(tamanhoVideo.getWidth(), tamanhoVideo.getHeight());
+            g.setVideoFrameRate(QUADROS);
+            g.setVideoEncodingBitRate(CameraContas.bits(tamanhoVideo.getWidth(), tamanhoVideo.getHeight(), QUADROS));
+            if (som) {
+                g.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                g.setAudioEncodingBitRate(128000);
+                g.setAudioSamplingRate(44100);
+            }
+            g.setOrientationHint(orientacao());
+            g.setOnErrorListener((r, que, extra) -> naCamera(this::pararGravacao));
+            g.prepare();
+            iniciarSessao(g.getSurface());
+        } catch (IOException | RuntimeException e) {
+            encerrarVideo("O vídeo não começou: " + mensagem(e));
+        }
+    }
+
+    private void comecouAGravar() {
+        try {
+            gravador.start();
+        } catch (RuntimeException e) {
+            encerrarVideo("O vídeo não começou: " + mensagem(e));
+            return;
+        }
+        gravandoDesde = SystemClock.elapsedRealtime();
+        if (!gravandoSom) sons.play(MediaActionSound.START_VIDEO_RECORDING); // com som, ele entraria no vídeo
+        final long desde = gravandoDesde;
+        naTela(() -> {
+            // girar o celular no meio recriaria a tela e cortaria o vídeo
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);
+            faixa.setVisibility(View.GONE);
+            etiqueta.setTag(desde);
+            etiqueta.setVisibility(View.VISIBLE);
+            mostrarModo();
+            ponto.setVisibility(View.VISIBLE);
+            contarTempo();
+        });
+    }
+
+    private void contarTempo() {
+        if (etiqueta.getTag() == null) return;
+        estado.setText(CameraContas.tempo(SystemClock.elapsedRealtime() - (Long) etiqueta.getTag()));
+        tela.postDelayed(this::contarTempo, 500);
+    }
+
+    private void pararGravacao() {
+        if (gravador == null) return;
+        encerrarVideo(null);
+        if (camera != null && !pausada) iniciarSessao(null);
+    }
+
+    /** Fecha o gravador: o vídeo que presta vai para a galeria; o que falhou (`erro`, ou nenhum quadro) some. */
+    private void encerrarVideo(String erro) {
+        MediaRecorder g = gravador;
+        NaGaleria d = destino;
+        ParcelFileDescriptor f = aberto;
+        long desde = gravandoDesde;
+        gravador = null;
+        destino = null;
+        aberto = null;
+        gravandoDesde = 0;
+        if (g == null && d == null) return;
+        boolean bom = erro == null && desde > 0;
+        if (bom) {
+            try {
+                if (sessao != null) {
+                    sessao.stopRepeating();
+                    sessao.abortCaptures();
+                }
+            } catch (CameraAccessException | RuntimeException e) {
+                // a câmera caiu: o que já foi gravado vale
+            }
+            try {
+                g.stop();
+            } catch (RuntimeException e) {
+                bom = false; // parou antes do primeiro quadro
+            }
+            sons.play(MediaActionSound.STOP_VIDEO_RECORDING);
+        }
+        if (g != null) g.release();
+        try {
+            if (f != null) f.close();
+        } catch (IOException e) {
+            bom = false;
+        }
+        if (bom) {
+            try {
+                d.publicar();
+                guardou(d, "Vídeo de " + CameraContas.tempo(SystemClock.elapsedRealtime() - desde) + " guardado");
+            } catch (RuntimeException e) {
+                bom = false;
+            }
+        }
+        if (!bom) {
+            if (d != null) d.descartar();
+            mostrar(erro == null ? "O vídeo ficou curto demais e não foi guardado." : erro);
+        }
+        naTela(() -> {
+            etiqueta.setTag(null);
+            mostrarModo();
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        });
+    }
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // Vigiar
+    // -----------------------------------------------------------------------------------------------------------------
+
+    private void analisarQuadro(ImageReader leitor) {
+        try (Image imagem = leitor.acquireLatestImage()) {
+            if (imagem == null) return;
+            Image.Plane p = imagem.getPlanes()[0];
+            long agora = SystemClock.elapsedRealtime();
+            if (!detectorMovimento.quadro(p.getBuffer(), imagem.getWidth(), imagem.getHeight(), p.getRowStride(), p.getPixelStride(), agora)) return;
+            boolean outraVez = agora - ultimoMovimento > 3000; // o mesmo movimento, sem parar, conta uma vez
+            ultimoMovimento = agora;
+            String hora = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date());
+            naTela(() -> {
+                if (outraVez) vezes++;
+                ultimaVez = hora;
+                mexeu.setVisibility(View.VISIBLE);
+                tela.removeCallbacks(apagarContorno);
+                tela.postDelayed(apagarContorno, 1200);
+                mostrarModo();
+                notificarMovimento();
+            });
+        } catch (RuntimeException e) {
+            // um quadro que falhou: o próximo vem em instantes
+        }
+    }
+
+    private void notificarMovimento() {
+        long agora = SystemClock.elapsedRealtime();
+        if (!avisos || agora - ultimaNotificacao < 30000L) return;
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager gerente = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (gerente == null) return;
+        ultimaNotificacao = agora;
+        if (Build.VERSION.SDK_INT >= 26) gerente.createNotificationChannel(new NotificationChannel(CANAL_CAMERA, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));
+        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CANAL_CAMERA) : new Notification.Builder(this);
+        gerente.notify(8501, n.setSmallIcon(R.drawable.ic_camera)
+            .setContentTitle("Algo se mexeu")
+            .setContentText("A Gemini Câmera viu às " + ultimaVez + ". Nada foi gravado nem enviado.")
+            .setContentIntent(PendingIntent.getActivity(this, 8501, new Intent(this, CameraNativa.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true).build());
+    }
+
+    private void capaDoMonitor() {
+        mostrarCapa(getString(R.string.cam_vigia_titulo),
+            getString(R.string.cam_vigia_texto) + (CameraMonitorService.comIa ? " Quando algo se mexe, uma foto vai ao gemini-code do Termux para a IA descrever." : ""),
+            R.string.cam_parar_vigia, () -> {
+                CameraMonitorService.parar(this);
+                // o serviço solta a câmera em instantes; com o "sim" desta sessão, ela volta para a tela
+                if (consentiuNestaSessao) {
+                    mostrarCapa(getString(R.string.cam_abrindo), "", 0, null);
+                    tela.postDelayed(this::ligar, 500);
+                } else capaDesligada();
+            });
+    }
+
+    private void alternarMonitoramentoSegundoPlano() {
+        AlertDialog.Builder dialogo = new AlertDialog.Builder(this)
+            .setTitle(R.string.cam_continuar_vigia)
+            .setMessage("A câmera continua ligada quando você sai desta tela ou apaga o celular, e um aviso fixo do Android mostra isso o tempo todo.\n\n"
+                + "Só local: a conta do movimento é feita no aparelho. Nada é gravado nem enviado."
+                + (podeUsarIa() ? "\n\nCom IA: a cada movimento (no máximo um por minuto), uma foto pequena vai ao gemini-code do Termux, que pede ao modelo configurado para descrever e contar o que aparece. A foto é apagada em até dois minutos." : ""))
+            .setNegativeButton(R.string.cancelar, null)
+            .setPositiveButton("Só local", (d, qual) -> iniciarMonitoramento(false));
+        if (podeUsarIa()) dialogo.setNeutralButton("Com IA", (d, qual) -> {
+            if (checkSelfPermission(Termux.PERMISSAO) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Termux.PERMISSAO }, PEDIDO_TERMUX);
+            else iniciarMonitoramento(true);
+        });
+        dialogo.show();
+    }
+
+    /** A foto do evento passa pela galeria até o Termux: do Android 10 em diante, e com o Termux no aparelho. */
+    private boolean podeUsarIa() {
+        return Build.VERSION.SDK_INT >= 29 && Termux.instalado(this);
+    }
+
+    private void iniciarMonitoramento(boolean comIa) {
+        Intent servico = new Intent(this, CameraMonitorService.class).putExtra(CameraMonitorService.EXTRA_IA, comIa).putExtra(CameraMonitorService.EXTRA_LADO, cameraFacing);
+        naCamera(() -> {
+            fecharCamera(); // a mesma câmera não serve a dois
+            naTela(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(servico);
+                    else startService(servico);
+                    CameraMonitorService.ativo = true;
+                    CameraMonitorService.comIa = comIa;
+                    capaDoMonitor();
+                } catch (RuntimeException e) {
+                    mostrar("Não deu para vigiar em segundo plano: " + mensagem(e));
+                    ligar();
+                }
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // O que o Android responde
+    // -----------------------------------------------------------------------------------------------------------------
+
+    @Override
+    public void onRequestPermissionsResult(int pedido, String[] permissoes, int[] respostas) {
+        super.onRequestPermissionsResult(pedido, permissoes, respostas);
+        if (respostas.length == 0) return; // a pergunta foi interrompida (girar a tela, por exemplo): ela volta
+        boolean sim = respostas[0] == PackageManager.PERMISSION_GRANTED;
+        if (pedido == PEDIDO_NOTIFICACOES) {
+            avisos = aguardandoPermissaoAlertas && sim;
+            aguardandoPermissaoAlertas = false;
+            mostrarModo();
+            if (!sim) mostrar("O Android não liberou os avisos. Aqui na tela o movimento continua aparecendo.");
+        } else if (pedido == PEDIDO_MICROFONE) {
+            comSom = sim;
+            mostrarModo();
+            if (!sim) mostrar("O microfone não foi liberado: o vídeo sai sem som.");
+        } else if (pedido == PEDIDO_TERMUX) {
+            if (sim) iniciarMonitoramento(true);
+            else mostrar("Sem a permissão \"Executar comandos no Termux\", a IA não recebe as fotos. Use \"Só local\", ou libere em Configurações › Apps.");
+        } else if (pedido == PEDIDO_CAMERA) {
+            negada = !sim;
+            if (negada) capaNegada();
+            else tentar();
+        }
+    }
+
+    /** Sem a permissão: pergunta de novo ou, com "não perguntar mais", abre as configurações do app. */
+    private void capaNegada() {
+        boolean perguntaDeNovo = shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
+        mostrarCapa(getString(R.string.cam_negada_titulo), getString(R.string.cam_negada_texto), perguntaDeNovo ? R.string.tentar : R.string.cam_permissoes, () -> {
+            if (perguntaDeNovo) ligar();
+            else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        });
+    }
+
+    private static String motivo(int erro) {
+        switch (erro) {
+            case CameraDevice.StateCallback.ERROR_CAMERA_IN_USE:
+            case CameraDevice.StateCallback.ERROR_MAX_CAMERAS_IN_USE: return "Outro app está usando a câmera. Feche-o e tente de novo.";
+            case CameraDevice.StateCallback.ERROR_CAMERA_DISABLED: return "O aparelho bloqueou a câmera (uma regra do trabalho ou da escola, por exemplo).";
+            default: return "A câmera do aparelho parou de responder. Se continuar, reinicie o celular.";
+        }
+    }
+
+    private static String motivo(CameraAccessException e) {
+        switch (e.getReason()) {
+            case CameraAccessException.CAMERA_IN_USE:
+            case CameraAccessException.MAX_CAMERAS_IN_USE: return motivo(CameraDevice.StateCallback.ERROR_CAMERA_IN_USE);
+            case CameraAccessException.CAMERA_DISABLED: return motivo(CameraDevice.StateCallback.ERROR_CAMERA_DISABLED);
+            default: return motivo(CameraDevice.StateCallback.ERROR_CAMERA_DEVICE);
+        }
+    }
+
+    private static String mensagem(Exception e) {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == PEDIDO_NOTIFICACOES) {
-            boolean concedida = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            alertasAtivos = aguardandoPermissaoAlertas && concedida;
-            aguardandoPermissaoAlertas = false;
-            atualizarTextoAlertas();
-            mostrar(concedida ? "Notificações de movimento ligadas." : "Permissão de notificações não concedida; câmera continua funcionando.");
-            return;
-        }
-        if (requestCode == PEDIDO_TERMUX) {
-            boolean concedida = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            if (concedida) iniciarMonitoramento(true);
-            else mostrar("Sem a permissão \"Executar comandos no Termux\" a IA não recebe as fotos; use \"Só local\" ou conceda em Configurações > Apps.");
-            return;
-        }
-        if (requestCode == PEDIDO_CAMERA) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) abrirCamera();
-            else { Toast.makeText(this, "A permissão é necessária para abrir a câmera.", Toast.LENGTH_LONG).show(); finish(); }
-        }
+    @Override
+    public void onSurfaceTextureAvailable(SurfaceTexture s, int largura, int altura) {
+        textura = s;
+        if (consentiuNestaSessao && !CameraMonitorService.ativo) tentar();
     }
 
-    @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (!CameraMonitorService.ativo && consentiuNestaSessao) abrirCamera(); }
-    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { configurarTransformacao(width, height); }
-    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
-        fecharCamera();
+    @Override
+    public void onSurfaceTextureSizeChanged(SurfaceTexture s, int largura, int altura) {
+        Size t = tamanhoPreview;
+        if (t != null) s.setDefaultBufferSize(t.getWidth(), t.getHeight()); // o Android acaba de pôr o tamanho da tela
+        configurarTransformacao();
+    }
+
+    @Override
+    public boolean onSurfaceTextureDestroyed(SurfaceTexture s) {
+        textura = null;
         return true;
     }
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
+
+    @Override
+    public void onSurfaceTextureUpdated(SurfaceTexture s) {
+        apareceu();
+    }
 }

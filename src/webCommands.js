@@ -151,7 +151,7 @@ const COM_O_RESTO_DEPOIS = Object.freeze(['index.html', 'chat.html', 'voz.html']
 // v0.110.0: e as regras dos aliados, só quando a pessoa tem um
 // v0.110.0: e as ferramentas grandes (e os núcleos delas), só quando a IA chama uma
 // v0.114.0: e a busca na internet, só quando alguém procura
-const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'pesquisa-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'receber-sw.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'pesquisa-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
   'efeitos-nucleo.js', 'treino-nucleo.js', 'markdown-nucleo.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
@@ -171,6 +171,7 @@ const MODULOS_DOS_SERVICOS = Object.freeze({
   'datas.js': path.join(RAIZ, 'datas.js'), 'ui/textoSeguro.js': path.join(RAIZ, 'ui', 'textoSeguro.js'),
   'google/servicos.js': path.join(RAIZ, 'google', 'servicos.js'), 'google/meuDia.js': path.join(RAIZ, 'google', 'meuDia.js'),
   'google/avisos.js': path.join(RAIZ, 'google', 'avisos.js'), 'tempo.js': path.join(RAIZ, 'tempo.js'), 'condicaoDoTempo.js': path.join(RAIZ, 'condicaoDoTempo.js'),
+  'pesquisa/tentativa.js': path.join(RAIZ, 'pesquisa', 'tentativa.js'),
   'automacoes/nos.js': path.join(RAIZ, 'automacoes', 'nos.js'), 'automacoes/fluxos.js': path.join(RAIZ, 'automacoes', 'fluxos.js'),
   'automacoes/motor.js': path.join(RAIZ, 'automacoes', 'motor.js'), 'plugins.js': path.join(RAIZ, 'plugins.js'),
   'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),
@@ -227,12 +228,17 @@ const MANIFESTO = Object.freeze({
   name: 'Gemini Code Web', short_name: 'Gemini Code',
   description: 'O gemini-code no navegador: o chat com o Gemini, o modo voz, o modo de estudo, o xadrez, a música, o treino, o design, o bichinho, a Bíblia e o criador de sites, com a sua própria chave (cifrada no aparelho).',
   lang: 'pt-BR', dir: 'ltr', id: '/', start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
-  background_color: '#0e1226', theme_color: '#0e1226',
+  background_color: '#0b1530', theme_color: '#0b1530',
   icons: [
     { src: '/icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
     { src: '/icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
+  // v0.115.0: o "Compartilhar" dos outros apps: quem recebe é só o service worker (receber-sw.js), nada vai para um servidor
+  share_target: {
+    action: '/receber', method: 'POST', enctype: 'multipart/form-data',
+    params: { title: 'titulo', text: 'texto', url: 'link', files: [{ name: 'arquivos', accept: ['image/*', 'audio/*', 'video/*'] }] },
+  },
   shortcuts: [
     // v0.105.0: as conversas guardadas e os modos do chat, direto do ícone do app instalado (o chat.js confere o modo)
     atalho('Conversas', 'Conversas', 'As conversas guardadas: abrir uma antiga e continuar', '/chat?painel=conversas', 'icone-192.png'),

@@ -369,17 +369,18 @@
   let tempo = null;
   function servicoTempo() {
     if (!tempo) {
-      const http = async (url, { timeoutMs = 12000 } = {}) => {
+      const http = async (url, { timeoutMs = 12000, signal } = {}) => {
         const u = new URL(url);
         if (u.protocol !== 'https:' || !['api.open-meteo.com', 'geocoding-api.open-meteo.com'].includes(u.hostname)) throw new Error('endereço fora da previsão do tempo');
+        const prazo = AbortSignal.timeout(timeoutMs);
         let r;
-        try { r = await fetch(u.toString(), { signal: AbortSignal.timeout(timeoutMs), redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch { return { status: 0 }; }
+        try { r = await fetch(u.toString(), { signal: signal && AbortSignal.any ? AbortSignal.any([prazo, signal]) : prazo, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch { return { status: 0 }; }
         const texto = await r.text();
         return { status: r.status, ok: r.ok, texto: texto.slice(0, 2 * 1024 * 1024) };
       };
-      const buscar = async (url) => {
-        const r = await http(url);
-        if (!r.ok) throw new Error(r.status ? `o serviço de cidades não respondeu bem (HTTP ${r.status})` : 'sem conexão com o serviço de cidades agora');
+      const buscar = async (url, { prazoMs, signal } = {}) => {
+        const r = await http(url, { timeoutMs: prazoMs, signal });
+        if (!r.ok) throw Object.assign(new Error(r.status ? `o serviço de cidades não respondeu bem (HTTP ${r.status})` : 'sem conexão com o serviço de cidades agora'), { passageiro: !r.status || r.status >= 500 });
         return r.texto;
       };
       tempo = mod('tempo.js').criarTempo({ http, buscar });

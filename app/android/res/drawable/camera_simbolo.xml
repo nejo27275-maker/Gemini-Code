@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a esfera da marca, com as cores dela, atrás do desenho da câmera -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:type="radial" android:centerX="0.34" android:centerY="0.28" android:gradientRadius="54dp"
+        android:startColor="#8FE3FB" android:centerColor="#3BA6EE" android:endColor="#1A3F9C" />
+</shape>

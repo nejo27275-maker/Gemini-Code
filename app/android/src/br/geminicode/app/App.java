@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -76,7 +77,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     /** Uma página que um ícone, um atalho ou o widget abre: sempre uma destas, nunca um endereço de fora. */
     private static final class Lugar {
         final String caminho;
-        final String parte; // o que vai depois do # ("c=...", "nova", "modo=..." ou "painel=conversas")
+        final String parte; // o que vai depois do # ("c=...", "nova", "modo=...", "painel=conversas" ou "recebido")
         final boolean soTrazer; // o ícone principal: volta para onde a pessoa estava
 
         Lugar(String caminho, String parte, boolean soTrazer) {
@@ -100,6 +101,9 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     private Leitor leitor;
     private Escuta escuta;
     private Arquivos arquivos;
+
+    private Recebido chegou; // o que outro app mandou, até a página do chat pegar
+    private Recebido entregue; // o que ela pegou por último: os arquivos ela lê aos pedaços
 
     private Lugar lugar;
     private boolean noTermux; // de onde vem a página que está na tela
@@ -140,6 +144,15 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
         return PendingIntent.getActivity(c, 0, doConserto(c, e), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Guarda o que outro app mandou neste pedido (reaberto pela lista de apps recentes, o pedido já foi atendido). */
+    private void receber(Intent i) {
+        String quem = i == null || i.getComponent() == null ? "" : i.getComponent().getShortClassName();
+        if (!quem.equals(".Receber") && !quem.equals(".TextoSelecionado")) return;
+        if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (chegou != null) chegou.fechar();
+        chegou = Recebido.de(this, i);
+    }
+
     private Lugar lugarDe(Intent i) {
         String quem = i == null || i.getComponent() == null ? "" : i.getComponent().getShortClassName();
         switch (quem) {
@@ -155,6 +168,9 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
             case ".AbrirMusica": return new Lugar("/musica", "");
             case ".AbrirDia": return new Lugar("/dia", "");
             case ".AbrirAutomacoes": return new Lugar("/automacoes", "");
+            // v0.115.0: o "Compartilhar" e o texto selecionado de outro app: o que veio fica em `chegou`, e só o chat mostra
+            case ".Receber":
+            case ".TextoSelecionado": return new Lugar("/chat", chegou == null ? "" : "recebido", chegou == null);
             default: break;
         }
         // só o widget e o painel dele pedem uma conversa (o id só passa neste formato) ou a página da chave
@@ -205,6 +221,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
                 avisar(getString(R.string.copiado));
             }
         });
+        if (guardado == null) receber(getIntent());
         Lugar l = lugarDe(getIntent());
         if (guardado != null && guardado.getString("caminho", "").matches("/[a-z]{0,20}")) {
             l = new Lugar(guardado.getString("caminho"), "");
@@ -225,6 +242,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
+        receber(i);
         Lugar l = lugarDe(i);
         if (l.soTrazer || (l.parte.isEmpty() && web != null && l.caminho.equals(caminhoAberto()))) return;
         abrir(l);
@@ -259,6 +277,8 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
         escuta.cancelar();
         leitor.fechar();
         fecharWeb();
+        if (chegou != null) chegou.fechar();
+        if (entregue != null) entregue.fechar();
         super.onDestroy();
     }
 
@@ -732,8 +752,21 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
                 ponte.ok(id);
                 break;
             case "compartilhar":
-                compartilhar(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, d.optString("texto")));
-                ponte.ok(id);
+                compartilhar(id, d);
+                break;
+            case "recebido":
+                if (chegou == null) {
+                    ponte.ok(id, "tem", false);
+                    break;
+                }
+                if (entregue != null) entregue.fechar();
+                entregue = chegou;
+                chegou = null; // uma vez só: recarregar a página não traz de novo
+                entregue.contar(responderRecebido(id));
+                break;
+            case "recebido-parte":
+                if (entregue == null) ponte.erro(id, "não há mais nada para ler", "arquivo");
+                else entregue.parte(d.optInt("arquivo", -1), responderRecebido(id));
                 break;
             case "aviso":
                 avisar(d.optString("texto"));
@@ -826,7 +859,58 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     }
 
     private void compartilhar(Intent i) {
-        startActivity(Intent.createChooser(i, null));
+        startActivity(outrosApps(this, i));
+    }
+
+    /** A lista de quem recebe, sem o próprio Gemini Code (que também recebe, mas de outros apps). */
+    static Intent outrosApps(Context c, Intent i) {
+        return Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(c, c.getPackageName() + ".Receber") });
+    }
+
+    /** v0.115.0: uma foto ou um vídeo da Gemini Câmera na bandeja do chat, pela mesma porta do que chega de outro app. */
+    static Intent perguntarSobre(Context c, Uri onde, String tipo) {
+        return new Intent(Intent.ACTION_SEND).setClassName(c, c.getPackageName() + ".Receber").setType(tipo).putExtra(Intent.EXTRA_STREAM, onde);
+    }
+
+    /** O que a página manda para outro app: um texto, arquivos ou os dois (v0.115.0). */
+    private void compartilhar(final int id, JSONObject d) {
+        final String texto = d.optString("texto");
+        JSONArray passados = d.optJSONArray("arquivos");
+        if (passados == null || passados.length() == 0) {
+            compartilhar(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto));
+            ponte.ok(id);
+            return;
+        }
+        List<Integer> ids = new ArrayList<>();
+        for (int i = 0; i < passados.length(); i++) ids.add(passados.optInt(i));
+        arquivos.paraOutroApp(ids, new Arquivos.Prontos() {
+            @Override
+            public void prontos(ArrayList<Uri> onde, String tipo) {
+                if (onde == null) {
+                    ponte.erro(id, "não deu para preparar o arquivo (falta espaço no aparelho?)", "arquivo");
+                    return;
+                }
+                Intent i = new Intent(onde.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(tipo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (onde.size() > 1) i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, onde);
+                else i.putExtra(Intent.EXTRA_STREAM, onde.get(0));
+                if (!texto.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, texto);
+                ClipData licenca = ClipData.newRawUri("", onde.get(0)); // a licença vai junto mesmo por dentro da escolha
+                for (int k = 1; k < onde.size(); k++) licenca.addItem(new ClipData.Item(onde.get(k)));
+                i.setClipData(licenca);
+                compartilhar(i);
+                ponte.ok(id);
+            }
+        });
+    }
+
+    private Recebido.Pronto responderRecebido(final int id) {
+        return new Recebido.Pronto() {
+            @Override
+            public void pronto(JSONObject d) {
+                if (d == null) ponte.erro(id, "o outro app não deixou ler o arquivo", "arquivo");
+                else ponte.ok(id, d);
+            }
+        };
     }
 
     private void avisar(String texto) {

@@ -2,4 +2,5 @@
 <resources>
     <dimen name="canto_widget">20dp</dimen>
     <dimen name="canto_barra">24dp</dimen>
+    <dimen name="camera_titulo">18sp</dimen>
 </resources>

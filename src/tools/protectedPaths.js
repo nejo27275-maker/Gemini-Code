@@ -156,12 +156,20 @@ function foraDoProjetoParaConvidado(p, raiz = process.cwd()) {
   return `Bloqueado: a sessão de convidado só lê arquivos dentro do projeto (${base}).`;
 }
 
+/** v0.115.0: o nome que nós damos a um arquivo novo nunca bate com um que já existe (dois prints no mesmo milésimo davam erro). */
+function nomeLivre(pasta, nome, extensao) {
+  const base = path.join(pasta, `${nome}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  let p = `${base}.${extensao}`;
+  for (let n = 2; fs.existsSync(p); n++) p = `${base}-${n}.${extensao}`;
+  return p;
+}
+
 /**
  * v0.44.0: caminho para gravar um .png NOVO pedido pelo modelo (print do adb e do navegador): só `.png` e
  * nunca dentro das áreas protegidas do gemini-code. Quem grava usa a flag 'wx' (não sobrescreve nada).
  */
 function destinoPngNovo(arquivo, prefixo = 'tela') {
-  const destino = path.resolve(String(arquivo || `${prefixo}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`));
+  const destino = arquivo ? path.resolve(String(arquivo)) : nomeLivre(process.cwd(), prefixo, 'png');
   if (path.extname(destino).toLowerCase() !== '.png') throw new Error('o print precisa ser salvo num arquivo .png.');
   if (isProtected(destino) || isSecret(destino)) throw new Error('esse caminho é protegido do gemini-code; escolha outro lugar para o print.');
   return destino;
@@ -255,6 +263,6 @@ const MSG_SEGREDO =
 
 module.exports = {
   caminhoReal, mesmoInode, isProtected, isSecret, isSecretDoGemini, isSecretName, dentroDePastaProtegida,
-  verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo, isGitCredentialConfig,
+  verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo, nomeLivre, isGitCredentialConfig,
   arquivoQueRodaNoGit, foraDaAreaDeTrabalho, rodaSozinho, confirmarForaDaArea, MSG_SEGREDO, MSG_GIT,
 };

@@ -211,14 +211,13 @@ const PARA_JANELA = Object.freeze({
 const FEZ_NA_JANELA = { maximizar: 'maximizada', minimizar: 'minimizada', restaurar: 'no tamanho de antes', tela_cheia: 'em tela cheia', esquerda: 'na metade esquerda da tela', direita: 'na metade direita da tela' };
 
 const novoArquivo = (c, v, nome, extensao) => {
-  const { destinoPngNovo } = require('../tools/protectedPaths');
-  const agora = new Date().toISOString().replace(/[:.]/g, '-');
+  const { destinoPngNovo, nomeLivre } = require('../tools/protectedPaths');
+  const p = texto(v) ? path.resolve(c.cwd, texto(v)) : nomeLivre(c.cwd, nome, extensao);
   if (extensao === 'png') {
-    const p = destinoPngNovo(texto(v) ? path.resolve(c.cwd, texto(v)) : path.join(c.cwd, `${nome}-${agora}.png`), nome);
+    destinoPngNovo(p, nome);
     if (fs.existsSync(p)) throw new Error(`${p} já existe; escolha outro nome.`);
     return p;
   }
-  const p = path.resolve(c.cwd, texto(v) || `${nome}-${agora}.${extensao}`);
   if (path.extname(p).toLowerCase() !== `.${extensao}`) throw new Error(`${/^(?:wav|m4a)$/.test(extensao) ? 'o som' : 'o vídeo'} sai em .${extensao}: escolha um nome com esse final.`);
   // as mesmas regras do print (pasta protegida, link), pelo mesmo caminho
   destinoPngNovo(p.replace(/\.\w+$/, '.png'), nome);

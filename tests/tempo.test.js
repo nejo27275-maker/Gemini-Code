@@ -97,8 +97,14 @@ test('a previsão: o código recusado (HTTP 400) pede de novo sem ele; sem rede 
   assert.equal(p.hoje.condicao, '');
   assert.equal(p.hoje.max, 30);
   assert.ok(!new URL(f.pedidos[1].url).searchParams.get('daily').includes('weather_code'));
-  await assert.rejects(T.criarTempo({ http: falso([{ status: 0, ok: false, erro: 'ECONNREFUSED' }]).http }).previsao('Recife'), /sem conexão/);
-  await assert.rejects(T.criarTempo({ http: falso([{ status: 503, ok: false, texto: '' }]).http }).previsao('Recife'), /HTTP 503/);
+  const semRede = { status: 0, ok: false, erro: 'ECONNREFUSED' };
+  const comProblema = { status: 503, ok: false, texto: '' };
+  await assert.rejects(T.criarTempo({ http: falso([semRede, semRede]).http }).previsao('Recife'), /sem conexão/);
+  await assert.rejects(T.criarTempo({ http: falso([comProblema, comProblema]).http }).previsao('Recife'), /HTTP 503/);
+  // v0.115.0: um tropeço ganha mais uma tentativa; uma recusa, não
+  for (const tropeco of [semRede, comProblema]) assert.equal((await T.criarTempo({ http: falso([tropeco, ok(RESPOSTA)]).http }).previsao('Recife')).cidade, 'Recife');
+  const recusa = falso([{ status: 429, ok: false, texto: '' }, ok(RESPOSTA)]);
+  await assert.rejects(T.criarTempo({ http: recusa.http }).previsao('Recife'), /HTTP 429/);
   await assert.rejects(T.criarTempo({ http: falso([ok('{estragado')]).http }).previsao('Recife'), /estragada/);
 });
 

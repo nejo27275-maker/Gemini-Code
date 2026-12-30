@@ -1501,14 +1501,7 @@
   // ---------------------------------------------------------------------------
   // Importar e exportar
   // ---------------------------------------------------------------------------
-  function baixar(nome, texto, tipo = 'application/json;charset=utf-8') {
-    const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
-    const a = h('a', { href: url, download: nome });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  }
+  const baixar = (nome, texto, tipo = 'application/json;charset=utf-8') => G.baixarArquivo(new Blob([texto], { type: tipo }), nome);
   $('btn-exportar').addEventListener('click', () => {
     if (est.estragado && est.bruto) {
       baixar(`estudo-estragado-${hoje()}.json`, est.bruto);

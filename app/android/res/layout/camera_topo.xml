@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fechar, o nome e a luz (só aparece na câmera que tem) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="60dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingLeft="12dp"
+    android:paddingRight="12dp">
+
+    <ImageView
+        android:id="@+id/cam_fechar"
+        style="@style/BotaoCamera"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@string/fechar"
+        android:src="@drawable/ic_fechar" />
+
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/nome_camera"
+        android:textColor="@color/camera_texto"
+        android:textSize="@dimen/camera_titulo"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/cam_luz"
+        style="@style/BotaoCamera"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@string/cam_ligar_luz"
+        android:src="@drawable/ic_luz"
+        android:visibility="invisible" />
+</LinearLayout>

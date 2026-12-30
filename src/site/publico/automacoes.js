@@ -968,12 +968,7 @@
     const f = paraSalvar();
     const nos = f.nos.map((n) => { const c = clonar(n); delete c.x; delete c.y; return c; });
     const texto = `${JSON.stringify({ nome: f.nome, ...(f.descricao ? { descricao: f.descricao } : {}), gatilho: f.gatilho, inicio: f.inicio, nos }, null, 2)}\n`;
-    const url = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
-    const a = h('a', { href: url, download: `${nomeDeArquivo(f.nome)}.automacao.json` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    G.baixarArquivo(new Blob([texto], { type: 'application/json' }), `${nomeDeArquivo(f.nome)}.automacao.json`);
     status('Exportada (o arquivo foi para os downloads)');
   }
   $('arquivo-importar').addEventListener('change', async () => {

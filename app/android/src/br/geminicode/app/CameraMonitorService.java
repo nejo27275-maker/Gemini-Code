@@ -28,14 +28,17 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Size;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -52,6 +55,8 @@ import java.util.List;
 public final class CameraMonitorService extends Service {
     public static final String ACTION_STOP = "br.geminicode.app.CAMERA_MONITOR_STOP";
     public static final String EXTRA_IA = "br.geminicode.app.CAMERA_MONITOR_IA";
+    /** v0.115.0: qual câmera (CameraCharacteristics.LENS_FACING_*): a que a pessoa estava vendo na tela. */
+    public static final String EXTRA_LADO = "br.geminicode.app.CAMERA_MONITOR_LADO";
     public static volatile boolean comIa = false;
     private static final long INTERVALO_IA_MS = 60000L;
     private static final long APAGAR_FOTO_MS = 120000L;
@@ -71,7 +76,14 @@ public final class CameraMonitorService extends Service {
     private long ultimoAlerta = 0L;
     private int tentativasReconexao = 0;
     private boolean cameraAbrindo = false;
+    private int lado = CameraCharacteristics.LENS_FACING_BACK;
     private static final int MAX_RECONEXOES = 5;
+
+    /** v0.115.0: quem pede para parar já pode contar com isso (o serviço solta a câmera em seguida). */
+    static void parar(Context c) {
+        ativo = false;
+        c.stopService(new Intent(c, CameraMonitorService.class));
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -91,6 +103,7 @@ public final class CameraMonitorService extends Service {
         }
         comIa = intent != null && intent.getBooleanExtra(EXTRA_IA, false) && Build.VERSION.SDK_INT >= 29
             && checkSelfPermission(Termux.PERMISSAO) == PackageManager.PERMISSION_GRANTED;
+        if (intent != null) lado = intent.getIntExtra(EXTRA_LADO, lado);
         try {
             criarCanal();
             Notification aviso = notificacaoPrincipal();
@@ -123,7 +136,8 @@ public final class CameraMonitorService extends Service {
         PendingIntent acaoParar = PendingIntent.getService(this, 8520, parar, flags);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        return builder.setSmallIcon(android.R.drawable.ic_menu_camera)
+        return builder.setSmallIcon(R.drawable.ic_camera)
+            .setContentIntent(abrirTela())
             .setContentTitle("Gemini Code · Monitoramento ativo")
             .setContentText(comIa
                 ? "Movimento: uma foto vai ao Gemini Code no Termux para a IA e é apagada em seguida."
@@ -133,29 +147,22 @@ public final class CameraMonitorService extends Service {
             .build();
     }
 
+    /** O toque no aviso abre a tela da câmera, onde dá para ver e parar. */
+    private PendingIntent abrirTela() {
+        return PendingIntent.getActivity(this, 8522, new Intent(this, CameraNativa.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private void abrirCamera() {
         if (handler == null || !ativo || camera != null || cameraAbrindo) return;
         cameraAbrindo = true;
         try {
             CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-            String escolhido = null;
-            for (String id : manager.getCameraIdList()) {
-                CameraCharacteristics c = manager.getCameraCharacteristics(id);
-                Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
-                    escolhido = id;
-                    break;
-                }
-            }
-            if (escolhido == null) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "câmera traseira indisponível");
-            CameraCharacteristics c = manager.getCameraCharacteristics(escolhido);
-            android.hardware.camera2.params.StreamConfigurationMap map =
-                c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if (map == null) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "formatos indisponíveis");
-            Size tamanho = escolherTamanho(map.getOutputSizes(ImageFormat.YUV_420_888));
+            Lente lente = Lente.escolher(Lente.todas(manager), lado);
+            if (lente == null) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "nenhuma câmera");
+            Size tamanho = Lente.menorCom(lente.mapa.getOutputSizes(ImageFormat.YUV_420_888), 320 * 240);
             reader = ImageReader.newInstance(tamanho.getWidth(), tamanho.getHeight(), ImageFormat.YUV_420_888, 2);
             reader.setOnImageAvailableListener(this::analisarQuadro, handler);
-            manager.openCamera(escolhido, new CameraDevice.StateCallback() {
+            manager.openCamera(lente.id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice aberta) {
                     cameraAbrindo = false;
                     if (!ativo) { aberta.close(); return; }
@@ -205,21 +212,6 @@ public final class CameraMonitorService extends Service {
         detector.reset();
     }
 
-    private Size escolherTamanho(Size[] tamanhos) throws CameraAccessException {
-        if (tamanhos == null || tamanhos.length == 0)
-            throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "tamanho YUV indisponível");
-        Size melhor = tamanhos[0];
-        long areaMelhor = Long.MAX_VALUE;
-        for (Size tamanho : tamanhos) {
-            long area = (long) tamanho.getWidth() * tamanho.getHeight();
-            if (area >= 320L * 240L && area < areaMelhor) {
-                melhor = tamanho;
-                areaMelhor = area;
-            }
-        }
-        return melhor;
-    }
-
     private void criarSessao() {
         try {
             camera.createCaptureSession(Collections.singletonList(reader.getSurface()),
@@ -255,17 +247,7 @@ public final class CameraMonitorService extends Service {
             image = origem.acquireLatestImage();
             if (image == null) return;
             Image.Plane plane = image.getPlanes()[0];
-            ByteBuffer buffer = plane.getBuffer().duplicate();
-            int largura = image.getWidth(), altura = image.getHeight();
-            byte[] amostra = new byte[32 * 18];
-            for (int y = 0; y < 18; y++) {
-                for (int x = 0; x < 32; x++) {
-                    int px = Math.min(largura - 1, x * largura / 32);
-                    int py = Math.min(altura - 1, y * altura / 18);
-                    amostra[y * 32 + x] = buffer.get(py * plane.getRowStride() + px * plane.getPixelStride());
-                }
-            }
-            if (detector.detect(amostra)) {
+            if (detector.quadro(plane.getBuffer(), image.getWidth(), image.getHeight(), plane.getRowStride(), plane.getPixelStride(), SystemClock.elapsedRealtime())) {
                 notificarMovimento();
                 long agora = System.currentTimeMillis();
                 if (comIa && agora - ultimoEnvioIa >= INTERVALO_IA_MS) {
@@ -368,9 +350,10 @@ public final class CameraMonitorService extends Service {
         if (manager == null) return;
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        manager.notify(MOTION_NOTIFICATION_ID, builder.setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("Gemini Code · Movimento detectado")
-            .setContentText("A câmera detectou alteração na imagem. A análise foi feita localmente.")
+        manager.notify(MOTION_NOTIFICATION_ID, builder.setSmallIcon(R.drawable.ic_camera)
+            .setContentTitle("Algo se mexeu às " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()))
+            .setContentText(comIa ? "Uma foto foi para a IA descrever; o resultado chega em outro aviso." : "A conta foi feita aqui no aparelho: nada foi gravado nem enviado.")
+            .setContentIntent(abrirTela())
             .setAutoCancel(true).build());
     }
 

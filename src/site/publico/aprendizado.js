@@ -229,14 +229,7 @@
   $('btn-exportar').addEventListener('click', async () => {
     try {
       const x = await chamar('exportar');
-      const url = URL.createObjectURL(new Blob([x.texto], { type: 'application/json;charset=utf-8' }));
-      const a = criar('a');
-      a.href = url;
-      a.download = /^[\w.-]{1,80}$/.test(x.nome) ? x.nome : 'aprendizado-gemini-code.json';
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      G.baixarArquivo(new Blob([x.texto], { type: 'application/json;charset=utf-8' }), /^[\w.-]{1,80}$/.test(x.nome) ? x.nome : 'aprendizado-gemini-code.json');
       status('Baixei um arquivo com as anotações. No outro aparelho: "Trazer de um arquivo".');
     } catch (e) { status(frase(e.message), true); }
   });

@@ -47,7 +47,8 @@ async function abrir(t, opcoes, { largura = 1000, altura = 800, celular = false 
   const esperar = async (expr, oQue, ms = 15000) => {
     const ate = Date.now() + ms;
     while (Date.now() < ate) { try { if (await js(expr)) return; } catch { /* trocando de página */ } await dormir(40); }
-    assert.fail(`não aconteceu: ${oQue || expr}`);
+    const como = await js('JSON.stringify({ pronta: document.readyState, antiga: window.__antiga, caixa: (document.getElementById("texto") || {}).value, guardado: localStorage.getItem("gemini-code-rascunhos"), faixa: (document.querySelector(".aviso-servidor") || {}).textContent, erros: window.__erros })').catch((e) => e.message);
+    assert.fail(`não aconteceu: ${oQue || expr} (a página: ${como})`);
   };
   await nav.abrir(s.endereco('/chat'));
   await esperar("document.readyState === 'complete' && !!window.MarkdownNucleo && !!window.GeminiResposta");

@@ -147,6 +147,7 @@
     a.download = nome;
     a.textContent = `Baixar ${nome}`;
     a.hidden = false;
+    G.ligarCompartilhar($('compartilhar'), blob, nome, (t) => status(t, true));
     a.focus();
   }
   $('btn-baixar-srt').addEventListener('click', () => {

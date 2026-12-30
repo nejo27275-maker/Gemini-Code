@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0e1226">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141924" media="(prefers-color-scheme: dark)">
 <title>Gemini Code — Estúdio de música</title>
 <meta name="description" content="Componha músicas e efeitos sonoros no navegador, veja o tom e o andamento de uma gravação e toque junto.">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -179,6 +180,7 @@
         <audio id="ef-audio" class="ef-audio" controls preload="auto" aria-label="Ouvir o efeito"></audio>
         <div class="botoes">
           <button id="btn-ef-baixar" class="botao" type="button">Baixar o .wav</button>
+          <button id="btn-ef-compartilhar" class="botao" type="button" hidden>Compartilhar</button>
         </div>
       </div>
     </section>

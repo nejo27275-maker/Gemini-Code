@@ -470,6 +470,14 @@ test('print: sempre um arquivo novo, .png, fora das pastas protegidas, e a pági
     assert.match(await usar('tela', { arquivo: path.join(config.REDES_DIR, 'x.png') }), /protegid/);
     assert.match(await usar('tela', { arquivo: 'x.jpg' }), /\.png/);
     assert.match(await usar('tela'), /tela-pc-.*\.png \(1280x800/);
+    // v0.115.0: dois prints no mesmo milésimo: o segundo ganha outro nome (era um erro, visto uma vez no CI)
+    const Data = Date;
+    global.Date = class extends Data { constructor(...a) { super(...(a.length ? a : [Data.UTC(2030, 0, 2, 3, 4, 5, 6)])); } };
+    try {
+      assert.match(await usar('tela'), /tela-pc-2030-01-02T03-04-05-006Z\.png \(1280x800/);
+      assert.match(await usar('tela'), /tela-pc-2030-01-02T03-04-05-006Z-2\.png \(1280x800/);
+      assert.match(await usar('tela'), /tela-pc-2030-01-02T03-04-05-006Z-3\.png \(1280x800/);
+    } finally { global.Date = Data; }
     assert.match(await comoIA(falso({ lado: { print: async () => {} } })).usar('tela'), /o print não foi gerado/);
   } finally { parar(); }
 });

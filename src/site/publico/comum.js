@@ -160,8 +160,8 @@
     if (!document.body || document.querySelector('.aviso-versao')) return;
     montarFaixa({ classe: 'aviso-versao', papel: 'status', botao: 'Atualizar', texto: 'Uma versão nova do site está pronta.', emCima: true });
   }
-  /** Uma faixa fixa com o texto, o botão que recarrega a página e o ✕. */
-  function montarFaixa({ classe, tipo = '', papel, texto: dizer, botao, comTermux = false, emCima = false }) {
+  /** Uma faixa fixa com o texto, um botão (recarrega a página, ou `aoTocar`) e o ✕. `someEm`: sai sozinha depois disso (ms). */
+  function montarFaixa({ classe, tipo = '', papel, texto: dizer, botao, comTermux = false, emCima = false, aoTocar = null, someEm = 0 }) {
     const criarEl = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
     const faixa = criarEl('div');
     faixa.className = classe;
@@ -197,6 +197,7 @@
     const denovo = criarEl('button', botao);
     denovo.type = 'button';
     denovo.addEventListener('click', async () => {
+      if (aoTocar) { aoTocar(); return; }
       // v0.110.0: o rascunho que ainda está sendo gravado (cifrado, na versão web) termina antes de a página sair
       document.dispatchEvent(new Event('gc-saindo'));
       await Promise.race([filaDosRascunhos, new Promise((ok) => { setTimeout(ok, 1500); })]);
@@ -224,6 +225,10 @@
     document.body.append(faixa);
     pintar();
     if (tema && tema.addEventListener) tema.addEventListener('change', pintar);
+    // quem está com o foco nela (o teclado, o leitor de tela) não a perde no meio
+    const sair = () => { if (faixa.contains(document.activeElement)) setTimeout(sair, 3000); else faixa.remove(); };
+    if (someEm) setTimeout(sair, someEm);
+    return faixa;
   }
   function criarApi(token) {
     // v0.88.0: a versão web responde aqui mesmo (web-api.js), com a mesma forma de resposta, sem rede
@@ -388,13 +393,17 @@
     for (const e of raiz.querySelectorAll('table')) { e.border = '1'; e.cellPadding = '4'; e.style.borderCollapse = 'collapse'; }
     return raiz;
   }
+  /** A resposta em texto limpo: as contas em texto corrido, a figurinha pelo nome e o negrito como o WhatsApp entende. */
+  function textoDaResposta(texto) {
+    const B = bicho();
+    return MD().paraTexto(B ? B.figurinhasComoNome(texto) : texto);
+  }
   /**
    * v0.107.0: "Copiar resposta": em texto limpo (as contas em texto corrido, o negrito como o WhatsApp entende) e, onde o
    * navegador deixa, também com a formatação, para colar num documento ou num e-mail com títulos, listas e tabelas.
    */
   async function copiarResposta(texto, el, botao) {
-    const B = bicho();
-    const limpo = MD().paraTexto(B ? B.figurinhasComoNome(texto) : texto);
+    const limpo = textoDaResposta(texto);
     if (el && typeof window.ClipboardItem === 'function' && navigator.clipboard && typeof navigator.clipboard.write === 'function') {
       try {
         const html = semEnfeites(el.cloneNode(true)).innerHTML;
@@ -404,6 +413,68 @@
       } catch { /* este navegador só copia texto */ }
     }
     return copiarTexto(limpo, botao);
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.115.0: compartilhar e baixar, iguais em todas as páginas. Compartilhar abre a folha do aparelho (WhatsApp, Telegram,
+  // e-mail...): o app, para quem vai e se vai, quem decide é a pessoa. Só aparece onde o navegador tem isso, e só para os
+  // tipos de arquivo que ele aceita. No app do Android, quem abre a folha é a ponte (app-ponte.js), com a mesma cara.
+  // ---------------------------------------------------------------------------
+  const MAX_COMPARTILHAR = 100000; // letras: no Android, um texto maior não passa de um app para o outro (vai como arquivo)
+  // os tipos comuns, que os navegadores passam para outro app; um .json ou um .glb eles podem recusar só na hora do toque
+  const TIPO_QUE_VAI = /\.(?:avif|bmp|css|csv|flac|gif|html?|ico|jpe?g|m4[av]|mp[34]|mpe?g|og[agv]|opus|pdf|png|svg|tiff?|txt|wav|web[amp])$/i;
+  /** O arquivo do jeito que a folha de compartilhar aceita: o tipo sem o "; charset=...". */
+  const arquivoDe = (blob, nome) => new File([blob], nome, { type: String(blob.type || '').split(';')[0] });
+  /** Dá para compartilhar aqui (um texto ou, com `arquivo`, este arquivo)? */
+  function podeCompartilhar(arquivo = null) {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+    if (!arquivo) return true;
+    if (!APP && !TIPO_QUE_VAI.test(arquivo.name)) return false;
+    try { return typeof navigator.canShare === 'function' && navigator.canShare({ files: [arquivo] }); } catch { return false; }
+  }
+  /** Abre a folha de compartilhar. @returns {Promise<boolean>} false: a pessoa fechou sem mandar. O erro já vem em português. */
+  async function compartilhar({ texto = '', arquivo = null } = {}) {
+    let dados = arquivo ? { files: [arquivo] } : { text: texto };
+    if (!arquivo && texto.length > MAX_COMPARTILHAR) {
+      const longo = new File([texto], 'gemini-code.txt', { type: 'text/plain' });
+      if (!podeCompartilhar(longo)) throw new Error('O texto é longo demais para passar para outro app: use "Copiar".');
+      dados = { files: [longo] };
+    }
+    try { await navigator.share(dados); return true; } catch (e) {
+      if (e && e.name === 'AbortError') return false;
+      if (e && e.name === 'InvalidStateError') throw new Error('Já há um compartilhamento aberto.', { cause: e });
+      throw new Error(arquivo ? 'O aparelho não deixou compartilhar este arquivo: baixe e mande pelo outro app.' : 'O aparelho não deixou compartilhar: use "Copiar" e cole no outro app.', { cause: e });
+    }
+  }
+  /** Liga um botão "Compartilhar" da página ao arquivo que acabou de ficar pronto (ele só aparece onde dá para mandar). */
+  function ligarCompartilhar(botao, blob, nome, aoErrar) {
+    const arquivo = arquivoDe(blob, nome);
+    botao.hidden = !podeCompartilhar(arquivo);
+    botao.onclick = () => { compartilhar({ arquivo }).catch((e) => aoErrar(e.message)); };
+  }
+  /**
+   * Baixa um arquivo feito na página. No celular, onde o navegador sabe mandar esse tipo para outro app, uma faixa oferece
+   * isso em seguida (o app do Android já mostra a dele, com "Abrir" e "Compartilhar").
+   */
+  function baixarArquivo(blob, nome) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nome;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const arquivo = arquivoDe(blob, nome);
+    if (APP || !window.matchMedia('(pointer: coarse)').matches || !podeCompartilhar(arquivo)) return;
+    for (const antiga of document.querySelectorAll('.aviso-baixado')) antiga.remove();
+    if (document.querySelector('.aviso-versao')) return; // a faixa da versão nova já está nesse lugar
+    const faixa = montarFaixa({
+      classe: 'aviso-baixado', papel: 'status', emCima: true, someEm: 15000, botao: 'Compartilhar', texto: `${nome} foi para os downloads.`,
+      aoTocar: async () => {
+        try { if (await compartilhar({ arquivo })) faixa.remove(); } catch (e) { faixa.firstChild.textContent = e.message; }
+      },
+    });
   }
   // copiar um pedaço selecionado que tem uma conta: sem isto, "x = −b/2a" ia para a área de transferência como "x=−b2a"
   if (typeof document !== 'undefined' && document.addEventListener) {
@@ -809,8 +880,11 @@
     legenda.append(nome, info);
     fig.append(area, legenda);
     const estado = (t) => { const p = doc.createElement('p'); p.className = 'midia-estado'; p.textContent = t; area.replaceChildren(p); };
-    const mostrar = (url, comBaixar) => {
+    // `blob`: o que veio do servidor (dá para baixar e compartilhar); o arquivo que a pessoa escolheu aqui já é dela
+    const mostrar = (url, blob = null) => {
       area.replaceChildren(elementoMidia(item.midia, url, item.nome, doc));
+      const acoes = doc.createElement('div');
+      acoes.className = 'midia-acoes';
       if (item.midia === 'imagem' || item.midia === 'video') {
         // v0.57.1: ver na tela inteira (é assim que se vê o holograma, e serve para qualquer foto ou vídeo)
         const cheia = doc.createElement('button');
@@ -819,15 +893,28 @@
         cheia.textContent = 'Tela cheia';
         cheia.title = 'Ver na tela inteira, em fundo preto (para o holograma: deite o aparelho e ponha a pirâmide no centro)';
         cheia.addEventListener('click', () => telaCheia(item.midia, url, item.nome, { doc }));
-        legenda.append(cheia);
+        acoes.append(cheia);
       }
-      if (!comBaixar) return;
+      if (acoes.children.length || blob) legenda.append(acoes);
+      if (!blob) return;
+      const arquivo = arquivoDe(blob, item.nome);
+      if (podeCompartilhar(arquivo)) {
+        const mandar = doc.createElement('button');
+        mandar.type = 'button';
+        mandar.className = 'midia-compartilhar';
+        mandar.textContent = 'Compartilhar';
+        mandar.title = 'Mandar para outro app (WhatsApp, e-mail...): quem escolhe é você';
+        mandar.addEventListener('click', async () => {
+          try { await compartilhar({ arquivo }); } catch (e) { mandar.disabled = true; mandar.title = e.message; mandar.textContent = 'Não deu: baixe'; }
+        });
+        acoes.append(mandar);
+      }
       const baixar = doc.createElement('a');
       baixar.className = 'midia-baixar';
       baixar.href = url;
       baixar.download = item.nome;
       baixar.textContent = 'Baixar';
-      legenda.append(baixar);
+      acoes.append(baixar);
     };
     // v0.106.0: os arquivos que vão junto da imagem (o GLB, o OBJ+MTL ou o STL de um modelo 3D, ao lado da prévia dele)
     const extras = Array.isArray(item.arquivos) ? item.arquivos.filter((a) => a && typeof a.id === 'string' && typeof a.nome === 'string').slice(0, 3) : [];
@@ -844,29 +931,23 @@
           try {
             const r = await api('/api/midia', { id: a.id });
             if (!r.ok) { const e = await r.json().catch(() => ({})); b.textContent = e.erro || 'Não consegui baixar.'; return; }
-            const url = URL.createObjectURL(await r.blob());
-            const link = doc.createElement('a');
-            link.href = url;
-            link.download = a.nome;
-            doc.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            baixarArquivo(await r.blob(), a.nome);
           } catch { b.textContent = 'Sem conexão: tente de novo.'; } finally { b.disabled = false; }
         });
         caixa.append(b);
       }
       fig.append(caixa);
     }
-    if (item.url) { mostrar(item.url, false); return fig; }
+    if (item.url) { mostrar(item.url); return fig; }
     async function carregar() {
       estado('Carregando a prévia…');
       try {
         const r = await api('/api/midia', { id: item.id });
         if (!r.ok) { const e = await r.json().catch(() => ({})); estado(e.erro || 'Não consegui carregar.'); return; }
-        const url = URL.createObjectURL(await r.blob());
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
         if (urls) urls.add(url);
-        mostrar(url, true);
+        mostrar(url, blob);
       } catch { estado('Sem conexão com o agente.'); }
     }
     if (item.tamanho > MAX_PREVIA_AUTO) {
@@ -1649,7 +1730,7 @@
   }
 
   const API = Object.freeze({
-    lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
+    lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, textoDaResposta, podeCompartilhar, compartilhar, ligarCompartilhar, baixarArquivo, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     listaDeCidades, cidadeDoDia, guardarCidadeDoDia, cidadeEm, paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,

@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0e1226">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141924" media="(prefers-color-scheme: dark)">
 <title>Gemini Code — Editor de vídeo e áudio</title>
 <meta name="description" content="Corte, junte e legende vídeos e áudios no próprio navegador: o arquivo não sai do seu aparelho.">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -88,6 +89,7 @@
       <progress id="progresso" max="1" value="0" hidden></progress>
       <p class="explica pequeno">O vídeo é gravado pelo próprio navegador enquanto o trecho toca (leva o tempo do trecho) e sai em WebM. O som sai na hora, em WAV.</p>
       <a id="baixar" class="botao" hidden>Baixar</a>
+      <button id="compartilhar" class="botao" type="button" hidden>Compartilhar</button>
     </section>
     </div>
     </div>

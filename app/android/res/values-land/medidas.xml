@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- deitada, a coluna dos botões é estreita -->
+    <dimen name="camera_titulo">16sp</dimen>
+</resources>

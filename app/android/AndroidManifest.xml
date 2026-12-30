@@ -129,25 +129,21 @@
             android:authorities="br.geminicode.app.fotos"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- v0.115.0: o arquivo que a página manda para outro app: só quem a pessoa escolheu lê, e só aquele -->
+        <provider
+            android:name=".Compartilhados"
+            android:authorities="br.geminicode.app.compartilhados"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- v0.85.0: a câmera nativa (Camera2) e o alerta de movimento dela -->
         <service
             android:name=".CameraMonitorService"
             android:exported="false"
             android:foregroundServiceType="camera" />
-        <activity
-            android:name=".CameraNativa"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="@string/nome_camera"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
 
-        <!-- os ícones: os nomes são os do app de antes, para os que já estão na tela inicial continuarem valendo -->
+        <!-- os ícones: os nomes são os do app de antes, para os que já estão na tela inicial continuarem valendo. O chat é
+             a porta da frente (INFO, e o primeiro da lista): é ele que o "Abrir" do Android abre depois de instalar -->
         <activity-alias
             android:name=".Abrir"
             android:exported="true"
@@ -155,6 +151,7 @@
             android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <meta-data
@@ -188,6 +185,53 @@
             android:label="@string/atalho_cyber"
             android:targetActivity=".App" />
 
+        <!-- v0.115.0: o que chega de outro app: "Compartilhar" › Gemini Code (texto, foto, áudio, vídeo) e o texto
+             selecionado em qualquer app. Só enche a caixa de mensagem do chat (Recebido): quem manda é a pessoa -->
+        <activity-alias
+            android:name=".Receber"
+            android:exported="true"
+            android:label="@string/nome"
+            android:targetActivity=".App">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".TextoSelecionado"
+            android:exported="true"
+            android:label="@string/perguntar_ao_app"
+            android:targetActivity=".App">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity
+            android:name=".CameraNativa"
+            android:exported="true"
+            android:icon="@mipmap/ic_camera"
+            android:label="@string/nome_camera"
+            android:roundIcon="@mipmap/ic_camera"
+            android:theme="@style/TelaCamera">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity-alias
             android:name=".AbrirDesign"
             android:exported="true"

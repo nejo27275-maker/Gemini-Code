@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- um botão redondo por cima do fundo escuro; ligado (a luz), fica cheio -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40FFFFFF">
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <shape android:shape="oval"><solid android:color="@color/camera_azul" /></shape>
+            </item>
+            <item>
+                <shape android:shape="oval"><solid android:color="@color/camera_tecla" /></shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

@@ -41,6 +41,8 @@ Na primeira vez a página pede a chave: pegue a sua, de graça, em <https://aist
 - **Se parar:** a mensagem diz o que houve e o que fazer. Pode rodar de novo, nada seu é apagado.
 - **Atualizar:** `gemini-code atualizar`. Se a versão nova não abrir no seu aparelho, ele volta sozinho para a de antes.
 - **Um ícone no computador:** `gemini-code app atalho`.
+- **Tirar do aparelho:** `gemini-code desinstalar`. Ele mostra o que sai e o que fica, e pergunta antes. As suas conversas e chaves ficam,
+  a não ser que você peça (`--tudo`).
 
 ## O que dá para fazer
 

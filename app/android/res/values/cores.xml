@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- as mesmas cores do chat (src/site/publico/chat.css), claras aqui e escuras em values-night -->
 <resources>
-    <color name="fundo_icone">#0E1226</color>
+    <color name="fundo_icone">#0B1530</color>
     <color name="fundo">#F6F7F9</color>
     <color name="superficie">#FFFFFF</color>
     <color name="superficie_2">#F0F2F5</color>
@@ -14,4 +14,15 @@
     <color name="voce_texto">#11295A</color>
     <color name="erro_texto">#B42318</color>
     <color name="tocado">#1F000000</color>
+    <!-- a Gemini Câmera (v0.115.0): escura sempre, com o azul da marca -->
+    <color name="camera_fundo">#070C18</color>
+    <color name="camera_vidro">#0E1628</color>
+    <color name="camera_tecla">#1A2540</color>
+    <color name="camera_texto">#F2F6FC</color>
+    <color name="camera_texto_2">#B4C0D4</color>
+    <color name="camera_azul">#3BA6EE</color>
+    <color name="camera_no_azul">#05121F</color>
+    <color name="camera_sombra">#B3070C18</color>
+    <color name="camera_alerta">#FFD23F</color>
+    <color name="camera_gravando">#F04438</color>
 </resources>

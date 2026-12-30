@@ -3,6 +3,7 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
+self.importScripts('/receber-sw.js'); // v0.115.0: o que outro app manda pelo "Compartilhar" (self.GeminiReceber)
 const CACHE = 'gemini-code-0.114.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
@@ -36,13 +37,13 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== self.GeminiReceber.CAIXA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || !ARQUIVOS.includes(url.pathname)) return;
+  if (self.GeminiReceber.eh(req, url)) { e.respondWith(self.GeminiReceber.responder(req)); return; }
+  if (req.method !== 'GET' || url.origin !== self.location.origin || !ARQUIVOS.includes(url.pathname)) return;
   e.respondWith(fetch(req).then((res) => {
     if (res.ok) { const copia = res.clone(); caches.open(CACHE).then((c) => c.put(url.pathname, copia)).catch(() => {}); }
     return res;

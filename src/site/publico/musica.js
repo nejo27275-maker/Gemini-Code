@@ -605,14 +605,7 @@
     } catch (err) { status(`Não deu para abrir: ${err.message}`, true); }
   }
   const nomeDeArquivo = (t) => (String(t).normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 40) || 'musica');
-  function baixar(bytes, tipo, nome) {
-    const url = URL.createObjectURL(new Blob([bytes], { type: tipo }));
-    const a = h('a', { href: url, download: nome });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }
+  const baixar = (bytes, tipo, nome) => G.baixarArquivo(new Blob([bytes], { type: tipo }), nome);
   $('btn-exportar').addEventListener('click', async () => {
     const { valor } = await G.abrirDialogo($('dlg-exportar'));
     const nome = nomeDeArquivo(est.musica.titulo);
@@ -681,9 +674,11 @@
   }
   function mostrarEfeito(bytes, plano, segundos) {
     if (efeito.url) URL.revokeObjectURL(efeito.url);
-    efeito.url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    const som = new Blob([bytes], { type: 'audio/wav' });
+    efeito.url = URL.createObjectURL(som);
     efeito.bytes = bytes;
     efeito.nome = `${nomeDeArquivo(EF.nomeDoPlano(plano))}.wav`;
+    G.ligarCompartilhar($('btn-ef-compartilhar'), som, efeito.nome, (t) => status(t, true));
     const texto = EF.textoDoPlano(plano, segundos);
     $('ef-nome').textContent = texto.charAt(0).toUpperCase() + texto.slice(1);
     $('ef-avisos').textContent = plano.avisos.join(' ');

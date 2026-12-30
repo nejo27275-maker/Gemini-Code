@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0e1226">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141924" media="(prefers-color-scheme: dark)">
 <title>Gemini Code — Minha voz</title>
 <meta name="description" content="Uma cópia da sua própria voz, feita com a sua autorização gravada na hora, para o Gemini Code ler textos por você.">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -69,7 +70,7 @@
       <div class="botoes"><button id="btn-falar" class="botao primario" type="button">Gerar o áudio</button></div>
       <audio id="saida" controls hidden></audio>
       <p id="marca" class="explica"></p>
-      <div class="botoes"><a id="btn-baixar" class="botao" hidden download="voz-sintetica.mp3">Baixar (MP3 marcado como sintético)</a></div>
+      <div class="botoes"><a id="btn-baixar" class="botao" hidden download="voz-sintetica.mp3">Baixar (MP3 marcado como sintético)</a> <button id="btn-compartilhar" class="botao" type="button" hidden>Compartilhar</button></div>
       <div class="botoes"><button id="btn-apagar" class="botao" type="button">Apagar a minha voz</button></div>
     </section>
     <div class="botoes" data-so-web hidden><button id="btn-tirar-chave" class="botao" type="button" hidden>Tirar a chave da ElevenLabs deste navegador</button></div>

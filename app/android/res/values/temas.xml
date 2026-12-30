@@ -30,6 +30,62 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
     <bool name="claro">true</bool>
+    <!-- a Gemini Câmera: escura também com o app claro, como toda câmera (a imagem é que importa) -->
+    <style name="TelaCamera" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/camera_azul</item>
+        <item name="android:windowBackground">@color/camera_fundo</item>
+        <item name="android:statusBarColor">@color/camera_fundo</item>
+        <item name="android:navigationBarColor">@color/camera_fundo</item>
+        <item name="android:alertDialogTheme">@style/JanelaCamera</item>
+    </style>
+    <style name="JanelaCamera" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/camera_azul</item>
+    </style>
+    <style name="BotaoCamera">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/camera_botao</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:tint">@color/camera_opcao_texto</item>
+    </style>
+    <style name="ModoCamera">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/camera_modo</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/camera_opcao_texto</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="OpcaoCamera">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">@drawable/camera_opcao</item>
+        <item name="android:clickable">true</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:drawableTint">@color/camera_opcao_texto</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">18dp</item>
+        <item name="android:textColor">@color/camera_opcao_texto</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="AcaoCamera" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#7CCBFA</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 
     <style name="Botao" parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:textAllCaps">false</item>

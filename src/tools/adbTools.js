@@ -15,18 +15,23 @@
 //   - reiniciar, desinstalar, limpar dados, gravar em settings secure/global e o shell LIVRE confirmam
 //     SEMPRE (um comando livre não dá para classificar com segurança: "pm uninstall" e "reboot" passavam
 //     pela heurística, que é de comandos de PC).
+//   - v0.115.0: os poucos roteiros com ";" ou "|" (roteiro) têm o texto fixo aqui; o único valor que entra num deles é
+//     um pacote já conferido (PACOTE_OK), entre aspas.
 //   - "tela" só cria um .png NOVO, fora das pastas e arquivos protegidos do gemini-code.
 //   - o texto das confirmações é exibido sem o terminal interpretar controles (src/ui/textoSeguro.js).
 //   - a regra "negar" do config (src/permissions.js) vale antes de tudo (vem do loop do agente).
 'use strict';
 
 const { execFile } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { loadConfig } = require('../config');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
 const permissions = require('../permissions');
+const teclado = require('../tecladoAndroid');
 
 const TIMEOUT_MS = 60000;
 const MAX_BUFFER = 16 * 1024 * 1024; // screencap/logcat podem ser grandes
@@ -36,6 +41,9 @@ const ALVO_OK = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/;
 const PACOTE_OK = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/; // com.exemplo.app
 const CHAVE_OK = /^[A-Za-z0-9_.]{1,100}$/;
 const MAX_TEXTO = 1000;
+const TECLAS_POR_VEZ = 40; // digitar: quantos comandos vão juntos numa chamada do adb
+const MAX_GRAVAR_S = 180; // o screenrecord do Android para sozinho em 3 minutos
+const RESPIRO_MS = 1000; // uma página (WebView) só mostra o que tem na segunda leitura
 
 // Teclas amigáveis -> KEYCODE do Android (o essencial para navegar numa TV pelo "controle virtual").
 const TECLAS = Object.freeze({
@@ -48,7 +56,10 @@ const TECLAS = Object.freeze({
   // importa numa rotina das 23h — dormir/acordar. "liga" era o power (alternava); agora acorda.
   dormir: 'KEYCODE_SLEEP', desligar: 'KEYCODE_SLEEP', acordar: 'KEYCODE_WAKEUP', ligar: 'KEYCODE_WAKEUP', liga: 'KEYCODE_WAKEUP',
   apps: 'KEYCODE_ALL_APPS', buscar: 'KEYCODE_SEARCH',
+  // v0.115.0: as do celular
+  recentes: 'KEYCODE_APP_SWITCH', notificacoes: 'KEYCODE_NOTIFICATION', apagar: 'KEYCODE_DEL', tab: 'KEYCODE_TAB',
 });
+const TEMAS = Object.freeze({ __proto__: null, escuro: 'yes', claro: 'no', automatico: 'auto', auto: 'auto' });
 const MAX_LINK = 2000;
 const ESPACOS_CONFIG = new Set(['system', 'secure', 'global']);
 /** v0.90.0: o código da tecla (um nome da lista, KEYCODE_* ou um número), ou null; só as chaves da própria lista
@@ -76,7 +87,7 @@ const declarations = [
       'Use para listar aparelhos, ver/instalar/abrir apps, navegar numa TV (teclas do controle), digitar texto, ajustar ' +
       'configurações, tirar print, ver logs e depurar. Para usar a TELA como uma pessoa: "ui" lista o que está na tela ' +
       '(texto e posição de cada botão/campo), "tocar" toca pelo texto do elemento ou em x,y, "deslizar" rola/passa ' +
-      'página, "segurar" é o toque longo; para escrever, toque no campo e use "digitar". O aparelho precisa ter a ' +
+      'página, "segurar" é o toque longo; para escrever (com acento também), toque no campo e use "digitar". O aparelho precisa ter a ' +
       'depuração USB/por rede ligada e ter confiado nesta máquina. Ações que mudam o aparelho pedem confirmação do usuário.',
     parameters: {
       type: 'object',
@@ -85,22 +96,24 @@ const declarations = [
           type: 'string',
           enum: ['dispositivos', 'descobrir', 'parear', 'conectar', 'desconectar', 'tcpip', 'info', 'apps', 'estado', 'tela', 'logcat',
             'abrir_app', 'abrir_link', 'fechar_app', 'instalar', 'desinstalar', 'limpar', 'tecla', 'digitar', 'config', 'reiniciar', 'shell',
-            'diagnostico', 'otimizar', 'ui', 'tocar', 'deslizar', 'segurar'],
+            'diagnostico', 'otimizar', 'ui', 'tocar', 'deslizar', 'segurar', 'gravar_tela', 'tema'],
           description: 'dispositivos=lista; descobrir=acha aparelhos com depuração por Wi-Fi na rede; parear=Android 11+ (código de 6 dígitos ' +
             'da tela "Parear com código"); conectar/desconectar/tcpip=rede; info/apps/estado/tela/logcat=leitura; ' +
             'abrir_app/fechar_app/instalar/desinstalar/limpar=apps; abrir_link=abre um endereço no app certo do aparelho (ex.: um vídeo ' +
             'do YouTube no app da TV); tecla/digitar=controle (dormir/acordar desligam/ligam a tela sem inverter); config=settings; ' +
             'reiniciar; shell=comando livre; diagnostico=memória, disco, animações e os apps que mais pesam (só lê); ' +
             'otimizar=TV lenta: animações 0,5x, limpar cache, fechar apps em segundo plano (pergunta a cada passo); ' +
-            'ui=o que está na tela (só lê); tocar/segurar=pelo "texto" do elemento ou em x,y; deslizar=direcao ou x,y→x2,y2.',
+            'ui=o que está na tela (só lê); tocar/segurar=pelo "texto" do elemento ou em x,y; deslizar=direcao ou x,y→x2,y2; ' +
+            'gravar_tela=vídeo da tela por "segundos" (.mp4 novo, sem som); tema="valor" escuro, claro ou auto.',
         },
         alvo: { type: 'string', description: 'Aparelho: serial USB, "ip" ou "ip:porta" (padrão adbSerial do config; conectar/tcpip usam o ip; parear usa o ip:porta DE PAREAMENTO, que é outra porta).' },
         codigo: { type: 'string', description: 'parear: código de 6 dígitos mostrado no aparelho.' },
         app: { type: 'string', description: 'abrir_app/fechar_app: o NOME do app como a pessoa fala ("WhatsApp", "Nubank", "configurações") ou o pacote (com.netflix.ninja); desinstalar/limpar: só o pacote; em abrir_link, o app que abre o endereço (o nome, ex.: "YouTube", ou o pacote; opcional).' },
         link: { type: 'string', description: 'abrir_link: endereço http:// ou https:// (ex.: https://www.youtube.com/watch?v=...).' },
-        arquivo: { type: 'string', description: 'instalar: caminho do .apk; tela: .png NOVO onde salvar (padrão: ./tela-<hora>.png).' },
+        arquivo: { type: 'string', description: 'instalar: caminho do .apk; tela: .png NOVO onde salvar (padrão: ./tela-<hora>.png); gravar_tela: .mp4 NOVO.' },
+        segundos: { type: 'integer', description: `gravar_tela: quantos segundos gravar (1 a ${MAX_GRAVAR_S}; padrão 10).` },
         tecla: { type: 'string', description: `tecla: ${Object.keys(TECLAS).join(', ')}, ou um KEYCODE_* / número.` },
-        texto: { type: 'string', description: 'digitar: texto a enviar ao campo em foco no aparelho; tocar/segurar: o texto (ou a descrição) do botão/elemento a tocar, como aparece em "ui".' },
+        texto: { type: 'string', description: 'digitar: texto a enviar ao campo em foco no aparelho (letras com acento, ç e sinais comuns; emoji não dá); tocar/segurar: o texto (ou a descrição) do botão/elemento a tocar, como aparece em "ui".' },
         x: { type: 'integer', description: 'tocar/segurar/deslizar: posição horizontal em pixels (veja em "ui").' },
         y: { type: 'integer', description: 'tocar/segurar/deslizar: posição vertical em pixels.' },
         x2: { type: 'integer', description: 'deslizar: onde o dedo termina (horizontal).' },
@@ -109,7 +122,7 @@ const declarations = [
         ms: { type: 'integer', description: 'deslizar/segurar: duração em milissegundos (50 a 5000).' },
         espaco: { type: 'string', enum: ['system', 'secure', 'global'], description: 'config: área de settings.' },
         chave: { type: 'string', description: 'config: nome da configuração (sem valor = ler; com valor = gravar).' },
-        valor: { type: 'string', description: 'config: valor a gravar (se ausente, apenas lê a chave).' },
+        valor: { type: 'string', description: 'config: valor a gravar (se ausente, apenas lê a chave); tema: escuro, claro ou auto.' },
         comando: { type: 'string', description: 'shell: comando livre no aparelho (adb shell). Sempre pede confirmação.' },
         porta: { type: 'integer', description: 'conectar/tcpip: porta do adb por rede (padrão adbPorta, normalmente 5555).' },
         linhas: { type: 'integer', description: 'logcat: quantas linhas finais trazer (padrão 200, máx. 2000).' },
@@ -162,6 +175,9 @@ const aspas = (arg) => `'${String(arg).replace(/'/g, "'\\''")}'`;
 /** argv de `adb shell` com cada parte entre aspas — o shell do aparelho não interpreta ; $() | & etc. */
 const noAparelho = (...partes) => ['shell', partes.map(aspas).join(' ')];
 
+/** v0.115.0: um roteiro NOSSO, de texto fixo, para o shell do aparelho; o que vier de fora entra nele só por `aspas`. */
+const roteiro = (texto) => ['shell', texto];
+
 /** Argumentos base com o alvo (-s) quando houver. */
 function comAlvo(alvo, resto) {
   return alvo ? ['-s', alvo, ...resto] : resto;
@@ -170,20 +186,39 @@ function comAlvo(alvo, resto) {
 /** Destino do print: .png novo, fora dos arquivos e pastas protegidos. @returns {string} caminho absoluto */
 const destinoDoPrint = (arquivo) => require('./protectedPaths').destinoPngNovo(arquivo, 'tela');
 
+/** O mesmo para o vídeo da tela: .mp4 novo. */
+function destinoDoVideo(arquivo) {
+  const { destinoPngNovo, nomeLivre } = require('./protectedPaths');
+  const p = arquivo ? path.resolve(String(arquivo)) : nomeLivre(process.cwd(), 'tela-do-aparelho', 'mp4');
+  if (path.extname(p).toLowerCase() !== '.mp4') throw new Error('o vídeo da tela sai em .mp4: escolha um nome com esse final.');
+  destinoPngNovo(p.replace(/\.mp4$/i, '.png')); // as mesmas regras do print (o que é protegido)
+  if (fs.existsSync(p)) throw new Error(`${p} já existe; escolha outro nome para o vídeo.`);
+  return p;
+}
+
+function segundosDe(v) {
+  if (v === undefined || v === null || v === '') return 10;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_GRAVAR_S) throw new Error(`"segundos" vai de 1 a ${MAX_GRAVAR_S}.`);
+  return n;
+}
+/** O valor do "cmd uimode night", ou null. */
+const temaDe = (v) => TEMAS[typeof v === 'string' ? v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() : ''] || null;
+
 // ---------------------------------------------------------------------------
 // Execução
 // ---------------------------------------------------------------------------
 
-function rodarAdb(adbPath, argv, { binaria = false } = {}) {
+function rodarAdb(adbPath, argv, { binaria = false, prazo = TIMEOUT_MS, signal } = {}) {
   return new Promise((resolve) => {
-    execFile(adbPath, argv, { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: binaria ? 'buffer' : 'utf8', windowsHide: true }, (err, stdout, stderr) => {
+    execFile(adbPath, argv, { timeout: prazo, signal, maxBuffer: MAX_BUFFER, encoding: binaria ? 'buffer' : 'utf8', windowsHide: true }, (err, stdout, stderr) => {
       if (err && err.code === 'ENOENT') {
         return resolve({ erro: 'adb não encontrado. Instale o android-tools (Termux: pkg install android-tools; Debian/Ubuntu: apt install adb; macOS: brew install android-platform-tools; Windows: winget install -e --id Google.PlatformTools) ou aponte o caminho com: gemini-code config set-adb-path /caminho/do/adb.' });
       }
       const out = binaria ? stdout : String(stdout || '');
       const errTxt = String(stderr || '');
       if (err) {
-        const motivo = err.killed ? `sem terminar em ${TIMEOUT_MS}ms (timeout)` : `exit ${err.code ?? '?'}`;
+        const motivo = err.killed ? `sem terminar em ${prazo}ms (timeout)` : `exit ${err.code ?? '?'}`;
         return resolve({ erro: `adb falhou (${motivo}): ${(errTxt || (binaria ? '' : out) || err.message).toString().trim().slice(0, 2000)}` });
       }
       resolve({ stdout: out, stderr: errTxt });
@@ -239,8 +274,13 @@ function erroAntesDePerguntar(acao, a, cfg) {
       case 'digitar': {
         const texto = String(a.texto ?? '');
         if (!texto) return 'Erro: informe "texto".';
-        return texto.length > MAX_TEXTO ? `Erro: texto longo demais (máx. ${MAX_TEXTO} caracteres).` : null;
+        if (texto.length > MAX_TEXTO) return `Erro: texto longo demais (máx. ${MAX_TEXTO} caracteres).`;
+        return semTecla(teclado.ler(texto));
       }
+      case 'gravar_tela':
+        segundosDe(a.segundos); destinoDoVideo(a.arquivo);
+        return null;
+      case 'tema': return temaDe(a.valor) ? null : 'Erro: "valor" do tema é escuro, claro ou auto.';
       case 'config':
         if (!ESPACOS_CONFIG.has(String(a.espaco || '').trim())) return 'Erro: "espaco" deve ser system, secure ou global.';
         return CHAVE_OK.test(String(a.chave || '').trim()) ? null : 'Erro: informe uma "chave" válida (letras, números, _ e .).';
@@ -258,11 +298,16 @@ function erroAntesDePerguntar(acao, a, cfg) {
   } catch (e) { return `Erro: ${e.message}`; }
 }
 
+/** O erro do que o teclado do Android não escreve por adb (emoji, outros alfabetos), ou null. */
+const semTecla = ({ faltam }) => (faltam.length
+  ? `Erro: por adb o teclado do Android não escreve ${paraExibir(faltam.slice(0, 8).join(' '))}${faltam.length > 8 ? ' e outros' : ''} (só letras, com acento também, números e sinais comuns). Tire ou troque isso no texto.`
+  : null);
+
 /** Uma linha dizendo o que a ação vai fazer (para a confirmação). Exibida com paraExibir. */
 function descreverAcao(acao, args, alvo, nomeDoApp = '') {
   const onde = alvo ? ` em ${alvo}` : '';
   const app = nomeDoApp && nomeDoApp !== args.app ? `${nomeDoApp} (${args.app})` : args.app;
-  const texto = String(args.texto ?? '');
+  const texto = acao === 'digitar' ? teclado.ler(args.texto ?? '').texto : String(args.texto ?? ''); // digitar: o que vai ser escrito de verdade
   switch (acao) {
     case 'parear': return `parear com ${args.alvo} (o aparelho passa a confiar nesta máquina)`;
     case 'conectar': return `conectar por rede a ${args.alvo}`;
@@ -283,6 +328,8 @@ function descreverAcao(acao, args, alvo, nomeDoApp = '') {
       const verbo = acao === 'tocar' ? 'tocar' : 'segurar (toque longo)';
       return texto ? `${verbo} no elemento "${texto.slice(0, 200)}"${onde}` : `${verbo} em ${args.x},${args.y}${onde}`;
     }
+    case 'gravar_tela': return `gravar um vídeo da tela${onde} por ${segundosDe(args.segundos)} s${args.arquivo ? ` em ${args.arquivo}` : ''} (tudo o que aparecer nela entra no vídeo)`;
+    case 'tema': return `mudar o tema${onde} para ${args.valor}`;
     case 'deslizar': return args.direcao ? `deslizar o dedo para ${args.direcao}${onde}` : `deslizar de ${args.x},${args.y} até ${args.x2},${args.y2}${onde}`;
     default: return `${acao}${onde}`;
   }
@@ -392,7 +439,7 @@ async function execute(name, args = {}, deps = {}) {
       case 'estado': {
         const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('dumpsys', 'activity', 'activities')));
         if (r.erro) return r.erro;
-        const foco = (r.stdout.match(/mResumedActivity.*?\{[^}]*\s(\S+\/\S+)/) || r.stdout.match(/mfocusedApp=.*?\s(\S+\/\S+)/) || [])[1];
+        const foco = appNaFrente(r.stdout);
         // v0.70.0: o nome dos conhecidos ("WhatsApp (com.whatsapp/.Main)")
         const nome = foco ? require('../appsAndroid').nomeDoPacote(foco.split('/')[0]) : '';
         return foco ? `App em foco agora: ${nome ? `${nome} (${foco})` : foco}` : 'Não consegui identificar o app em foco (o aparelho pode estar na tela inicial).';
@@ -404,6 +451,7 @@ async function execute(name, args = {}, deps = {}) {
         if (!r.stdout || !r.stdout.length) return 'Erro: o aparelho não devolveu imagem (alguns apps bloqueiam captura de tela).';
         try { fs.writeFileSync(destino, r.stdout, { flag: 'wx' }); } // wx: nunca sobrescreve um arquivo existente
         catch (e) { return e.code === 'EEXIST' ? `Erro: ${destino} já existe; escolha outro nome para o print.` : `Erro ao salvar o print: ${e.message}`; }
+        require('../midiaGerada').registrar(destino); // v0.115.0: o modo site mostra o print na conversa
         return `Print salvo: ${destino} (${Math.round(r.stdout.length / 1024)} KB)`;
       }
       case 'logcat': {
@@ -412,9 +460,14 @@ async function execute(name, args = {}, deps = {}) {
       }
       case 'abrir_app': {
         if (!PACOTE_OK.test(String(a.app || ''))) return 'Erro: informe "app": o nome (ex.: "WhatsApp") ou o pacote (ex.: com.netflix.ninja). Veja os instalados com acao:"apps".';
-        const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('monkey', '-p', a.app, '-c', 'android.intent.category.LAUNCHER', '1')));
+        const porta = await portaDoApp(adbPath, alvo, a.app);
+        if (porta.erro) return porta.erro;
+        // sem a resposta do aparelho (Android antigo), o monkey, que acha uma porta sozinho
+        const r = await rodarAdb(adbPath, comAlvo(alvo, porta.tela
+          ? noAparelho('am', 'start', '-a', 'android.intent.action.MAIN', '-c', `android.intent.category.${porta.categoria}`, '-f', '0x10200000', '-n', porta.tela)
+          : noAparelho('monkey', '-p', a.app, '-c', 'android.intent.category.LAUNCHER', '1')));
         if (r.erro) return r.erro;
-        // O monkey sai com 0 mesmo quando o app não existe: o motivo vem no texto.
+        // O monkey (e o am antigo) sai com 0 mesmo quando o app não existe: o motivo vem no texto.
         const qual = nomeDoApp && nomeDoApp !== a.app ? `${nomeDoApp} (${a.app})` : a.app;
         if (/No activities found|monkey aborted|Error:/i.test(`${r.stdout}\n${r.stderr}`)) return `Erro: não consegui abrir ${qual} (app não instalado ou sem tela inicial). Veja os instalados com acao:"apps".`;
         return `App ${qual} iniciado.`;
@@ -454,8 +507,16 @@ async function execute(name, args = {}, deps = {}) {
         const texto = String(a.texto ?? '');
         if (!texto) return 'Erro: informe "texto".';
         if (texto.length > MAX_TEXTO) return `Erro: texto longo demais (máx. ${MAX_TEXTO} caracteres).`;
-        // "input text" troca %s por espaço e não aceita espaço cru. As aspas protegem do shell do aparelho.
-        return textoSaida(await rodarAdb(adbPath, comAlvo(alvo, noAparelho('input', 'text', texto.replace(/ /g, '%s')))), 'Texto enviado.');
+        return digitar(adbPath, alvo, texto);
+      }
+      case 'gravar_tela': return gravarTela(adbPath, alvo, segundosDe(a.segundos), destinoDoVideo(a.arquivo));
+      case 'tema': {
+        const modo = temaDe(a.valor);
+        if (!modo) return 'Erro: "valor" do tema é escuro, claro ou auto.';
+        const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('cmd', 'uimode', 'night', modo)));
+        const ficou = /Night mode:\s*(yes|no|auto)/.exec(`${r.stdout || ''}\n${r.stderr || ''}\n${r.erro || ''}`);
+        if (!ficou) return r.erro && !/uimode|Unknown command|not found/i.test(r.erro) ? r.erro : 'Erro: este Android não muda o tema por adb (só do 10 em diante).';
+        return ficou[1] === modo ? `Tema: ${{ yes: 'escuro', no: 'claro', auto: 'automático' }[modo]}.` : 'Erro: o aparelho não aceitou esse tema.';
       }
       case 'config': {
         const espaco = String(a.espaco || '').trim();
@@ -520,6 +581,97 @@ async function execute(name, args = {}, deps = {}) {
   }
 }
 
+const esperarUmPouco = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** v0.115.0: a tela que está na frente, no texto do dumpsys: o nome do campo mudou de um Android para outro. */
+function appNaFrente(texto) {
+  for (const campo of ['topResumedActivity', 'mResumedActivity', 'ResumedActivity', 'mFocusedApp']) {
+    const m = new RegExp(`${campo}[=:][^\\n]*?ActivityRecord\\{[^}\\n]*?\\s([\\w.]+/[\\w.$]+)`).exec(texto);
+    if (m) return m[1];
+  }
+  return '';
+}
+
+/**
+ * v0.115.0: a porta da frente do app, escolhida como a tela inicial do aparelho escolhe. O monkey sorteia: um app com dois
+ * ícones (o chat e a câmera) abria um deles ao acaso. @returns {Promise<{ tela?: string, categoria?: string, erro?: string }>}
+ */
+async function portaDoApp(adbPath, alvo, pacote) {
+  const r = await rodarAdb(adbPath, comAlvo(alvo, roteiro(`p=${aspas(pacote)}; ` +
+    'case "$(getprop ro.build.characteristics)" in *tv*) cs="LEANBACK_LAUNCHER INFO LAUNCHER";; *) cs="INFO LAUNCHER LEANBACK_LAUNCHER";; esac; ' +
+    'for c in $cs; do echo "= $c"; cmd package query-activities --brief -a android.intent.action.MAIN -c "android.intent.category.$c" "$p" 2>/dev/null; done; true')));
+  if (r.erro) return { erro: r.erro };
+  let categoria = '';
+  for (const linha of r.stdout.split(/\r?\n/)) {
+    const l = linha.trim();
+    if (l.startsWith('= ')) categoria = l.slice(2);
+    else if (l.startsWith(`${pacote}/`) && /^[\w.]+\/[\w.$]+$/.test(l)) return { tela: l, categoria };
+  }
+  return {};
+}
+
+/** v0.115.0: escreve no campo em foco, com acento (src/tecladoAndroid.js). */
+async function digitar(adbPath, alvo, pedido) {
+  const lido = teclado.ler(pedido);
+  const falta = semTecla(lido);
+  if (falta) return falta;
+  let { texto } = lido;
+  const notas = lido.trocados.length ? [`troquei o que o teclado não tem: ${paraExibir(lido.trocados.join('  '))}`] : [];
+  if (lido.acentos) {
+    // apertar duas teclas juntas é do Android 12 em diante: o próprio "input" diz se sabe
+    const r = await rodarAdb(adbPath, comAlvo(alvo, roteiro('case "$(input 2>&1)" in *keycombination*) echo com-acento;; *) echo sem-acento;; esac')));
+    if (r.erro) return r.erro;
+    if (!/com-acento/.test(r.stdout)) {
+      texto = teclado.semAcentos(texto);
+      notas.push('este Android não escreve acento por adb: foi sem os acentos');
+    }
+  }
+  const lista = teclado.comandos(texto).map((c) => c.map(aspas).join(' '));
+  for (let i = 0; i < lista.length; i += TECLAS_POR_VEZ) {
+    // cada comando já vai com os argumentos entre aspas; o "&&" para no primeiro que falhar
+    const vez = lista.slice(i, i + TECLAS_POR_VEZ);
+    const r = await rodarAdb(adbPath, comAlvo(alvo, roteiro(vez.join(' && '))), { prazo: TIMEOUT_MS + vez.length * 2000 }); // numa TV antiga cada tecla leva mais de um segundo
+    const errou = r.erro || (/Exception|^Error/im.test(`${r.stdout}\n${r.stderr}`) ? textoSaida(r) : '');
+    if (errou) return `Erro ao digitar${i ? ' (só o começo do texto entrou)' : ''}: ${errou}`;
+  }
+  return `Texto enviado.${notas.length ? ` (${notas.join('; ')})` : ''}`;
+}
+
+/** v0.115.0: grava a tela num .mp4 novo daqui. "Parar" corta a gravação; no aparelho não fica nada. */
+async function gravarTela(adbPath, alvo, segundos, destino) {
+  const nome = `gemini-code-tela-${crypto.randomBytes(6).toString('hex')}`;
+  const la = `/sdcard/${nome}.mp4`;
+  const corte = new AbortController();
+  const tarefa = require('../emAndamento').acompanharTarefa(() => corte.abort());
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-tela-'));
+  const aqui = path.join(pasta, 'tela.mp4');
+  try {
+    const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('screenrecord', '--time-limit', String(segundos), la)), { prazo: (segundos + 40) * 1000, signal: corte.signal });
+    if (!corte.signal.aborted && r.erro) {
+      if (/not found|inaccessible/i.test(r.erro)) return 'Erro: este aparelho não grava a tela por adb (não tem o screenrecord).';
+      return /encoder|codec/i.test(r.erro) ? 'Erro: o aparelho não gravou a tela: ele não tem um codificador de vídeo que sirva (acontece em emuladores e em TVs antigas). Use acao:"tela" para um print.' : r.erro;
+    }
+    const c = corte.signal.aborted ? {} : await rodarAdb(adbPath, comAlvo(alvo, ['pull', la, aqui]), { prazo: 120000, signal: corte.signal });
+    if (corte.signal.aborted) {
+      await rodarAdb(adbPath, comAlvo(alvo, noAparelho('pkill', '-INT', '-f', nome)));
+      return 'Gravação da tela interrompida pelo usuário: nenhum vídeo foi salvo.';
+    }
+    if (c.erro) return c.erro;
+    // um .mp4 de verdade tem "ftyp" no começo: num aparelho sem codificador o arquivo sai vazio
+    const comeco = fs.existsSync(aqui) ? fs.readFileSync(aqui).subarray(4, 8).toString('latin1') : '';
+    if (comeco !== 'ftyp') return `Erro: o aparelho não gravou a tela${/\S/.test(r.stderr || '') ? `: ${paraExibir(r.stderr.trim().slice(0, 300))}` : ' (sem codificador de vídeo, ou o app bloqueia a captura)'}.`;
+    try { fs.copyFileSync(aqui, destino, fs.constants.COPYFILE_EXCL); } catch (e) {
+      return e.code === 'EEXIST' ? `Erro: ${destino} já existe; escolha outro nome para o vídeo.` : `Erro ao salvar o vídeo: ${e.message}`;
+    }
+    require('../midiaGerada').registrar(destino);
+    return `Vídeo da tela salvo: ${destino} (${segundos} s, ${Math.max(1, Math.round(fs.statSync(destino).size / 1024))} KB, sem som).`;
+  } finally {
+    tarefa.fim();
+    await rodarAdb(adbPath, comAlvo(alvo, noAparelho('rm', '-f', la)));
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // v0.47.0: a tela do aparelho — ler os elementos (uiautomator), achar pelo texto, tocar, deslizar
 // ---------------------------------------------------------------------------
@@ -573,7 +725,34 @@ function elementosDaTela(xml) {
   return out;
 }
 
+/** Uma página (WebView) sem nada dentro: a primeira leitura é que liga a acessibilidade dela, e ainda vem vazia. */
+function paginaVazia(xml) {
+  const abre = /<node\b[^>]*class="android\.webkit\.WebView"[^>]*>/.exec(xml);
+  if (!abre) return false;
+  if (abre[0].endsWith('/>')) return true;
+  const nos = /<node\b[^>]*>|<\/node>/g;
+  nos.lastIndex = abre.index + abre[0].length;
+  let dentro = 1;
+  for (let m = nos.exec(xml); m && dentro > 0; m = nos.exec(xml)) {
+    if (m[0] === '</node>') dentro--;
+    else {
+      if (/ (?:text|content-desc)="[^"]/.test(m[0])) return false;
+      if (!m[0].endsWith('/>')) dentro++;
+    }
+  }
+  return true;
+}
+
+/** O que está na tela. v0.115.0: se a página ainda está vazia, ou não há nada escrito, lê mais uma vez. */
 async function lerTela(adbPath, alvo) {
+  const primeira = await lerTelaUmaVez(adbPath, alvo);
+  if (primeira.erro || !(primeira.vazia || !primeira.elementos.some(temRotulo))) return primeira;
+  await esperarUmPouco(RESPIRO_MS);
+  const segunda = await lerTelaUmaVez(adbPath, alvo);
+  return segunda.erro ? primeira : segunda;
+}
+
+async function lerTelaUmaVez(adbPath, alvo) {
   // 1º jeito: direto pela saída (a maioria dos aparelhos); 2º: arquivo no aparelho, lido e apagado
   const r = await rodarAdb(adbPath, comAlvo(alvo, ['exec-out', 'uiautomator', 'dump', '/dev/tty']), { binaria: true });
   let xml = r.erro ? '' : Buffer.from(r.stdout || '').toString('utf8');
@@ -588,11 +767,14 @@ async function lerTela(adbPath, alvo) {
   }
   if (!/<hierarchy/.test(xml)) return { erro: 'Não consegui ler a tela (o uiautomator não respondeu — alguns apps, jogos e vídeos bloqueiam). Tente acao:"tela" (print).' };
   const fim = xml.indexOf('</hierarchy>');
-  return { elementos: elementosDaTela(fim >= 0 ? xml.slice(0, fim + '</hierarchy>'.length) : xml) };
+  if (fim >= 0) xml = xml.slice(0, fim + '</hierarchy>'.length);
+  return { elementos: elementosDaTela(xml), vazia: paginaVazia(xml) };
 }
 
+const temRotulo = (e) => Boolean(e.texto || e.desc || e.editavel || e.senha);
+
 function formatarTela(elementos) {
-  const uteis = elementos.filter((e) => e.texto || e.desc || e.editavel || e.senha).slice(0, 150);
+  const uteis = elementos.filter(temRotulo).slice(0, 150);
   if (!uteis.length) return 'A tela não tem elementos com texto (pode ser um vídeo, um jogo ou uma tela só de imagem). Tente acao:"tela" (print) ou toque por x,y.';
   const tipo = (e) => (e.senha ? 'campo de senha — o USUÁRIO digita' : e.editavel ? 'campo de texto' : e.clicavel ? 'botão' : e.rolavel ? 'lista' : 'texto');
   const linhas = uteis.map((e, i) => {
@@ -632,9 +814,15 @@ async function pontoDoAlvo(adbPath, alvo, a) {
   const texto = typeof a.texto === 'string' ? a.texto.trim() : '';
   if (texto) {
     if (texto.length > 200) return { erro: '"texto" longo demais (máx. 200).' };
-    const t = await lerTela(adbPath, alvo);
-    if (t.erro) return { erro: t.erro };
-    const r = acharElemento(t.elementos, texto);
+    let r;
+    // v0.115.0: não achou? a tela pode estar acabando de abrir: olha mais uma vez
+    for (let vez = 1; vez <= 2; vez++) {
+      const t = await lerTela(adbPath, alvo);
+      if (t.erro) return { erro: t.erro };
+      r = acharElemento(t.elementos, texto);
+      if (!r.erro) break;
+      if (vez === 1) await esperarUmPouco(RESPIRO_MS);
+    }
     if (r.erro) return { erro: r.erro };
     const nome = r.elemento.texto || r.elemento.desc;
     return { x: r.elemento.x, y: r.elemento.y, rotulo: `"${paraExibir(nome.slice(0, 80))}" (${r.elemento.x},${r.elemento.y})${r.empatados > 1 ? ` — havia ${r.empatados} parecidos; foi o primeiro` : ''}` };
@@ -676,6 +864,7 @@ const ALIASES = Object.freeze({
   desinstalar: 'desinstalar', uninstall: 'desinstalar', limpar: 'limpar', tecla: 'tecla', key: 'tecla',
   digitar: 'digitar', texto: 'digitar', config: 'config', settings: 'config', reiniciar: 'reiniciar', reboot: 'reiniciar', shell: 'shell',
   ui: 'ui', elementos: 'ui', tocar: 'tocar', tap: 'tocar', deslizar: 'deslizar', swipe: 'deslizar', segurar: 'segurar',
+  gravar: 'gravar_tela', gravar_tela: 'gravar_tela', video: 'gravar_tela', tema: 'tema',
 });
 
 /**
@@ -695,6 +884,11 @@ function argsDoComando(palavras) {
   else if (acao === 'logcat') { if (resto[0]) args.linhas = Number(resto[0]); }
   else if (acao === 'tela') { if (resto[0]) args.arquivo = resto[0]; }
   else if (acao === 'instalar') args.arquivo = resto[0];
+  else if (acao === 'tema') args.valor = resto[0];
+  else if (acao === 'gravar_tela') {
+    // "gravar 20", "gravar demo.mp4", "gravar 20 demo.mp4"
+    for (const p of resto) if (/^\d+$/.test(p)) args.segundos = Number(p); else args.arquivo = p;
+  }
   else if (acao === 'abrir_app' || acao === 'fechar_app') { if (resto.length) args.app = resto.join(' '); }
   else if (acao === 'desinstalar' || acao === 'limpar') args.app = resto[0];
   else if (acao === 'abrir_link') { args.link = resto[0]; if (resto[1]) args.app = resto[1]; }
@@ -720,5 +914,5 @@ const teclaValida = (t) => Boolean(TECLAS[String(t || '').trim().toLowerCase()] 
 module.exports = {
   declarations, execute, TECLAS, ALIASES, PACOTE_OK, MAX_TEXTO, validarAlvo, validarPorta, validarLink, hostPorta, descreverAcao,
   noAparelho, argsDoComando, teclaValida, SO_LEITURA, SENSIVEIS, rodarAdb, comAlvo,
-  elementosDaTela, acharElemento, formatarTela, deslizeNaDirecao,
+  elementosDaTela, acharElemento, formatarTela, deslizeNaDirecao, appNaFrente, paginaVazia,
 };

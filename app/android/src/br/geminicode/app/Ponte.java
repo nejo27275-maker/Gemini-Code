@@ -101,8 +101,11 @@ final class Ponte {
     }
 
     void ok(int id, Object... pares) {
+        ok(id, json(pares));
+    }
+
+    void ok(int id, JSONObject d) {
         if (id == 0) return;
-        JSONObject d = json(pares);
         try {
             d.put("id", id).put("ok", true);
         } catch (JSONException e) {

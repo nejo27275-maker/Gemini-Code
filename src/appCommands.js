@@ -21,7 +21,7 @@ const USO = [
   '         --todos                       no computador: um ícone para cada página (Design, Voz, Estudo, Xadrez...)',
   '         --sem-mesa                    no computador: só no menu, sem a área de trabalho',
   '         --pasta DIR                   no computador: a pasta em que ele trabalha (sem isso, GeminiCode, na sua pasta)',
-  '     gemini-code app atalho remover    tira os ícones que ele criou no computador',
+  '     gemini-code app atalho remover    tira os ícones que ele criou',
   '     gemini-code app abrir [PÁGINA]    no computador: abre a janela do Gemini Code, sem terminal (é o que o ícone faz)',
   '     gemini-code app desligar          no computador: desliga na hora o que o ícone ligou (sozinho, ele se desliga depois de uma hora sem uso)',
   '     gemini-code app android           como ter o Gemini Code como app no Android (3 jeitos)',
@@ -84,6 +84,26 @@ function criarAtalhos({ home, prefix = process.env.PREFIX } = {}) {
   return { dir, feitos, pulados };
 }
 
+/**
+ * Os atalhos do Termux:Widget que nós criamos (e os desenhos deles, se continuam iguais aos nossos). `tirar`: apaga-os. Um
+ * arquivo da pessoa com o mesmo nome fica. Devolve os nomes.
+ */
+function atalhosDoTermux({ home, tirar = false } = {}) {
+  const dir = path.join(home, '.shortcuts');
+  const icones = path.join(dir, 'icons');
+  const comum = (arq) => { try { return fs.lstatSync(arq).isFile(); } catch { return false; } };
+  const nossos = ATALHOS.filter((a) => { const arq = path.join(dir, a.nome); return comum(arq) && fs.readFileSync(arq, 'utf8').includes(MARCA); });
+  if (!tirar) return nossos.map((a) => a.nome);
+  const { iconeDe } = require('./site/icones');
+  for (const a of nossos) {
+    fs.unlinkSync(path.join(dir, a.nome));
+    const png = path.join(icones, `${a.nome}.png`);
+    if (comum(png) && fs.readFileSync(png).equals(iconeDe(a.icone || 'esfera', 192))) fs.unlinkSync(png);
+  }
+  for (const d of [icones, dir]) { try { fs.rmdirSync(d); } catch { /* há mais coisas da pessoa ali */ } }
+  return nossos.map((a) => a.nome);
+}
+
 /** Liga allow-external-apps no termux.properties (mantém o resto do arquivo). */
 function ligarAppsExternos({ home }) {
   const dir = path.join(home, '.termux');
@@ -127,6 +147,7 @@ function lerOpcoes(args, marcas) {
   return o;
 }
 
+const TIRAR = Object.freeze(['remover', 'tirar', 'apagar']);
 const JEITO_DE_FIXAR = {
   windows: 'Para deixar na barra de tarefas: no Menu Iniciar, botão direito no Gemini Code › Fixar na barra de tarefas.',
   mac: 'Para deixar no Dock: arraste o Gemini Code da pasta Aplicativos da sua conta para lá.',
@@ -134,7 +155,7 @@ const JEITO_DE_FIXAR = {
 /** Os ícones no computador (src/pc/atalhos.js). */
 async function iconesDoComputador(args, { c = require('./computador').preparado(), atalhos = require('./pc/atalhos'), home }) {
   const o = lerOpcoes(args, ['--todos', '--sem-mesa']);
-  if (['remover', 'tirar', 'apagar'].includes(o._[0])) {
+  if (TIRAR.includes(o._[0])) {
     const tirados = await atalhos.remover(c, { casa: home });
     return { linhas: [L(tirados.length ? 'ok' : 'dim', tirados.length ? `Tirei ${tirados.length === 1 ? 'o ícone' : `os ${tirados.length} ícones`} do Gemini Code. Suas conversas e arquivos ficaram como estavam.` : 'Não havia nenhum ícone criado pelo Gemini Code.')], codigo: 0 };
   }
@@ -195,6 +216,11 @@ async function executar(args, deps = {}) {
       }
       case 'atalho': case 'atalhos': {
         if (!termux) return await iconesDoComputador(resto, { ...deps, home });
+        if (TIRAR.includes(resto[0])) {
+          const tirados = atalhosDoTermux({ home, tirar: true });
+          return { linhas: [L(tirados.length ? 'ok' : 'dim', tirados.length ? `Tirei ${tirados.length === 1 ? 'o atalho' : `os ${tirados.length} atalhos`} do Gemini Code. O que já está na tela inicial some quando você tirar o widget de lá.` : 'Não havia nenhum atalho criado pelo Gemini Code.')], codigo: 0 };
+        }
+        if (resto.length) return falha(`não conheço "${resto[0]}". Veja: gemini-code app ajuda`);
         const r = criarAtalhos({ home, prefix: deps.prefix });
         const linhas = [];
         if (r.feitos.length) linhas.push(L('ok', `Atalhos prontos em ${r.dir}: ${r.feitos.map((a) => a.nome).join(', ')}.`));
@@ -244,4 +270,4 @@ async function executar(args, deps = {}) {
   }
 }
 
-module.exports = { executar, criarAtalhos, ligarAppsExternos, paginaDe, ATALHOS, MARCA, USO };
+module.exports = { executar, criarAtalhos, atalhosDoTermux, ligarAppsExternos, paginaDe, ATALHOS, MARCA, USO };
