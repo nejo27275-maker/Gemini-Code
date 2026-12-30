@@ -85,7 +85,7 @@ test('o Stack Overflow: a pergunta que resolve vem antes da que só passou perto
   assert.strictEqual(pedidos.length, 3);
 });
 
-test('o Stack Overflow: sem resposta boa, procura de novo com uma palavra a menos, na etiqueta da linguagem, pelas mais votadas', async () => {
+test('o Stack Overflow: sem resposta boa, procura de novo com uma palavra a menos, pelas mais votadas', async () => {
   // o que aconteceu de verdade: a que exige todas as palavras só achou duas perguntas fracas, sem o AbortController
   const fraca = { items: [{ question_id: 1, title: 'Jest: abort a pending timeout', score: 1, answer_count: 1 }] };
   const respostas = (url) => ({ items: [...url.matchAll(/(\d+)(?=[;/])/g)].map(([, id]) => ({ question_id: Number(id), score: id === '4' ? 610 : 2, body: `<p>resposta da ${id}</p>` })) });
@@ -93,12 +93,20 @@ test('o Stack Overflow: sem resposta boa, procura de novo com uma palavra a meno
     ['title=', { items: [] }], ['/answers', respostas]);
   assert.deepStrictEqual((await S.noStackOverflow(r.buscar, { consulta: 'javascript fetch abort after timeout' })).map((x) => x.uri), ['https://stackoverflow.com/q/4', 'https://stackoverflow.com/q/1']);
   const deNovo = r.pedidos.map((u) => new URL(u).searchParams).filter((q) => q.has('title'));
-  assert.deepStrictEqual(deNovo.map((q) => [q.get('title'), q.get('tagged'), q.get('sort')]), [['abort timeout', 'javascript', 'votes'], ['fetch timeout', 'javascript', 'votes'], ['fetch abort', 'javascript', 'votes']]);
+  // sem exigir a etiqueta da linguagem: a "Fetch API request timeout?" de verdade não tem a "javascript"
+  assert.deepStrictEqual(deNovo.map((q) => [q.get('title'), q.get('tagged'), q.get('sort')]), [['abort timeout', null, 'votes'], ['fetch timeout', null, 'votes'], ['fetch abort', null, 'votes']]);
   assert.deepStrictEqual(r.pedidos.map((u) => new URL(u).pathname).filter((x) => x.endsWith('/answers')), ['/2.3/questions/1/answers', '/2.3/questions/4/answers'], 'as respostas de cada pergunta são lidas uma vez só');
   // em português o site é pequeno: não insiste
   r = rede(['/search/excerpts', { items: [] }], ['/search/advanced', fraca], ['/answers', respostas]);
   await S.noStackOverflow(r.buscar, { consulta: 'cancelar fetch com prazo', emPortugues: true });
   assert.strictEqual(r.pedidos.length, 3);
+});
+
+test('o Stack Overflow: uma pergunta famosa que só cita a linguagem não entra; a etiqueta conta como o nome dela', async () => {
+  const perguntas = [{ question_id: 1, title: 'How is Docker different from a virtual machine?', score: 4000 }, { question_id: 2, title: 'Copying files from Docker container to host', score: 3500 }, { question_id: 3, title: 'cp files out to host', tags: ['docker'], score: 40 }];
+  const respostas = { items: [1, 2, 3].map((id) => ({ question_id: id, score: 100, body: `resposta ${id}` })) };
+  const itens = await S.noStackOverflow(rede(['/search/', { items: perguntas }], ['/answers', respostas]).buscar, { consulta: 'docker copy files host' });
+  assert.deepStrictEqual(itens.map((x) => x.uri), ['https://stackoverflow.com/q/2', 'https://stackoverflow.com/q/3']);
 });
 
 test('o Stack Overflow: uma busca que falha não derruba a outra; as duas fora do ar dão o motivo', async () => {

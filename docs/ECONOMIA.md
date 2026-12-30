@@ -29,7 +29,7 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
   quando um aliado ou a página precisa delas.
 - **O pedido leve (v0.112.0):** as ferramentas grandes e raras (fotos com IA, adb, navegador, print de site, pedir uma chave, workflows)
   só vão no pedido quando o assunto da conversa pede.
-  - Um pedido de código saía com cerca de 36 mil letras de texto fixo; agora sai com cerca de 20 mil.
+  - Um pedido de código saía com cerca de 36 mil letras de texto fixo; agora sai com cerca de 21 mil.
   - Se o agente precisar de uma que não foi, ele a liga sozinho com a `mais_ferramentas`: a lista cresce no fim, uma vez, e o começo
     do pedido continua igual (é o que o cache precisa).
   - O que uma ferramenta devolve também encurtou: o caminho do backup não vai mais em cada edição, e a explicação da sandbox só vai

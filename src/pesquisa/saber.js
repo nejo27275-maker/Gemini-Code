@@ -36,6 +36,7 @@ const ETIQUETAS = Object.freeze({
   postgres: 'postgresql', postgresql: 'postgresql', mongodb: 'mongodb', docker: 'docker', bash: 'bash', git: 'git', django: 'django', pandas: 'pandas', android: 'android',
 });
 const MUITOS_VOTOS = 10;
+const VOTOS_DE_SOBRA = 50;
 /** As buscas com uma palavra a menos ("fetch timeout" sem "abort"): a pergunta certa raramente tem no título todas as da pessoa. */
 function comUmaAMenos(palavras) {
   const p = palavras.slice(0, 4);
@@ -51,9 +52,9 @@ async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos 
   const pedir = (caminho, campos) => json(buscar, comBusca(STACK, `/2.3${caminho}`, { site, order: 'desc', ...campos }));
   const palavras = palavrasDe(consulta);
   const doAssunto = palavras.filter((p) => !(p in ETIQUETAS));
-  const etiqueta = ETIQUETAS[palavras.find((p) => p in ETIQUETAS) || ''] || '';
-  const noTitulo = (titulo) => palavras.filter((p) => pontos([p], titulo, '') > 0).length;
-  const melhores = new Map(); // a pergunta -> { id, titulo, vale, respostas }
+  /** Quantas palavras do assunto a pergunta tem, no título ou (a linguagem) na etiqueta. */
+  const doTema = (x, titulo) => palavras.filter((p) => pontos([p], titulo, '') > 0 || (p in ETIQUETAS && Array.isArray(x.tags) && x.tags.includes(ETIQUETAS[p]))).length;
+  const melhores = new Map(); // a pergunta -> { id, titulo, tema, vale, respostas }
   const juntar = (listas) => {
     for (const l of listas) {
       if (l.status === 'rejected') continue;
@@ -61,10 +62,11 @@ async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos 
         const titulo = linha(semEntidades(comoTexto(x.title)), 160);
         if (!Number.isSafeInteger(x.question_id) || x.question_id <= 0 || !titulo || votosDe(x) < 0 || x.answer_count === 0) return;
         // cada palavra do assunto no título vale mais do que dobrar os votos: uma pergunta famosa de outro assunto não passa na frente
-        const vale = Math.log2(1 + votosDe(x)) + 2 * noTitulo(titulo) - i / 2 + (melhores.has(x.question_id) ? 1 : 0);
+        const tema = doTema(x, titulo);
+        const vale = Math.log2(1 + votosDe(x)) + 2 * tema - i / 2 + (melhores.has(x.question_id) ? 1 : 0);
         const antes = melhores.get(x.question_id);
-        if (!antes) melhores.set(x.question_id, { id: x.question_id, titulo, vale, respostas: null });
-        else if (vale > antes.vale) antes.vale = vale;
+        if (!antes) melhores.set(x.question_id, { id: x.question_id, titulo, tema, vale, respostas: null });
+        else Object.assign(antes, { vale: Math.max(vale, antes.vale), tema: Math.max(tema, antes.tema) });
       });
     }
   };
@@ -77,19 +79,21 @@ async function noStackOverflow(buscar, { consulta, emPortugues = false, quantos 
     for (const p of faltam) p.respostas = respostas.filter((x) => x.question_id === p.id && votosDe(x) >= 0).sort((a, b) => votosDe(b) - votosDe(a));
   };
   const votosDaMelhor = (p) => (p.respostas && p.respostas.length ? votosDe(p.respostas[0]) : -1);
-  const prontas = () => [...melhores.values()].filter((p) => votosDaMelhor(p) >= 0)
+  // só as que falam de pelo menos metade do assunto: uma famosa que só cita a linguagem ("O que é o Docker?") não responde nada
+  const prontas = () => [...melhores.values()].filter((p) => votosDaMelhor(p) >= 0 && p.tema * 2 >= palavras.length)
     .map((p) => ({ ...p, vale: p.vale + 1.5 * Math.log2(1 + votosDaMelhor(p)) })).sort((a, b) => b.vale - a.vale);
 
-  // a busca dos trechos olha também dentro das respostas; a avançada, as perguntas com todas as palavras
+  // a busca dos trechos olha também dentro das respostas; a avançada, as perguntas com todas as palavras (em português, sem o "como", "um", "por"...)
   const listas = await Promise.allSettled([
-    pedir('/search/excerpts', { sort: 'relevance', q: consulta, pagesize: '15' }), pedir('/search/advanced', { sort: 'relevance', q: consulta, answers: '1', pagesize: '12' }),
+    pedir('/search/excerpts', { sort: 'relevance', q: consulta, pagesize: '15' }),
+    pedir('/search/advanced', { sort: 'relevance', q: emPortugues && palavras.length ? palavras.join(' ') : consulta, answers: '1', pagesize: '12' }),
   ]);
   if (listas.every((l) => l.status === 'rejected')) throw listas[0].reason;
   juntar(listas);
   await lerRespostas();
   let achadas = prontas();
-  if (!emPortugues && doAssunto.length >= 2 && !achadas.some((p) => votosDaMelhor(p) >= MUITOS_VOTOS && noTitulo(p.titulo) >= 2)) {
-    juntar(await Promise.allSettled(comUmaAMenos(doAssunto).map((p) => pedir('/search/advanced', { sort: 'votes', title: p.join(' '), ...(etiqueta ? { tagged: etiqueta } : {}), answers: '1', pagesize: '4' }))));
+  if (!emPortugues && doAssunto.length >= 2 && !achadas.some((p) => votosDaMelhor(p) >= VOTOS_DE_SOBRA)) {
+    juntar(await Promise.allSettled(comUmaAMenos(doAssunto).map((p) => pedir('/search/advanced', { sort: 'votes', title: p.join(' '), answers: '1', pagesize: '4' }))));
     await lerRespostas().catch(() => {}); // (o que já veio vale)
     achadas = prontas();
   }

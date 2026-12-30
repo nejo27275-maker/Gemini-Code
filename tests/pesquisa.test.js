@@ -127,6 +127,36 @@ test('um tropeço passageiro da fonte ganha mais uma tentativa; uma recusa e o "
   assert.match((await tentar(429, 9)).falhas, /pediu para esperar um pouco/);
 });
 
+test('uma fonte que trava: a segunda tentativa sai ao lado da primeira, e vale a que chegar antes', async () => {
+  const sinais = [];
+  // cada tentativa: [quando responde (ms), o que responde]
+  const correr = async (tentativas, o = {}) => {
+    const pedidos = [];
+    const buscar = P.comOutraTentativa((url, opcoes) => {
+      const [ms, v] = tentativas[pedidos.length] || [0, 'uma terceira'];
+      pedidos.push(opcoes.prazoMs);
+      sinais.push(opcoes.signal);
+      return new Promise((ok, nao) => { setTimeout(() => (v instanceof Error ? nao(v) : ok(v)), ms); });
+    }, { esperaMs: 10, demoraMs: 60 });
+    const comecou = Date.now();
+    let r;
+    try { r = await buscar('u', { prazoMs: 2000, ...o }); } catch (e) { r = `erro: ${e.message}`; }
+    return { r, n: pedidos.length, ms: Date.now() - comecou, pedidos };
+  };
+  const demorou = new Error('demorou demais');
+  let x = await correr([[1500, 'a que travou'], [20, 'a segunda']]);
+  assert.deepStrictEqual([x.r, x.n], ['a segunda', 2]);
+  assert.ok(x.ms < 700, `${x.ms} ms`);
+  assert.ok(x.pedidos[1] < x.pedidos[0], 'a segunda só tem o que sobrou do prazo');
+  assert.strictEqual(sinais[0].aborted, true, 'a que travou é cancelada, em vez de segurar a conexão');
+  assert.deepStrictEqual((({ r, n }) => [r, n])(await correr([[150, 'só era lenta'], [900, 'a segunda']])), ['só era lenta', 2], 'a primeira ainda vale');
+  assert.deepStrictEqual((({ r, n }) => [r, n])(await correr([[5, 'na hora']])), ['na hora', 1], 'quem responde rápido recebe um pedido só');
+  assert.deepStrictEqual((({ r, n }) => [r, n])(await correr([[100, demorou], [120, 'a segunda salva']])), ['a segunda salva', 2], 'uma que falha não derruba a que ainda anda');
+  assert.deepStrictEqual((({ r, n }) => [r, n])(await correr([[100, demorou], [100, demorou]])), ['erro: demorou demais', 2], 'duas no máximo');
+  assert.deepStrictEqual((({ r, n }) => [r, n])(await correr([[5, P.erroHttp(429)]])), ['erro: pediu para esperar um pouco (muitas buscas seguidas)', 1]);
+  assert.deepStrictEqual((({ r, n }) => [r, n])(await correr([[90, demorou]], { prazoMs: 300 })), ['erro: demorou demais', 1], 'sem prazo de sobra, não insiste');
+});
+
 test('uma fonte fora do ar não atrapalha as outras, e o que a fonte certa não acha vai para as gerais', async () => {
   const { buscar } = rede(['pt.wikipedia.org', WIKI], ['en.wikipedia.org', new Error('demorou demais')]);
   const r = await P.pesquisarAberto({ consulta: 'cotação da batata', tipo: 'cotacao' }, { buscar, agora: AGORA });

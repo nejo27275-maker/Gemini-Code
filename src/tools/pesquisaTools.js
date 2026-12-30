@@ -163,7 +163,7 @@ function criarExecute(deps = {}) {
     try {
       return await Rs.responder(args, {
         coleta, autorizar, agora: d.agora(), parado: () => ctrl.signal.aborted,
-        buscar: (u, o = {}) => d.buscar(u, { ...o, prazoMs: Math.min(o.prazoMs || P.LIMITES.prazoMs, teto), signal: ctrl.signal }),
+        buscar: (u, o = {}) => d.buscar(u, { ...o, prazoMs: Math.min(o.prazoMs || P.LIMITES.prazoMs, teto), signal: o.signal ? AbortSignal.any([ctrl.signal, o.signal]) : ctrl.signal }),
         // um convidado nunca gasta a chave do dono
         google: modo === 'on' && d.papel() !== 'guest' ? (consulta) => noGoogle(consulta, { cfg, signal: ctrl.signal, d }) : null,
         temSegredo: (t) => require('../site/publico/segredos-nucleo').acharSegredos(t).length > 0 || require('../cofre').mascararSaida(t) !== t,

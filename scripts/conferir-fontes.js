@@ -8,7 +8,6 @@ const P = require('../src/pesquisa');
 const N = require('../src/pesquisa/noticias');
 const M = require('../src/pesquisa/numeros');
 const S = require('../src/pesquisa/saber');
-const { palavrasDe } = require('../src/pesquisa/palavras');
 const C = require('../src/pesquisa/clima');
 const { json } = require('../src/pesquisa/texto');
 const { antesDaIA } = require('../src/pesquisa/antes');
@@ -50,7 +49,7 @@ const CASOS = [
 const LUGARES = [
   ['Santa Cruz, RN', /^Santa Cruz, Rio Grande do Norte, .*America\/Fortaleza/], ['Londrina', /^Londrina, Paraná/], ['Santa Maria', /^Santa Maria, Rio Grande do Sul/], ['Juiz de Fora', /^Juiz de Fora, Minas Gerais/],
   ['Paris, Texas', /^Paris, Texas, .*America\/Chicago/], ['Colombo', /^Colombo, Paraná/], ['Sri Lanka', /Sri Lanka, .*Asia\/Colombo/], ['Zâmbia', /Zâmbia, .*Africa\//], ['Porto Seguro', /^Porto Seguro, Bahia/],
-  ['São José', /^São José, Santa Catarina/], ['Campinas, RJ', /^Campinas, São Paulo/], ['Nova Iorque, MA', /^Nova Iorque, Maranhão/], ['Valência, Espanha', /^Val[êe]ncia, .*Espanha/], ['Xique-Xique', /^Xique-Xique, Bahia/],
+  ['São José', /^São José, Santa Catarina/], ['Campinas, RJ', /^Campinas, Rio de Janeiro/], ['Nova Iorque, MA', /^Nova Iorque, Maranhão/], ['Valência, Espanha', /^Val[êe]ncia, .*Espanha/], ['Xique-Xique', /^Xique-Xique, Bahia/],
 ];
 // perguntas de código como a IA as escreve em inglês: a melhor resposta tem que ter votos e falar do assunto
 const DE_CODIGO = [
@@ -131,7 +130,6 @@ async function aceitaNavegador(nome, url) {
   console.log('\nE em português:');
   for (const frase of ['como ler um arquivo linha por linha em python', 'como centralizar uma div com css', 'converter string para int em java']) {
     for (const x of await S.noStackOverflow(buscar, { consulta: frase, emPortugues: true, quantos: 2 }).catch((e) => [{ titulo: e.message, trecho: '' }])) console.log(`  ${frase} -> "${x.titulo}" ${x.trecho.split('\n')[0]}`);
-    for (const x of await S.noStackOverflow(buscar, { consulta: palavrasDe(frase).join(' '), emPortugues: true, quantos: 2 }).catch((e) => [{ titulo: e.message, trecho: '' }])) console.log(`    só as palavras (${palavrasDe(frase).join(' ')}) -> "${x.titulo}" ${x.trecho.split('\n')[0]}`);
     await pausa(300);
   }
 

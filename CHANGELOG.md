@@ -15,6 +15,7 @@
 
 - **O que é de hoje:** dólar e outras moedas, Selic e inflação, bitcoin, o tempo e a hora em qualquer cidade, a última versão de um programa,
   um CEP, notícias, e dúvidas de código no Stack Overflow. São fontes abertas, sem chave e sem custo.
+- **Cidades do jeito que você fala:** Nova York, Rio, BH, Floripa, SP, Japão. A hora das mais conhecidas sai do relógio do aparelho, sem internet.
 - **O resto vai ao Google** quando a sua chave do Gemini tem a pesquisa; sem ela, à Wikipédia, ao IBGE e à Agência Brasil.
 - **Uma pergunta, um pedido:** "quanto está o dólar?" é reconhecida no aparelho, e o dado vai junto da mensagem. A IA responde de
   primeira, em vez de gastar um pedido só para pedir a busca.
@@ -43,7 +44,7 @@
 - **Roda os testes certos de dentro de uma subpasta,** e abrir uma pasta como se fosse um arquivo mostra o que há nela.
 - **Sabe a data de hoje, a pasta de trabalho e o mapa do projeto** desde o começo da conversa.
 
-**Mais leve:** um pedido de código saía com umas 36 mil letras de texto fixo; agora são umas 20 mil. As ferramentas grandes e raras só vão
+**Mais leve:** um pedido de código saía com umas 36 mil letras de texto fixo; agora são umas 21 mil. As ferramentas grandes e raras só vão
 quando o assunto pede, ou quando a IA precisa delas. `gemini-code config set-pedido completo` volta ao jeito de antes.
 
 **Medir de verdade:** `evals/comparar.js` compara duas versões do gemini-code com o mesmo modelo aberto e na mesma máquina, sem chave nem
