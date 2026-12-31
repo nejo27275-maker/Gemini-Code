@@ -169,7 +169,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 /* ---- v0.115.0: a escolha do tema (claro, o do aparelho, escuro) ---- */
 :root:where([data-tema="claro"]) { color-scheme: light; }
 :root:where([data-tema="escuro"]) { color-scheme: dark; }
-.escolha-tema { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; max-width: 420px; min-width: 0; margin: 4px 0; padding: 4px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); }
+.escolha-tema { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 4px; max-width: 420px; min-width: 0; margin: 4px 0; padding: 4px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); }
 .escolha-tema legend { float: left; grid-column: 1 / -1; width: 100%; padding: 4px 8px 2px; font-size: 13px; font-weight: 600; color: var(--texto-2); }
 .escolha-tema label { position: relative; display: block; cursor: pointer; }
 .escolha-tema input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -328,7 +328,7 @@ svg.raio { display: inline-block; width: 1em; height: 1em; margin-right: 4px; ve
 /* ---- os botões do cartão de uma foto, de um vídeo ou de um áudio (G.cartaoMidia) ---- */
 .midia-acoes svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .midia-acoes.midia-acoes > * { gap: 6px; padding: 4px 8px; white-space: nowrap; }
-@media (max-width: 374px) { .midia-acoes.midia-acoes > * { padding: 4px 6px; } }
+@media (max-width: 400px) { .midia-acoes.midia-acoes > * { padding: 4px 6px; } }
 @media (max-width: 349px) { .midia-acoes svg { display: none; } } /* os três cabem numa linha só com o nome */
 .midia-amplia { cursor: zoom-in; }
 

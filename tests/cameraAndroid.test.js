@@ -25,7 +25,7 @@ function emJava(classes, corpo) {
     assert.equal(compilar.status, 0, compilar.stderr || compilar.stdout);
     const rodar = spawnSync('java', ['-Dfile.encoding=UTF-8', '-cp', temp, 'br.geminicode.app.Prova'], { encoding: 'utf8' });
     assert.equal(rodar.status, 0, rodar.stderr || rodar.stdout);
-    return rodar.stdout.trim().split('\n');
+    return rodar.stdout.trim().split(/\r?\n/); // (o println do Java no Windows termina a linha com \r\n)
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

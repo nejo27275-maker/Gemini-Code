@@ -758,7 +758,7 @@ test('v0.109.0: o topo do chat é o do app 0.107.0 (modo, quem responde e tamanh
   }
   for (const v of ['curta', 'normal', 'completa']) assert.ok(topo.includes(`<option value="${v}"`), v);
   assert.match(css, /@media \(max-width: 420px\) \{[^\n]*\.logo \{ display: none; \}/, 'no celular estreito o nome cabe inteiro');
-  assert.match(css, /\.lateral-funcoes-links \{ grid-template-columns: repeat\(2/, 'as duas colunas são da lista');
+  assert.match(css, /\.lateral-funcoes-links \{ grid-template-columns: repeat\(auto-fit, /, 'as duas colunas são da lista (uma só quando a letra é enorme; tests/visualNavegador.test.js conta)');
   assert.doesNotMatch(css, /\.lateral-rodape \{ grid-template-columns/, 'e não do menu inteiro (o título ficava do lado)');
 });
 

@@ -161,7 +161,7 @@ test('chat: com poucas conversas as Funções já vêm abertas na gaveta; quem f
   const aberta = () => js('document.getElementById("menu-funcoes").open');
   await clicar(js, '#btn-conversas');
   await ses.esperar('document.getElementById("btn-conversas").getAttribute("aria-expanded") === "true"');
-  assert.equal(await aberta(), true);
+  await ses.esperar('document.getElementById("menu-funcoes").open'); // quando a lista de conversas chega
   await clicar(js, '#menu-funcoes summary');
   assert.equal(await aberta(), false);
   await ses.tecla('Escape');
@@ -178,6 +178,7 @@ function gaveta() {
   const nomes = [...document.querySelectorAll('.lateral-funcoes .link-lateral span:not(.ladrilho), .escolha-tema label > span')].filter((e) => e.checkVisibility());
   return {
     quebrados: nomes.filter((e) => linhas(e) > e.textContent.trim().split(/\s+/).length || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()),
+    colunas: new Set([...document.querySelectorAll('.lateral-funcoes-links .link-lateral')].filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().left))).size,
     nomes: nomes.length, lista: Math.round(document.getElementById('lista-conversas').getBoundingClientRect().height),
     largura: document.documentElement.scrollWidth > document.documentElement.clientWidth,
   };
@@ -196,6 +197,7 @@ test('a gaveta (v0.115.0): Funções e Ajustes, um aberto por vez; nenhum nome q
       assert.deepEqual(await abertos(), menu === 'menu-funcoes' ? [true, false] : [false, true], `${l}: abrir um fecha o outro`);
       const g = await naPagina(js, gaveta);
       assert.deepEqual([g.quebrados, g.largura], [[], false], `${menu} com ${l} px`);
+      if (menu === 'menu-funcoes') assert.equal(g.colunas, 2, `com ${l} px`);
       assert.ok(g.nomes >= (menu === 'menu-funcoes' ? 18 : 5), `${menu} com ${l} px: ${g.nomes} nomes na tela`);
     }
   }

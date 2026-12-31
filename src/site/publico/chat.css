@@ -95,11 +95,11 @@ svg { display: block; }
 .lateral-funcoes[open] .lateral-funcoes-titulo svg { transform: rotate(180deg); }
 /* v0.115.0: em duas colunas também no computador, cada uma com o seu ladrilho (como na tela de começo). A altura deixa
    sempre lugar para umas três conversas em cima: numa tela alta cabem todas de uma vez; numa baixa, a lista rola */
-.lateral-funcoes-links { grid-template-columns: repeat(2, minmax(0, 1fr)); display: grid; gap: 0 4px; max-height: clamp(150px, 100dvh - 376px, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.lateral-funcoes-links { grid-template-columns: repeat(auto-fit, minmax(min(100%, 36px + 5.4em), 1fr)); display: grid; gap: 0 4px; max-height: clamp(150px, 100dvh - 376px, 520px); overflow-y: auto; overscroll-behavior: contain; }
 .lateral-ajustes { display: grid; gap: 2px; max-height: clamp(150px, 100dvh - 376px, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
 .lateral-ajustes .escolha-tema { max-width: none; margin: 2px 2px 6px; }
 .lateral-ajustes .escolha-tema label > span { font-size: 12.5px; }
-.lateral-funcoes .link-lateral { min-width: 0; gap: 7px; padding: 4px; font-size: 13px; line-height: 1.25; }
+.lateral-funcoes .link-lateral { min-width: 0; gap: 6px; padding: 4px 3px; font-size: 13px; line-height: 1.25; }
 .lateral-funcoes .link-lateral span { overflow-wrap: anywhere; } /* v0.110.0: o nome inteiro, em duas linhas se precisar */
 .lateral-funcoes .link-lateral svg { flex: 0 0 auto; width: 28px; height: 28px; padding: 5px; border-radius: 9px; background: var(--superficie); box-shadow: 0 0 0 1px var(--borda); }
 .lateral-funcoes .link-lateral:hover svg { background: var(--acento) var(--marca); box-shadow: none; color: var(--acento-texto); }
@@ -141,7 +141,7 @@ button.link-lateral:hover { background: var(--superficie); }
   .lateral-funcoes .link-lateral { gap: 8px; font-size: 14.5px; }
   .lateral-funcoes .link-lateral svg { width: 34px; height: 34px; padding: 7px; border-radius: 10px; }
 }
-@media (max-width: 340px) { .lateral-funcoes .link-lateral { gap: 6px; font-size: 13.5px; } .lateral-funcoes .link-lateral svg { width: 30px; height: 30px; padding: 6px; } }
+@media (max-width: 340px) { .lateral-funcoes .link-lateral { gap: 5px; padding: 4px 2px; font-size: 13.5px; } .lateral-funcoes .link-lateral svg { width: 28px; height: 28px; padding: 5px; } }
 @media (prefers-reduced-motion: reduce) { .lateral { transition: none; } }
 
 /* ---- topo ---- */
