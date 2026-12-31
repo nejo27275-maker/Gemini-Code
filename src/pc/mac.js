@@ -5,9 +5,11 @@
 // teclado e janelas; e Gravação de Tela, para o print e o vídeo.
 'use strict';
 
+const path = require('path');
 const { osa, osaArg, jxa } = require('./sistema');
 const { quemLigar } = require('./comum');
 
+const espera = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const inteiro = (n) => { if (!Number.isInteger(n)) throw new Error('número inválido.'); return n; };
 const compacto = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
 const script = (s, argv) => jxa(compacto(s), argv);
@@ -357,7 +359,15 @@ const lado = Object.freeze({
   copiar: (c, texto) => fazer(c, copiar(texto), { env: { ...c.env, LC_CTYPE: 'UTF-8' } }), // sem o idioma, o pbcopy troca os acentos
   lerCopiado: async (c, max) => ((await ler(c, copiadoEhSenha())) === 'true' ? null : (await c.exigir(lerCopiado(), { env: { ...c.env, LC_CTYPE: 'UTF-8' }, maxSaida: max * 4 })).slice(0, max)),
   notificar: (c, titulo, texto) => fazer(c, notificar(titulo, texto)),
-  papelDeParede: (c, arquivo) => fazer(c, papelDeParede(arquivo)),
+  // o Mac aceita o pedido e troca no tempo dele: enquanto ele diz que a imagem é outra, espera (até uns 10 s)
+  async papelDeParede(c, arquivo) {
+    await fazer(c, papelDeParede(arquivo));
+    for (let i = 0; i < 20; i++) {
+      const agora = String(await ler(c, lerPapelDeParede()).catch(() => ''));
+      if (!agora || path.basename(agora).normalize() === path.basename(arquivo).normalize()) return;
+      await espera(500);
+    }
+  },
   lerPapelDeParede: (c) => ler(c, lerPapelDeParede()),
   tema: (c, escuro) => fazer(c, tema(escuro)),
   lerTema: async (c) => ((await ler(c, lerTema())) === 'true' ? 'escuro' : 'claro'),

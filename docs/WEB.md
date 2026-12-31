@@ -95,8 +95,10 @@ nunca recebe a chave da IA nem as conversas: veja `docs/WEB-BACKEND.md`.
 - **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
   motor, o estúdio, o treino, o design e a Bíblia (depois de guardada) abrem e funcionam. Só a IA precisa da internet.
 - **Abre na hora (v0.107.0):** da segunda visita em diante, a página abre da cópia do aparelho, sem esperar a rede. Uma
-  versão nova do site é baixada em segundo plano (só o que mudou), e a página avisa: "Uma versão nova do site está
-  pronta", com o botão **Atualizar**. Uma página aberta fica com os arquivos da versão dela até você atualizar.
+  versão nova do site é baixada em segundo plano (só o que mudou).
+- **E já na versão nova (v0.116.0):** se você só abriu o site, ou voltou a ele depois de um tempo, ele troca sozinho assim
+  que a versão nova chega: uns segundos numa rede de celular. Com a página em uso, ele não mexe em nada: avisa "Uma versão
+  nova do site está pronta", com o botão **Atualizar**. O que você escreveu na caixa do chat continua lá.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
 - **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos

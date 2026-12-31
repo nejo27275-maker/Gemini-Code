@@ -359,6 +359,7 @@ function primeiraVisitaDoChat(nome, html) {
   let h = trocarUmaVez(html, '<section id="vazio" class="vazio espera"', '<section id="vazio" class="vazio espera" data-visita', nome);
   h = trocarUmaVez(h, '<div class="sugestoes">', '<div class="sugestoes" hidden>', nome);
   h = trocarUmaVez(h, '<span id="quem-nome">…</span>', '<span id="quem-nome" class="espera" data-visita>Gemini</span>', nome); // (quem responde a quem ainda não escolheu nada)
+  h = trocarUmaVez(h, ' aria-label="Quem responde">', ' aria-label="Quem responde: Gemini">', nome); // (o nome para o leitor de tela diz o que está escrito)
   h = trocarUmaVez(h, '<div id="vazio-chave" class="vazio-chave" hidden></div>', `<div id="vazio-chave" class="vazio-chave"><div class="msg msg-chave">${CARTAO_DA_CHAVE}</div></div>`, nome);
   h = trocarUmaVez(h, '>Ou vá direto para</h3>', '>Já funciona, mesmo sem a chave</h3>', nome);
   return h.replace(/<li data-quando="(chave|sem-chave)"([^>]*)>/g, (_, quando, resto) => {

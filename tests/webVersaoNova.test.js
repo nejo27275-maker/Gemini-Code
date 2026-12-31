@@ -4,6 +4,8 @@
 //   - uma versão nova é baixada em segundo plano (só o que mudou), e a página aberta avisa e continua inteira na dela:
 //     os arquivos que ela ainda não tinha pedido (o motor do xadrez, num Web Worker) vêm da versão dela;
 //   - "Atualizar" abre a versão nova inteira, com o que a pessoa estava escrevendo no lugar;
+//   - v0.116.0: quem só abriu o site depois de uma atualização já fica na versão nova, sozinho e uma vez só, com o rascunho; e
+//     também quem volta à página depois de um tempo. Nunca com a página em uso, nem com um arquivo por mandar;
 //   - a rede cai no meio do download: a versão de antes continua valendo, e a próxima visita baixa só o que faltou;
 //   - sem internet, tudo abre.
 const fs = require('fs');
@@ -97,7 +99,8 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
   falhas.clear();
   pedidos.length = 0;
   await ses.abrir(`${base}/chat`);
-  await ses.js(`(() => { const c = document.getElementById('texto'); c.focus(); c.value = 'um texto pela metade'; c.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await ses.js(`document.getElementById('texto').focus(); true`);
+  await nav.enviar('Input.insertText', { text: 'um texto pela metade' }); // como o teclado do celular: a página está em uso
   await ses.esperar('Boolean(document.querySelector(".aviso-versao"))', 60000);
   assert.deepEqual(semSw(), ['/comum.js']);
   assert.deepEqual(await ses.js(aviso), { papel: 'status', texto: 'Uma versão nova do site está pronta.', botoes: ['Atualizar', '✕'] });
@@ -120,10 +123,83 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
   assert.equal(await ses.js(aviso), null);
   assert.deepEqual(semSw(), []);
 
-  // 6) sem internet: as páginas abrem da versão B
+  // 6) v0.116.0: publicaram a C, e a pessoa só abre o site: ele abre na hora com a cópia e já passa para a C, sozinho e uma vez só
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: `if (window === top) sessionStorage.setItem('__vezes', String(Number(sessionStorage.getItem('__vezes') || 0) + 1));` });
+  const vezes = async () => Number(await ses.js(`sessionStorage.getItem('__vezes')`));
+  const passouUmMinuto = `sessionStorage.removeItem('gc-trocou-de-versao'); true`;
+  publicar(versao('C'));
+  pedidos.length = 0;
+  let quando = Date.now();
+  await ses.abrir(`${base}/chat`);
+  await ses.esperar(`window.__chat === 'C'`, 30000);
+  t.diagnostic(`da página pedida até a versão nova na tela: ${Date.now() - quando} ms`);
+  await ses.esperar(`document.getElementById('texto').value === 'um texto pela metade'`, 10000); // o rascunho veio junto
+  await A.dormir(1200);
+  assert.equal(await vezes(), 2, 'a que abriu e a troca, mais nenhuma');
+  assert.deepEqual(await ses.js(DA_PAGINA), { html: 'C', comum: 'C', chat: 'C' });
+  assert.equal(await ses.js(aviso), null, 'sem faixa: já é a nova');
+  assert.deepEqual([...new Set(semSw())].sort(), MUDARAM, 'só baixa o que mudou');
+
+  // 7) menos de um minuto depois, outra: ela só oferece (nunca um vai e volta)
+  publicar(versao('D'));
+  await ses.abrir(`${base}/chat`);
+  await ses.esperar('Boolean(document.querySelector(".aviso-versao"))', 60000);
+  assert.equal((await ses.js(DA_PAGINA)).chat, 'C');
+
+  // 8) a página em uso não troca debaixo do dedo; quem volta depois de um tempo encontra a nova, com a conversa e o rascunho
+  await ses.js(passouUmMinuto);
+  await ses.abrir(`${base}/chat`);
+  assert.equal((await ses.js(DA_PAGINA)).chat, 'D');
+  const FORA = `Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); true`;
+  const VOLTA = (minutos) => `(() => { const era = Date.now.bind(Date); Date.now = () => era() + ${minutos} * 60000; delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); return true; })()`;
+  await ses.js(`document.getElementById('texto').focus(); true`);
+  await nav.enviar('Input.insertText', { text: '!' });
+  // (o navegador também confere por conta própria, um pouco depois de abrir uma página: espera essa passar)
+  for (let quieto = 0; quieto < 25; quieto = pedidos.length ? 0 : quieto + 1) { pedidos.length = 0; await A.dormir(100); }
+  publicar(versao('E'));
+  await ses.js(FORA);
+  await ses.js(VOLTA(1));
+  await A.dormir(1500);
+  assert.deepEqual(pedidos, [], 'saiu e voltou logo: nem confere');
+  await ses.js(FORA);
+  await ses.js(VOLTA(20));
+  await ses.esperar(`window.__chat === 'E'`, 30000);
+  await ses.esperar(`document.getElementById('texto').value.replace('!', '') === 'um texto pela metade'`, 10000);
+  assert.equal(await ses.js(aviso), null);
+
+  // 9) com um arquivo por mandar, a volta não recarrega: a faixa oferece, e o arquivo continua lá
+  await ses.js(passouUmMinuto);
+  const arquivo = path.join(HOME, 'lista.txt');
+  fs.writeFileSync(arquivo, 'pão, leite e ovos\n');
+  const { root } = await nav.enviar('DOM.getDocument', {});
+  const { nodeId } = await nav.enviar('DOM.querySelector', { nodeId: root.nodeId, selector: '#arquivo' });
+  await nav.enviar('DOM.setFileInputFiles', { nodeId, files: [arquivo] });
+  await ses.esperar(`Boolean(document.querySelector('.anexo[data-estado=pronto]'))`, 30000);
+  publicar(versao('F'));
+  await ses.js(FORA);
+  await ses.js(VOLTA(60));
+  await ses.esperar('Boolean(document.querySelector(".aviso-versao"))', 60000);
+  assert.deepEqual(await ses.js(`[window.__chat, document.querySelectorAll('.anexo').length]`), ['E', 1]);
+
+  // 10) uma página que não diz quando pode: tocada, nunca troca sozinha; só aberta, troca
+  publicar(versao('G'));
+  await ses.abrir(`${base}/xadrez`);
+  await ses.js(passouUmMinuto);
+  await nav.enviar('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+  await ses.esperar('Boolean(document.querySelector(".aviso-versao"))', 60000);
+  assert.equal((await ses.js(DA_PAGINA)).html, 'F');
+  await ses.js(FORA);
+  await ses.js(VOLTA(60));
+  await A.dormir(800);
+  assert.equal((await ses.js(DA_PAGINA)).html, 'F', 'uma partida aberta não some quando a pessoa volta');
+  publicar(versao('H'));
+  await ses.abrir(`${base}/xadrez`);
+  await ses.esperar(`document.querySelector('meta[name=versao]').content === 'H'`, 30000);
+
+  // 11) sem internet: as páginas abrem da última versão
   await new Promise((ok) => { servidor.close(() => ok()); servidor.closeAllConnections(); });
   await ses.abrir(`${base}/xadrez`);
-  assert.equal((await ses.js(DA_PAGINA)).html, 'B');
+  assert.equal((await ses.js(DA_PAGINA)).html, 'H');
   await ses.abrir(`${base}/estudo`);
   assert.match(await ses.js('document.title'), /[Ee]stud/);
 });

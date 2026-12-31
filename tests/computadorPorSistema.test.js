@@ -325,6 +325,19 @@ test('Linux: papel de parede e tema do jeito de cada ambiente; quando o ambiente
   await assert.rejects(linhasDe('GNOME', 'tema', true, { responder: () => "'default'" }), /o ambiente não guardou essa mudança/, 'sem o dconf, o gsettings diz que gravou e não grava');
 });
 
+test('v0.116.0: no Mac, o papel de parede só está trocado quando o próprio Mac diz que é essa a imagem', async () => {
+  const foto = path.join(HOME, 'praia ção.png');
+  const leituras = ['/System/Library/CoreServices/DefaultDesktop.heic', '/System/Library/CoreServices/DefaultDesktop.heic', foto.normalize('NFD')];
+  const m = sistemaFalso('darwin', { responder: (p) => (/get picture/.test(p.linha) ? leituras.shift() : '') });
+  await m.c.fazer('papelDeParede', foto);
+  assert.equal(leituras.length, 0, 'esperou as duas respostas com a imagem de antes');
+  assert.equal(m.feitos.filter((p) => /set picture/.test(p.linha)).length, 1, 'pediu uma vez só');
+  // sem saber ler qual é, não segura ninguém
+  const calado = sistemaFalso('darwin', { responder: () => '' });
+  await calado.c.fazer('papelDeParede', foto);
+  assert.equal(calado.feitos.length, 2);
+});
+
 test('Linux: Wi-Fi e Bluetooth pelo programa de cada um, ou pelo rfkill', async () => {
   let wifi = 'enabled';
   const n = sistemaFalso('linux', { ...X11, responder: (p) => { if (p.linha === 'nmcli radio wifi off') wifi = 'disabled'; if (p.linha === 'bluetoothctl show') return '\tPowered: yes'; return p.linha === 'nmcli radio wifi' ? wifi : ''; } });

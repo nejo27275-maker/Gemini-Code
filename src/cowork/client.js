@@ -118,7 +118,7 @@ function connect(ip, port, token) {
   canalSeguro.validarToken(token); // erro claro antes de abrir a rede
   // Carrega a dependência de rede somente ao conectar; a lógica de mensagens
   // permanece utilizável em testes offline e em instalações sem Cowork.
-  // v0.85.0: um ws com a falha GHSA-37g9-w4hg-h9qr também não serve (src/cowork/transporte.js).
+  // v0.85.0: um ws com falha conhecida também não serve (WS_MINIMO, src/cowork/transporte.js).
   const WebSocket = require('./transporte').carregarWs('cliente');
   const ws = new WebSocket(url, { maxPayload: MAX_PAYLOAD_BYTES, perMessageDeflate: false, handshakeTimeout: 10000 });
   const conn = criarConexaoCliente({

@@ -202,7 +202,7 @@ function criarConexao({ token, enviar, fechar, ip = 'desconhecido', falhas = nul
 function startServer(port, { host, runOnceFn = runOnce, log = console.log } = {}) {
   // Verifica a dependência de transporte antes de criar configurações ou tokens.
   // Assim, uma instalação incompleta não deixa arquivos laterais ao falhar.
-  // v0.85.0: e recusa um ws com a falha GHSA-37g9-w4hg-h9qr (src/cowork/transporte.js), dizendo o comando.
+  // v0.85.0: e recusa um ws com falha conhecida (WS_MINIMO, src/cowork/transporte.js), dizendo o comando.
   const WebSocket = carregarWs('servidor');
 
   const cfg = loadConfig();

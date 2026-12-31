@@ -10,6 +10,8 @@
   const h = new Date().getHours();
   document.documentElement.dataset.hora = h >= 5 && h < 12 ? 'manha' : h >= 12 && h < 18 ? 'tarde' : 'noite';
 }
+// (v0.116.0: um endereço que pede algo, como uma conversa ou a volta do Google: a página não troca de versão sozinha no meio)
+if (location.hash || location.search) document.documentElement.dataset.pedido = 'sim';
 if (!location.hash && location.hostname !== 'appassets.androidplatform.net' && !(navigator.serviceWorker && navigator.serviceWorker.controller)) document.documentElement.classList.add('primeira-visita');
 
 /* Um arquivo que não chegou (a internet do celular caiu no meio) deixava a página pela metade, sem dizer nada: um botão que não

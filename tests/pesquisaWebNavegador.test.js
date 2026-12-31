@@ -64,7 +64,7 @@ test('a busca com fontes no chat da versão web: o dado que já vai junto, a fer
   assert.deepEqual(nav.chegaram.map((p) => new URL(p.url).origin), ['https://api.bcb.gov.br']);
   assert.deepEqual(await falas(nav), ['quanto está a selic?'], 'na tela, só o que a pessoa escreveu');
   assert.deepEqual((await fontes(nav)).map((f) => f[1]), ['https://www.bcb.gov.br/controleinflacao/historicotaxasjuros']);
-  assert.equal(await js(nav, 'document.querySelector("#lista-conversas .item-conversa").textContent.includes("quanto está a selic")'), true);
+  await esperar(nav, '[...document.querySelectorAll("#lista-conversas .item-conversa")].some((c) => c.textContent.includes("quanto está a selic"))'); // (a lista é lida depois da resposta)
   await recarregar(nav);
   await esperar(nav, 'document.querySelectorAll(".msg-agente .fontes").length === 1');
   assert.deepEqual(await falas(nav), ['quanto está a selic?']);

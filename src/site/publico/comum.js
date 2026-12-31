@@ -88,11 +88,72 @@
     // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
     if (publicado ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
     const sw = navigator.serviceWorker;
-    // v0.107.0: a versão web abre da cópia do aparelho; quando uma versão nova termina de baixar, a página oferece trocar
-    if (publicado && sw.controller) sw.addEventListener('controllerchange', avisoDeVersaoNova, { once: true });
+    const conferir = publicado && sw.controller ? seguirAVersao(sw) : null;
     // depois de a página estar pronta, para guardar os arquivos não disputar a rede com ela
-    const registrar = () => sw.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
+    const registrar = () => sw.register('/sw.js').then(conferir).catch(() => { /* sem app: o site funciona igual */ });
     if (document.readyState === 'complete') registrar(); else window.addEventListener('load', registrar, { once: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.116.0: a versão nova do site já na hora de abrir. A página vem da cópia do aparelho, sem esperar a rede; por isso, depois
+  // de uma atualização, quem abria o site via a tela antiga, e a nova só na vez seguinte. Agora a página confere logo que abre
+  // (e quando a pessoa volta a ela depois de um tempo) e, se chega uma versão nova sem ninguém ter mexido em nada, troca sozinha:
+  // ela já está inteira no aparelho, e abre num instante. Com a página em uso nada muda debaixo do dedo: a faixa oferece.
+  // ---------------------------------------------------------------------------
+  const LONGE_MS = 5 * 60000; // quem volta depois disso está abrindo a página de novo
+  const CONFERIR_MS = 15 * 60000;
+  const TROCA_MS = 60000; // no máximo uma troca sozinha por minuto: nunca um vai e volta
+  let livreParaTrocar = null;
+  /** Uma página que guarda tudo o que a pessoa fez diz quando recarregar não perde nada: só ela troca sozinha depois de usada. */
+  const podeRecarregar = (livre) => { livreParaTrocar = livre; };
+  function seguirAVersao(sw) {
+    let mexeu = 'pedido' in document.documentElement.dataset; // (web-inicio.js: o endereço pedia algo, como a volta do Google)
+    let agora = false; // mexeu desde que abriu, ou desde que voltou depois de um tempo longe
+    let saiu = 0;
+    let voltou = false;
+    let pronta = false;
+    let conferida = 0;
+    const marcar = (ev) => { if (ev.isTrusted) mexeu = agora = true; };
+    for (const tipo of ['pointerdown', 'touchstart', 'keydown', 'wheel', 'input', 'paste', 'drop']) window.addEventListener(tipo, marcar, { capture: true, passive: true });
+    const podeTrocar = () => {
+      const { userActivation } = navigator;
+      if (userActivation && userActivation.hasBeenActive && !voltou) mexeu = agora = true; // um toque de antes de este script chegar
+      if (agora || document.querySelector('dialog[open]')) return false;
+      return livreParaTrocar ? Boolean(livreParaTrocar()) : !mexeu;
+    };
+    const trocouHaPouco = () => {
+      try {
+        if (Math.abs(Date.now() - Number(sessionStorage.getItem('gc-trocou-de-versao'))) < TROCA_MS) return true;
+        sessionStorage.setItem('gc-trocou-de-versao', String(Date.now()));
+        return false;
+      } catch { return true; } // sem onde anotar, só oferece
+    };
+    async function trocar() {
+      if (podeTrocar()) {
+        await antesDeSair();
+        if (podeTrocar() && !trocouHaPouco()) { location.reload(); return; }
+      }
+      avisoDeVersaoNova();
+    }
+    const conferir = () => {
+      if (conferida && Date.now() - conferida < CONFERIR_MS) return;
+      conferida = Date.now();
+      sw.getRegistration().then((r) => r && r.update()).catch(() => { /* sem internet: fica para a próxima */ });
+    };
+    sw.addEventListener('controllerchange', () => { pronta = true; trocar(); }, { once: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { saiu = Date.now(); return; }
+      if (!saiu || Date.now() - saiu < LONGE_MS) return;
+      voltou = true;
+      agora = false;
+      if (pronta) trocar(); else conferir();
+    });
+    return conferir;
+  }
+  /** v0.110.0: o rascunho que ainda está sendo gravado (cifrado, na versão web) termina antes de a página sair. */
+  async function antesDeSair() {
+    document.dispatchEvent(new Event('gc-saindo'));
+    await Promise.race([filaDosRascunhos, new Promise((ok) => { setTimeout(ok, 1500); })]);
   }
 
   // ---------------------------------------------------------------------------
@@ -209,9 +270,7 @@
     denovo.type = 'button';
     denovo.addEventListener('click', async () => {
       if (aoTocar) { aoTocar(); return; }
-      // v0.110.0: o rascunho que ainda está sendo gravado (cifrado, na versão web) termina antes de a página sair
-      document.dispatchEvent(new Event('gc-saindo'));
-      await Promise.race([filaDosRascunhos, new Promise((ok) => { setTimeout(ok, 1500); })]);
+      await antesDeSair();
       location.reload();
     });
     estiloBotao(denovo);
@@ -1859,7 +1918,7 @@
   }
 
   const API = Object.freeze({
-    lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, textoDaResposta, podeCompartilhar, compartilhar, ligarCompartilhar, baixarArquivo, linkSeguro, rascunhos, corretor,
+    lerToken, registrarApp, podeRecarregar, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, textoDaResposta, podeCompartilhar, compartilhar, ligarCompartilhar, baixarArquivo, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, TRACOS_DA_MIDIA, lerPergunta, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     listaDeCidades, cidadeDoDia, guardarCidadeDoDia, cidadeEm, paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,

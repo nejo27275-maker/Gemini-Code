@@ -7,21 +7,27 @@
 
 const path = require('path');
 
-/** A primeira versão corrigida do ws 8 (o aviso do npm: ">=8.0.0 <8.23.0"; o 5, o 6 e o 7 têm as suas). */
-const WS_MINIMO = '8.23.0';
+/**
+ * A primeira versão do ws 8 sem nenhuma falha conhecida (os avisos do registro do npm; o 5, o 6 e o 7 têm as deles).
+ * v0.116.0: a 8.23.0 corrigiu a dos pongs (GHSA-37g9-w4hg-h9qr); a 8.23.2, a memória presa por pedaços guardados
+ * (GHSA-rx28-c24h-x234) e a queda com um quadro malformado (GHSA-w7p6-25gg-jppr); a 8.23.4, a descompressão que seguia depois
+ * do limite (GHSA-8862-65x6-997w) e o processo parado lendo quadros (GHSA-25qv-j4h4-x525). O piso do package.json é o mesmo.
+ */
+const WS_MINIMO = '8.23.4';
+const FALHAS = 'falhas conhecidas que derrubam o servidor ou enchem a memória, a mais nova GHSA-25qv-j4h4-x525';
 
 /** A pasta do gemini-code (onde o "npm install" tem de rodar). */
 const PASTA = path.resolve(__dirname, '..', '..');
 
-/** "8.23.1" -> { numeros: [8, 23, 1], pre: false }; "8.23.0-beta.1" -> pre: true; outra coisa -> null. */
+/** "8.23.4" -> { numeros: [8, 23, 4], pre: false }; "8.23.4-beta.1" -> pre: true; outra coisa -> null. */
 function lerVersao(v) {
   const m = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.exec(String(v === null || v === undefined ? '' : v).trim());
   return m ? { numeros: [Number(m[1]), Number(m[2]), Number(m[3])], pre: Boolean(m[4]) } : null;
 }
 
 /**
- * A versão é a corrigida ou mais nova? Do 8.23.0 em diante (um 9 também); o "8.23.0-beta" vem antes do 8.23.0 e não
- * conta. Um ws 7 corrigido também fica de fora: o cowork é feito para o 8 (o package.json pede ^8.23.1).
+ * A versão é a corrigida ou mais nova? Do WS_MINIMO em diante (um 9 também); um "-beta" dele vem antes e não conta. Um ws 7
+ * corrigido também fica de fora: o cowork é feito para o 8.
  */
 function wsSeguro(versao) {
   const v = lerVersao(versao);
@@ -72,7 +78,7 @@ function carregarWs(papel, { requerer = require } = {}) {
   const versao = versaoDoWs(requerer);
   if (!wsSeguro(versao)) {
     throw new Error(`O ${papel} do cowork não abre com o ws ${versao || 'desta instalação (versão desconhecida)'}: ele precisa do ${WS_MINIMO} ou mais ` +
-      'novo (antes dele, o ws 8 tem a falha GHSA-37g9-w4hg-h9qr: quem manda ping sem ler as respostas enche a memória). ' +
+      `novo (antes dele, o ws 8 tem ${FALHAS}). ` +
       `Atualize as dependências: ${comandoQueResolve()}`);
   }
   return WebSocket;
@@ -83,7 +89,7 @@ function estadoDoWs(requerer = require) {
   const versao = versaoDoWs(requerer);
   if (!versao) return { ws: false, dica: `rode: ${comandoQueResolve()}` };
   const seguro = wsSeguro(versao);
-  return { ws: true, versao, seguro, ...(seguro ? {} : { dica: `o cowork não abre com essa versão (falha GHSA-37g9-w4hg-h9qr); rode: ${comandoQueResolve()}` }) };
+  return { ws: true, versao, seguro, ...(seguro ? {} : { dica: `o cowork não abre com essa versão (${FALHAS}); rode: ${comandoQueResolve()}` }) };
 }
 
 module.exports = { WS_MINIMO, wsSeguro, carregarWs, estadoDoWs, comandoQueResolve, pastaNoComando };

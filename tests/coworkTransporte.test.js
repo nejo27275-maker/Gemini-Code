@@ -14,12 +14,20 @@ const T = require('../src/cowork/transporte');
 const CLI = path.join(__dirname, '..', 'bin', 'gemini-code.js');
 const PASTA = path.resolve(__dirname, '..');
 
-test('o ws do cowork serve do 8.23.0 em diante (GHSA-37g9-w4hg-h9qr); pré-lançamento, ws 7 e versão estranha não', () => {
-  assert.equal(T.WS_MINIMO, '8.23.0');
-  for (const v of ['8.23.0', '8.23.1', '8.30.2', '9.0.0', '8.24.0-rc.1', '8.23.0+build.5', ' 8.23.1 ']) assert.equal(T.wsSeguro(v), true, v);
-  for (const v of ['8.22.9', '8.21.3', '8.0.0', '7.5.14', '6.2.7', '8.23.0-beta.1', '8.23', '8', 'v8.23.1', 'latest', '', null, undefined, 8.23, {}]) {
+test('o ws do cowork serve do 8.23.4 em diante (GHSA-25qv-j4h4-x525 e as de antes); pré-lançamento, ws 7 e versão estranha não', () => {
+  assert.equal(T.WS_MINIMO, '8.23.4');
+  for (const v of ['8.23.4', '8.23.5', '8.30.2', '9.0.0', '8.24.0-rc.1', '8.23.4+build.5', ' 8.23.4 ']) assert.equal(T.wsSeguro(v), true, v);
+  for (const v of ['8.23.3', '8.23.1', '8.23.0', '8.21.3', '8.0.0', '7.5.14', '6.2.7', '8.23.4-beta.1', '8.23', '8', 'v8.23.4', 'latest', '', null, undefined, 8.23, {}]) {
     assert.equal(T.wsSeguro(v), false, String(v));
   }
+});
+
+test('v0.116.0: o piso do ws é um só: o do código, o do package.json e o que o package-lock.json traz', () => {
+  const pacote = require('../package.json');
+  const trava = require('../package-lock.json');
+  assert.equal(pacote.dependencies.ws, `^${T.WS_MINIMO}`);
+  assert.equal(trava.packages[''].dependencies.ws, `^${T.WS_MINIMO}`);
+  assert.equal(T.wsSeguro(trava.packages['node_modules/ws'].version), true, trava.packages['node_modules/ws'].version);
 });
 
 test('carregarWs: sem o pacote ou com a falha, o erro diz o comando na pasta do gemini-code; corrigido, devolve o ws', () => {
@@ -30,17 +38,17 @@ test('carregarWs: sem o pacote ou com a falha, o erro diz o comando na pasta do 
     if (pedido === 'ws/package.json') return { name: 'ws', version: versao };
     throw new Error(`pedido inesperado: ${pedido}`);
   };
-  assert.equal(T.carregarWs('servidor', { requerer: com('8.23.1') }), falso);
+  assert.equal(T.carregarWs('servidor', { requerer: com('8.23.4') }), falso);
   const antigo = (() => { try { T.carregarWs('servidor', { requerer: com('8.21.3') }); } catch (e) { return e.message; } return ''; })();
-  assert.match(antigo, /^O servidor do cowork não abre com o ws 8\.21\.3: ele precisa do 8\.23\.0 ou mais novo/);
-  assert.ok(antigo.includes('GHSA-37g9-w4hg-h9qr') && antigo.endsWith(`Atualize as dependências: ${comando}`), antigo);
+  assert.match(antigo, /^O servidor do cowork não abre com o ws 8\.21\.3: ele precisa do 8\.23\.4 ou mais novo/);
+  assert.ok(antigo.includes('GHSA-25qv-j4h4-x525') && antigo.endsWith(`Atualize as dependências: ${comando}`), antigo);
   assert.throws(() => T.carregarWs('cliente', { requerer: com(undefined) }), /^Error: O cliente do cowork não abre com o ws desta instalação \(versão desconhecida\)/);
   const sem = (() => { try { T.carregarWs('cliente', { requerer: () => { throw Object.assign(new Error('Cannot find module'), { code: 'MODULE_NOT_FOUND' }); } }); } catch (e) { return e; } return null; })();
   assert.equal(sem.message, `O cliente do cowork precisa do pacote ws. Instale as dependências (com internet): ${comando}`);
   assert.equal(sem.cause.code, 'MODULE_NOT_FOUND');
   // o doctor: a versão e se ela serve, sem carregar o ws
-  assert.deepEqual(T.estadoDoWs(com('8.23.1')), { ws: true, versao: '8.23.1', seguro: true });
-  assert.deepEqual(T.estadoDoWs(com('8.21.3')), { ws: true, versao: '8.21.3', seguro: false, dica: `o cowork não abre com essa versão (falha GHSA-37g9-w4hg-h9qr); rode: ${comando}` });
+  assert.deepEqual(T.estadoDoWs(com('8.23.4')), { ws: true, versao: '8.23.4', seguro: true });
+  assert.deepEqual(T.estadoDoWs(com('8.23.1')), { ws: true, versao: '8.23.1', seguro: false, dica: `o cowork não abre com essa versão (falhas conhecidas que derrubam o servidor ou enchem a memória, a mais nova GHSA-25qv-j4h4-x525); rode: ${comando}` });
   assert.deepEqual(T.estadoDoWs(() => { throw new Error('x'); }), { ws: false, dica: `rode: ${comando}` });
   // a pasta entre aspas só quando precisa
   assert.equal(T.pastaNoComando('/data/data/com.termux/files/home/gemini-code'), '/data/data/com.termux/files/home/gemini-code');
@@ -69,7 +77,7 @@ test('cowork server e connect com um ws antigo: "Erro:" com o comando, saída 1,
   });
   const servidor = rodar('cowork', 'server', '0');
   assert.equal(servidor.status, 1, servidor.stdout + servidor.stderr);
-  assert.match(servidor.stderr, /Erro: O servidor do cowork não abre com o ws 8\.21\.3: .*GHSA-37g9-w4hg-h9qr.*Atualize as dependências: (?:cd .+ && npm install --omit=dev|npm install --omit=dev --prefix ".+")/);
+  assert.match(servidor.stderr, /Erro: O servidor do cowork não abre com o ws 8\.21\.3: .*GHSA-25qv-j4h4-x525.*Atualize as dependências: (?:cd .+ && npm install --omit=dev|npm install --omit=dev --prefix ".+")/);
   assert.doesNotMatch(servidor.stderr, /Erro fatal|\n {4}at /, 'sem a pilha');
   assert.equal(fs.existsSync(path.join(home, '.gemini-code', 'cowork-token.txt')), false, 'o token não é criado');
   const cliente = rodar('cowork', 'connect', '127.0.0.1', '--token', 'a'.repeat(32), '--port', '1');

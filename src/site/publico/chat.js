@@ -1810,7 +1810,7 @@
   }
   const lerQuem = () => { if (WEB || token) quem.atualizar(); };
   // v0.112.0: a versão web já traz o nome para quem chega pela primeira vez; para quem volta, ele espera a leitura
-  if (!document.documentElement.classList.contains('primeira-visita')) elQuemNome.textContent = '…';
+  if (!document.documentElement.classList.contains('primeira-visita')) { elQuemNome.textContent = '…'; elQuem.setAttribute('aria-label', 'Quem responde'); }
   elQuem.addEventListener('click', () => quem.abrir('', elQuem));
   // quem responde pode ter mudado fora desta aba (a página Chaves, os Ajustes, o terminal): ao voltar para ela, o botão lê
   // de novo (uma chamada local, sem custo)
@@ -2348,6 +2348,11 @@
   const MAX_ANEXOS = 10;
   const anexos = []; // { arquivo, tipo, midia, url, estado: fila|enviando|pronto|senha|erro, id, envio, li }
   let subindo = false;
+  // v0.116.0: a versão nova do site pode entrar sozinha quando recarregar não perde nada (a conversa, o rascunho e as escolhas
+  // ficam guardados; uma resposta no meio, um arquivo na bandeja e o microfone aberto, não)
+  let atendeuOEndereco = false; // (uma conversa, um modo, o que chegou de outro app)
+  G.podeRecarregar(() => atendeuOEndereco && !ocupado && !esperando && !fila.length && !anexos.length && !subindo && app.dataset.ouvindo !== 'true' && !(ouvinte && ouvinte.ouvindo)
+    && !botaoFalando && !(G.podeFalar() && window.speechSynthesis.speaking) && document.getElementById('recebido').hidden);
   // v0.101.0: na versão web, o navegador prepara a foto e a IA vê; v0.102.0: e o áudio (a IA ouve) e o vídeo (a IA vê os
   // quadros e ouve o som; o vídeo original não sai do aparelho)
   // v0.116.0: e um documento (a IA lê o que está nele)
@@ -2986,6 +2991,7 @@
   }
   pronto.then(async () => {
     await atenderPedido(pedidoDoApp);
+    atendeuOEndereco = true;
     carregarConversas();
     lerQuem();
   });

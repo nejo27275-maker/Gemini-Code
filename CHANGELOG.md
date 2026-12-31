@@ -17,6 +17,12 @@
 - **Ela só liga com o seu toque,** mostra "Câmera ligada" e desliga quando você usa a foto, fecha ou sai da página.
 - **O clipe agora pergunta o que mandar:** câmera, fotos e vídeos, documento ou áudio. No app, com Android 13 ou mais novo, as fotos abrem na galeria do próprio Android.
 
+**O site abre já na versão nova**
+
+- **Depois de uma atualização,** o site ainda mostrava a tela antiga até você abrir outra vez. Agora ele confere ao abrir e troca sozinho, em poucos segundos. Se você já está usando a
+  página, ele não mexe em nada: só oferece o botão **Atualizar**.
+- **Vale da próxima atualização em diante.** Nesta, toque em **Atualizar** quando a faixa aparecer.
+
 **Também mudou**
 
 - **Na Voz ao vivo, a IA vê a câmera a cada segundo,** também num celular lento. Num Android emulado, chegavam umas 5 imagens em 30 segundos; agora chegam 28.
@@ -32,6 +38,12 @@
 - **Um toque em "Funções"** bem quando o menu se abria sozinho acabava fechando o que você queria abrir.
 - **A sua mensagem** não estica mais quando vai com um cartão grande embaixo.
 - **O navegador do agente** não segura mais o programa quando um ajudante do Chrome demora a sair.
+- **No Mac, "Papel de parede trocado"** só aparece depois que o Mac trocou mesmo.
+
+**Segurança**
+
+- **Modo cowork:** saíram quatro avisos novos da biblioteca de conexão (`ws`), todos de travar ou derrubar o servidor. Ele agora só abre com a 8.23.4, que corrige os quatro. O `gemini-code atualizar`
+  já traz a versão certa.
 
 ## 0.115.0 — vire a câmera, compartilhe com qualquer app e escolha o tema
 

@@ -3362,7 +3362,7 @@ async function main() {
         // v0.44.0: navegador do agente (ferramenta browser)
         navegador: (() => { const p = require('../src/navegador').acharNavegador({ caminho: cfg.navegadorPath || '' }); return { encontrado: Boolean(p), caminho: p || cfg.navegadorPath || null, abreLocalhost: cfg.navegadorPermitirLocal === true }; })(),
         adb: (() => { const p = cfg.adbPath || 'adb'; const achado = p.includes('/') || p.includes('\\') ? (fs.existsSync(p) ? p : null) : which(p); return { encontrado: Boolean(achado), caminho: achado || p, aparelhoPadrao: cfg.adbSerial || null, confirmar: cfg.adbConfirm !== false }; })(),
-        // v0.85.0: também a versão do ws (abaixo da 8.23.0 o cowork não abre: GHSA-37g9-w4hg-h9qr)
+        // v0.85.0: também a versão do ws (com uma falha conhecida o cowork não abre: WS_MINIMO)
         cowork: require('../src/cowork/transporte').estadoDoWs(),
         // v0.54.0: o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade? (instalado e quebrado é comum depois de um "pkg install" pela metade)
         midia: await (async () => { const d = require('../src/diagnosticoMidia'); const e = await d.checarMidia(); return { ...e, avisos: d.avisosDeMidia(e) }; })(),
