@@ -236,6 +236,7 @@
     $('btn-camera').textContent = ligada ? 'Desligar a câmera' : 'Ligar a câmera';
     $('btn-centralizar').disabled = !ligada;
     $('btn-video').disabled = !ligada;
+    if (!ligada) $('btn-virar').hidden = true;
     if (!ligada) { video.hidden = true; $('btn-video').setAttribute('aria-pressed', 'false'); }
   }
 
@@ -269,7 +270,7 @@
       status('Pedindo a câmera…');
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        stream = await abrirCamera({ facingMode: 'user' });
       } catch (e) {
         const nome = e && e.name;
         status(nome === 'NotAllowedError' ? 'Você não liberou a câmera. Para liberar, toque no cadeado da barra de endereço.'
@@ -284,9 +285,31 @@
       $('instalar').hidden = true;
       mostrarCamera(true);
       status(PRONTO);
+      if (await window.GeminiSite.daParaVirar(stream) && est.stream === stream) $('btn-virar').hidden = false;
     } finally {
       est.ligando = false;
       $('btn-camera').disabled = false;
+    }
+  }
+  const abrirCamera = (qual) => navigator.mediaDevices.getUserMedia({ video: { ...qual, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  /** v0.115.0: a outra câmera, com o rastreador e o boneco como estão. */
+  async function virar() {
+    if (!est.stream || est.ligando) return;
+    est.ligando = true;
+    for (const id of ['btn-camera', 'btn-virar']) $(id).disabled = true;
+    const comFoco = document.activeElement === $('btn-virar');
+    try {
+      const { stream, virou } = await window.GeminiSite.virarCamera({ stream: est.stream, abrir: abrirCamera });
+      if (!stream) { desligar('Não deu para usar a câmera.'); return; }
+      est.stream = stream;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      est.neutro = { ...N.NEUTRO }; // o "de frente" que a pessoa marcou era o da outra câmera
+      status(virou ? PRONTO : 'Não achei outra câmera que abrisse: continua a mesma.');
+    } finally {
+      est.ligando = false;
+      for (const id of ['btn-camera', 'btn-virar']) $(id).disabled = false;
+      if (comFoco) $('btn-virar').focus();
     }
   }
 
@@ -364,6 +387,7 @@
   $('btn-espelho').addEventListener('click', () => { est.espelho = !est.espelho; mostrarEspelho(); guardar(); });
   const mostrarFundo = () => { $('btn-fundo').textContent = est.fundo === 'verde' ? 'Fundo: verde' : 'Fundo: escuro'; tela.classList.toggle('verde', est.fundo === 'verde'); };
   $('btn-fundo').addEventListener('click', () => { est.fundo = est.fundo === 'verde' ? 'escuro' : 'verde'; mostrarFundo(); guardar(); });
+  $('btn-virar').addEventListener('click', virar);
   $('btn-video').addEventListener('click', () => {
     video.hidden = !video.hidden;
     $('btn-video').setAttribute('aria-pressed', String(!video.hidden));

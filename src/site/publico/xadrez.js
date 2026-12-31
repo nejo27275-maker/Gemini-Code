@@ -1035,7 +1035,7 @@
       li.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       try { await chamar('/api/confirmar', { id: ev.id, resposta }); li.append(h('p', { texto: resposta === 's' ? 'Permitido.' : 'Não permitido.' })); } catch (e) { li.append(h('p', { texto: e.message })); }
     };
-    li.append(h('strong', { texto: 'A IA pede a sua permissão' }), h('pre', { texto: String(ev.texto || '') }),
+    li.append(h('strong', { texto: 'A IA pede a sua permissão' }), h('pre', { texto: G.lerPergunta(ev.texto).texto }),
       h('div', { class: 'botoes' }, botaoPequeno('Permitir', () => responder('s'), true), botaoPequeno('Não permitir', () => responder('n'))));
     iaLista.append(li);
     iaLista.scrollTop = iaLista.scrollHeight;

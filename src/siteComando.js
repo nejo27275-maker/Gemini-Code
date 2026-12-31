@@ -17,6 +17,7 @@ const NOMES = Object.freeze({
   '/': ['Modo voz', 'Direto na esfera'],
   '/chat': ['Conversa'],
   '/design': ['Design', 'Criador de design'],
+  '/aovivo': ['Voz ao vivo', 'Voz ao vivo (uma ligação com a IA: ela ouve, responde falando e pode ver a câmera ou a tela)'],
   '/xadrez': ['Xadrez', 'Xadrez (jogar e aprender)'],
   '/biblia': ['Bíblia', 'Bíblia (ler, ouvir e planos de leitura)'],
   '/automacoes': ['Automações', 'Automações por nós (agora ou depois)'],

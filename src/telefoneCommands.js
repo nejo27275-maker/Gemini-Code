@@ -3,7 +3,10 @@
 // app não pergunta de novo; o que sai direto (--direto) pergunta sempre.
 'use strict';
 
+const fs = require('fs');
+
 const L = (nivel, texto) => ({ nivel, texto });
+const existe = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 
 const AJUDA = [
   'Uso: gemini-code telefone whatsapp NUMERO "mensagem"        abre a conversa do WhatsApp com a mensagem pronta (você toca em enviar)',
@@ -12,6 +15,7 @@ const AJUDA = [
   '     gemini-code telefone sms NUMERO "texto" [--direto]      abre o app de mensagens; --direto envia na hora (pergunta antes)',
   '     gemini-code telefone email ENDERECO "assunto" "texto"   abre o e-mail preenchido (você toca em enviar)',
   '     gemini-code telefone contatos NOME                      procura na agenda do celular',
+  '     gemini-code telefone compartilhar ARQUIVO | "texto"     a folha de compartilhar do Android (você escolhe o app e envia)',
   '',
   'O número vai com DDD (11 91234-5678) ou com +país. No lugar do NUMERO vale --contato NOME (celular, com o app Termux:API).',
   'O WhatsApp não deixa um programa enviar sozinho: a mensagem fica pronta e você toca em enviar. Emergência e 0800 só pelo discador.',
@@ -61,6 +65,13 @@ async function executar(args = [], deps = {}) {
     case 'ligar': case 'ligacao': a = { acao: 'ligar', numero, contato: flags.contato, direto: flags.direto }; break;
     case 'sms': a = { acao: 'sms', numero, contato: flags.contato, texto: livres.join(' '), direto: flags.direto }; break;
     case 'email': a = { acao: 'email', para: numero, assunto: livres[0] || '', texto: livres.slice(1).join(' ') }; break;
+    case 'compartilhar': {
+      const oQue = [numero, ...livres].filter(Boolean).join(' ');
+      // o nome de um arquivo (existe, ou tem cara de caminho: sem espaço e com extensão ou barra) ou um texto
+      const arquivo = oQue && (existe(oQue) || (!/\s|^https?:/i.test(oQue) && /[\\/]|\.[a-z0-9]{2,5}$/i.test(oQue)));
+      a = arquivo ? { acao: 'compartilhar', arquivo: oQue } : { acao: 'compartilhar', texto: oQue };
+      break;
+    }
     case 'contatos': case 'contato': a = { acao: 'contatos', busca: [numero, ...livres].filter(Boolean).join(' ') }; break;
     default: return { linhas: [L('erro', `Erro: "${String(sub).slice(0, 30)}" não é um comando do telefone. Veja: gemini-code telefone ajuda`)], codigo: 1 };
   }

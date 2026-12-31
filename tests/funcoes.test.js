@@ -121,3 +121,25 @@ test('os desenhos: toda categoria, função e plugin tem o seu, e cada um é um 
   }
   for (const ruim of ['__proto__', 'constructor', '', null, {}, 'nao-existe']) { assert.equal(D.traco(ruim), D.DESENHOS.grade); assert.equal(D.doPlugin(ruim), 'grade'); }
 });
+
+// v0.115.0: na conversa, a ferramenta aparece pelo nome que uma pessoa entende ("Criar imagem"), com o desenho dela
+test('as ferramentas: toda ferramenta da IA (a do aparelho, a sob demanda, a de um aliado e a da versão web) tem nome de gente e desenho', async () => {
+  const D = require('../src/site/publico/desenhos-nucleo');
+  const { getAllDeclarations, nomesSobDemanda } = require('../src/tools');
+  const nomes = new Set([...(await getAllDeclarations()).map((d) => d.name).filter((n) => !n.startsWith('mcp__')), ...nomesSobDemanda(), 'memory_save', 'memory_forget', 'knowledge_search', 'mais_ferramentas']);
+  // as que só existem na versão web: os nomes escritos nos scripts dela
+  const web = path.join(__dirname, '..', 'src', 'web', 'publico');
+  for (const arq of fs.readdirSync(web).filter((n) => n.endsWith('.js'))) for (const m of fs.readFileSync(path.join(web, arq), 'utf8').matchAll(/\bname: '([a-z][a-z0-9_]+)',\s*(?:\n\s*)?(?:description|descricao)/g)) nomes.add(m[1]);
+  for (const n of ['criar_imagem', 'pesquisar', 'golpe', 'apresentacao', 'documento', 'model3d', 'audio']) nomes.add(n);
+  assert.ok(nomes.size >= 50, `só achei ${nomes.size} ferramentas`);
+  for (const n of nomes) {
+    assert.ok(Object.prototype.hasOwnProperty.call(D.FERRAMENTAS, n), `a ferramenta ${n} não tem nome de gente (desenhos-nucleo.js, FERRAMENTAS)`);
+    const f = D.daFerramenta(n);
+    assert.ok(D.tem(f.desenho), `${n} aponta para um desenho que não existe: ${f.desenho}`);
+    assert.match(f.nome, /^\p{Lu}[\p{L}\d ]{2,29}$/u, `${n}: "${f.nome}"`);
+  }
+  // uma de um servidor MCP, e uma que não conheço: um nome que dá para ler, nunca o de uma peça interna do JavaScript
+  assert.deepEqual([D.daFerramenta('mcp__github__create_issue').nome, D.daFerramenta('mcp__github__create_issue').desenho], ['create issue (github)', 'tomada']);
+  assert.equal(D.daFerramenta('faz_uma_coisa').nome, 'faz uma coisa');
+  for (const ruim of ['__proto__', 'constructor', 'toString', '', null, undefined, {}, 7]) { const f = D.daFerramenta(ruim); assert.equal(typeof f.nome, 'string', String(ruim)); assert.ok(D.tem(f.desenho)); }
+});

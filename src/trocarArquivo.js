@@ -25,5 +25,7 @@ function insistir(fn, { esperaMs = ESPERA_MS } = {}) {
 const trocarArquivo = (novo, destino, o) => insistir(() => fs.renameSync(novo, destino), o);
 /** Apaga; se o arquivo já não existe, está feito. */
 const apagarArquivo = (p, o) => insistir(() => fs.rmSync(p, { force: true }), o);
+/** Apaga uma pasta e tudo o que há nela. (O rmSync do Node 22 não insiste com uma pasta em uso, nem com maxRetries.) */
+const apagarPastaInteira = (p, o) => insistir(() => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3 }), o);
 
-module.exports = { trocarArquivo, apagarArquivo, insistir, passaLogo, dormir };
+module.exports = { trocarArquivo, apagarArquivo, apagarPastaInteira, insistir, passaLogo, dormir };

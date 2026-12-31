@@ -939,8 +939,8 @@ test('site: a página /musica (e os núcleos, que também são os Workers) com a
     assert.match(r.headers['content-security-policy'], /worker-src 'self'/);
   }
   const html = (await pedir(porta, '/musica', { metodo: 'GET' })).corpo;
-  // v0.107.0: os núcleos que escrevem a resposta (o Markdown e as contas) vêm logo depois do comum.js
-  assert.deepEqual([...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]), ['comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'musica-nucleo.js', 'descricao-nucleo.js', 'efeitos-nucleo.js', 'musica.js']);
+  // v0.107.0: os núcleos que escrevem a resposta (o Markdown e as contas) vêm logo depois do comum.js; v0.115.0: antes de tudo, o tema
+  assert.deepEqual([...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]), ['tema.js', 'comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'musica-nucleo.js', 'descricao-nucleo.js', 'efeitos-nucleo.js', 'musica.js']);
   assert.doesNotMatch(html, /<script>|\son[a-z]+="/, 'nenhum script na página nem atributo de evento');
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'musica.js'), 'utf8'), /innerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
   assert.match(s.endereco('/musica'), /\/musica#t=/);

@@ -49,7 +49,7 @@ final class Lente {
         return lado == CameraCharacteristics.LENS_FACING_FRONT;
     }
 
-    /** As câmeras que dão para usar: a principal de cada lado (muitos celulares têm três ou quatro atrás). */
+    /** As câmeras que dão para usar: a principal da frente e a de trás (muitos celulares têm três ou quatro atrás), e cada câmera USB. */
     static List<Lente> todas(CameraManager gerente) throws CameraAccessException {
         List<Lente> achadas = new ArrayList<>();
         String[] ids = gerente.getCameraIdList();
@@ -60,14 +60,15 @@ final class Lente {
                 StreamConfigurationMap mapa = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
                 if (este == null || este != lado || mapa == null) continue;
                 achadas.add(new Lente(id, lado, c, mapa));
-                break;
+                if (lado != CameraCharacteristics.LENS_FACING_EXTERNAL) break;
             }
         }
         return achadas;
     }
 
-    /** A do lado pedido; sem ela, a primeira que existe. Null: nenhuma câmera. */
-    static Lente escolher(List<Lente> todas, int lado) {
+    /** A pedida; se ela saiu, a do mesmo lado; senão, a primeira que existe. Null: nenhuma câmera. */
+    static Lente escolher(List<Lente> todas, String id, int lado) {
+        for (Lente l : todas) if (l.id.equals(id)) return l;
         for (Lente l : todas) if (l.lado == lado) return l;
         return todas.isEmpty() ? null : todas.get(0);
     }

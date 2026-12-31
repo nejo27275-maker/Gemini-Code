@@ -17,7 +17,7 @@ final class FrameMotionDetector {
     static final int LINHAS = 18;
     static final long INTERVALO_MS = 400;
     private static final int LIMIAR = 14; // de 255
-    private static final int CHIADO = 5; // quantas vezes a diferença mais comum entre os pontos
+    private static final int CHIADO = 4; // quantas vezes a diferença mais comum entre os pontos
     private static final int LUZ_DEVAGAR = 25; // até aqui, é a luz da cena (ou a câmera se ajustando a ela)
     private static final int LUZ_DE_REPENTE = 40;
     private static final double PARTE_DA_IMAGEM = 0.02;
@@ -31,18 +31,18 @@ final class FrameMotionDetector {
         return detect(amostra(brilho, largura, altura, passoLinha, passoPixel));
     }
 
-    /** Cada ponto é a média de 9 pixels espalhados no quadradinho dele: um pixel só chiava. */
+    /** Cada ponto é a média de 25 pixels espalhados no quadradinho dele: um pixel só chiava num quarto escuro. */
     static byte[] amostra(ByteBuffer brilho, int largura, int altura, int passoLinha, int passoPixel) {
         byte[] a = new byte[COLUNAS * LINHAS];
         for (int l = 0; l < LINHAS; l++) {
             for (int c = 0; c < COLUNAS; c++) {
                 int soma = 0;
-                for (int k = 0; k < 9; k++) {
-                    int x = Math.min(largura - 1, (c * 6 + 1 + k % 3 * 2) * largura / (COLUNAS * 6));
-                    int y = Math.min(altura - 1, (l * 6 + 1 + k / 3 * 2) * altura / (LINHAS * 6));
+                for (int k = 0; k < 25; k++) {
+                    int x = Math.min(largura - 1, (c * 10 + 1 + k % 5 * 2) * largura / (COLUNAS * 10));
+                    int y = Math.min(altura - 1, (l * 10 + 1 + k / 5 * 2) * altura / (LINHAS * 10));
                     soma += brilho.get(y * passoLinha + x * passoPixel) & 0xff;
                 }
-                a[l * COLUNAS + c] = (byte) (soma / 9);
+                a[l * COLUNAS + c] = (byte) (soma / 25);
             }
         }
         return a;

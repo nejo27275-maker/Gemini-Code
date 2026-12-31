@@ -251,11 +251,13 @@
     const tons = [['', 'nenhum'], ...N.NOMES.map((n, i) => [n, `${N.NOMES_PT[i]} (${n})`])];
     for (const [v, t] of tons) { $('m-tom').append(h('option', { value: v, texto: t })); if (v) $('cp-tom').append(h('option', { value: v, texto: t })); }
     $('m-escala').append(h('option', { value: '', texto: 'nenhuma' }));
-    for (const e of Object.keys(N.ESCALAS)) $('m-escala').append(h('option', { value: e, texto: e.replace('-', ' ') }));
+    for (const e of Object.keys(N.ESCALAS)) $('m-escala').append(h('option', { value: e, texto: ESCALA_ESCRITA[e] || e }));
     for (const [k, e] of Object.entries(N.ESTILOS)) $('cp-estilo').append(h('option', { value: k, texto: e.nome }));
     // v0.95.0: o balanço (swing): a segunda colcheia de cada tempo um pouco atrasada
     for (const [v, t] of BALANCOS) $('m-balanco').append(h('option', { value: String(v), texto: t }));
   }
+  // como se escreve (no núcleo o nome não tem acento, porque ele também é digitado no terminal)
+  const ESCALA_ESCRITA = { 'menor-harmonica': 'menor harmônica', pentatonica: 'pentatônica', 'pentatonica-menor': 'pentatônica menor', dorica: 'dórica', mixolidia: 'mixolídia' };
   const BALANCOS = [[50, 'reto'], [54, 'leve (54%)'], [58, 'médio (58%)'], [62, 'forte (62%)']];
   function desenharCabecalho() {
     const m = est.musica;
@@ -972,7 +974,7 @@
       li.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       try { await chamar('/api/confirmar', { id: ev.id, resposta }); li.append(h('p', { texto: resposta === 's' ? 'Permitido.' : 'Não permitido.' })); } catch (e) { li.append(h('p', { texto: e.message })); }
     };
-    li.append(h('strong', { texto: 'A IA pede a sua permissão' }), h('pre', { texto: String(ev.texto || '') }),
+    li.append(h('strong', { texto: 'A IA pede a sua permissão' }), h('pre', { texto: G.lerPergunta(ev.texto).texto }),
       h('div', { class: 'botoes' }, botao('Permitir', () => responder('s'), 'botao pequeno primario'), botao('Não permitir', () => responder('n'))));
     iaLista.append(li);
     iaLista.scrollTop = iaLista.scrollHeight;

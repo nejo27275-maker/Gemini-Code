@@ -104,6 +104,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
 
     private Recebido chegou; // o que outro app mandou, até a página do chat pegar
     private Recebido entregue; // o que ela pegou por último: os arquivos ela lê aos pedaços
+    private boolean veioDaCamera; // o "voltar" leva de novo à câmera
 
     private Lugar lugar;
     private boolean noTermux; // de onde vem a página que está na tela
@@ -147,10 +148,16 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     /** Guarda o que outro app mandou neste pedido (reaberto pela lista de apps recentes, o pedido já foi atendido). */
     private void receber(Intent i) {
         String quem = i == null || i.getComponent() == null ? "" : i.getComponent().getShortClassName();
-        if (!quem.equals(".Receber") && !quem.equals(".TextoSelecionado")) return;
+        veioDaCamera = daCamera(quem, i);
+        if (!quem.equals(".Receber") && !quem.equals(".TextoSelecionado") && !veioDaCamera) return;
         if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         if (chegou != null) chegou.fechar();
-        chegou = Recebido.de(this, i);
+        chegou = Recebido.de(this, i, veioDaCamera);
+    }
+
+    /** O "Perguntar à IA" da nossa câmera: vem direto a esta tela, que os outros apps não conseguem abrir. */
+    private static boolean daCamera(String quem, Intent i) {
+        return quem.equals(".App") && Intent.ACTION_SEND.equals(i.getAction());
     }
 
     private Lugar lugarDe(Intent i) {
@@ -173,11 +180,17 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
             case ".TextoSelecionado": return new Lugar("/chat", chegou == null ? "" : "recebido", chegou == null);
             default: break;
         }
+        if (daCamera(quem, i)) return new Lugar("/chat", chegou == null ? "" : "recebido", chegou == null);
         // só o widget e o painel dele pedem uma conversa (o id só passa neste formato) ou a página da chave
         if (quem.equals(".App") && CHAVE.equals(i.getAction())) return Escolhas.noTermux(this) ? new Lugar("/chaves", "") : new Lugar("/web", "chave");
         if (!quem.equals(".App") || !CONVERSA.equals(i.getAction())) return new Lugar("/chat", "", true);
         String c = i.getStringExtra("conversa");
         return new Lugar("/chat", c != null && CONVERSA_OK.matcher(c).matches() ? "c=" + c : "");
+    }
+
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Escolhas.comTema(base)); // o tema que a pessoa escolheu nas páginas
     }
 
     @Override
@@ -379,7 +392,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
             mostrarPainel(getString(R.string.nao_abriu), falha.texto, falha);
             return false;
         }
-        web.setBackgroundColor(getColor(R.color.fundo));
+        web.setBackgroundColor(cor(R.color.fundo));
         raiz.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         abrindo.setVisibility(View.VISIBLE);
         tela.postDelayed(new Runnable() {
@@ -608,19 +621,28 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     }
 
     private void pintarComoOApp() {
-        pintarBarras(getColor(R.color.fundo), getColor(R.color.fundo));
+        pintarBarras(cor(R.color.fundo), cor(R.color.fundo));
+    }
+
+    /** Uma cor das telas do app no tema de agora: o que a pessoa escolheu nas páginas ou, sem escolha, o do aparelho. */
+    private int cor(int qual) {
+        return Escolhas.comTema(getApplicationContext()).getColor(qual);
     }
 
     @Override
     public void onConfigurationChanged(Configuration nova) {
         super.onConfigurationChanged(nova);
-        // o tema claro ou escuro mudou: as telas do próprio app se pintam de novo (as páginas mudam sozinhas)
-        raiz.setBackgroundColor(getColor(R.color.fundo));
-        if (web != null) web.setBackgroundColor(getColor(R.color.fundo));
-        painel.setBackgroundColor(getColor(R.color.fundo));
-        abrindo.setBackgroundColor(getColor(R.color.fundo));
-        ((TextView) findViewById(R.id.painel_titulo)).setTextColor(getColor(R.color.texto));
-        ((TextView) findViewById(R.id.painel_texto)).setTextColor(getColor(R.color.texto_2));
+        vestir();
+    }
+
+    /** O tema claro ou escuro mudou: as telas do próprio app se pintam de novo (as páginas mudam sozinhas). */
+    private void vestir() {
+        raiz.setBackgroundColor(cor(R.color.fundo));
+        if (web != null) web.setBackgroundColor(cor(R.color.fundo));
+        painel.setBackgroundColor(cor(R.color.fundo));
+        abrindo.setBackgroundColor(cor(R.color.fundo));
+        ((TextView) findViewById(R.id.painel_titulo)).setTextColor(cor(R.color.texto));
+        ((TextView) findViewById(R.id.painel_texto)).setTextColor(cor(R.color.texto_2));
         if (painel.getVisibility() == View.VISIBLE) pintarComoOApp();
     }
 
@@ -655,7 +677,10 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
             @Override
             public void run() {
                 if (web != null && painel.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
-                else moveTaskToBack(true); // como os outros apps: fica aberto atrás, na mesma página
+                else if (veioDaCamera) {
+                    veioDaCamera = false;
+                    startActivity(new Intent(App.this, CameraNativa.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); // a conversa fica como está
+                } else moveTaskToBack(true); // como os outros apps: fica aberto atrás, na mesma página
             }
         };
         if (painel.getVisibility() == View.VISIBLE || !ponte.voltar(sair)) sair.run();
@@ -745,6 +770,12 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
                 String embaixo = d.optString("base");
                 if (COR_OK.matcher(topo).matches() && COR_OK.matcher(embaixo).matches() && painel.getVisibility() != View.VISIBLE) {
                     pintarBarras(Color.parseColor(topo), Color.parseColor(embaixo));
+                }
+                break;
+            case "tema": // claro, escuro ou o do aparelho: a escolha da pessoa na página vale nas telas do app também
+                if (!Escolhas.tema(this).equals(d.optString("tema"))) {
+                    Escolhas.tema(this, d.optString("tema"));
+                    vestir();
                 }
                 break;
             case "copiar":
@@ -869,7 +900,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
 
     /** v0.115.0: uma foto ou um vídeo da Gemini Câmera na bandeja do chat, pela mesma porta do que chega de outro app. */
     static Intent perguntarSobre(Context c, Uri onde, String tipo) {
-        return new Intent(Intent.ACTION_SEND).setClassName(c, c.getPackageName() + ".Receber").setType(tipo).putExtra(Intent.EXTRA_STREAM, onde);
+        return new Intent(c, App.class).setAction(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, onde);
     }
 
     /** O que a página manda para outro app: um texto, arquivos ou os dois (v0.115.0). */

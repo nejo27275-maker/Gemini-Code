@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/estudo.css">
 <link rel="stylesheet" href="/sistema.css">
+<script src="/tema.js"></script>
 </head>
 <body>
 <div id="app" class="app">
@@ -73,7 +74,11 @@
           </div>
         </section>
         <h2 class="lista-titulo">Baralhos</h2>
-        <p id="lista-vazia" class="explica">Nenhum baralho ainda. Crie um com as perguntas e as respostas do que você está estudando, cole uma lista ("pergunta ; resposta", uma por linha) ou peça ao tutor para criar os cartões.</p>
+        <div id="lista-vazia" class="nada">
+          <span class="ladrilho" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.7 8h8.6a2.2 2.2 0 0 1 2.2 2.2v7.6a2.2 2.2 0 0 1 -2.2 2.2h-8.6a2.2 2.2 0 0 1 -2.2 -2.2v-7.6a2.2 2.2 0 0 1 2.2 -2.2zM7.5 8V6.2A2.2 2.2 0 0 1 9.7 4h8.6a2.2 2.2 0 0 1 2.2 2.2v7.6a2.2 2.2 0 0 1-2.2 2.2h-1.8M7 12.5h6M7 15.7h3.5"/></svg></span>
+          <strong>Nenhum baralho ainda</strong>
+          <p class="explica">Crie um com o que você está estudando, cole uma lista ("pergunta ; resposta", uma por linha) ou peça ao tutor para criar os cartões.</p>
+        </div>
         <ul id="baralhos" class="baralhos"></ul>
         <div class="botoes">
           <button id="btn-novo-baralho" class="botao primario" type="button">+ Novo baralho</button>
@@ -389,6 +394,7 @@
 <script src="/comum.js"></script>
 <script src="/markdown-nucleo.js"></script>
 <script src="/formula-nucleo.js"></script>
+<script src="/codigo-nucleo.js"></script>
 <script src="/resposta-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
 <script src="/estudo.js"></script>

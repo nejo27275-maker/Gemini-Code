@@ -1,39 +1,43 @@
-# Gemini Câmera — Android Camera2 (primeira etapa)
+# Gemini Câmera — a câmera do app do Android
 
-## Implementado no APK principal
+A tela da câmera dentro do APK (`app/android`), em Java puro com a Camera2: não abre outro aplicativo, não usa o Termux:API e não tem nada de
+rede. As fotos e os vídeos vão para a galeria do aparelho, na pasta **GeminiCode**. (Refeita na v0.115.0.)
 
-- Atividade `CameraNativa` em Java, compilada pelo fluxo existente de Android SDK, aapt2, javac e d8.
-- Acesso direto à câmera traseira com Android Camera2; não chama Termux:API nem abre outro aplicativo.
-- Confirmação explícita antes de ativar a câmera e permissão CAMERA do Android em tempo de execução.
-- Prévia ao vivo, alternância entre câmeras frontal/traseira, captura manual de fotos e gravação manual de vídeo MP4/H.264 sem áudio.
-- Comparação local de amostras de luminância (32 × 18) para sinalizar alterações entre quadros.
-- `ImageReader` limitado a duas imagens; a análise usa `acquireLatestImage` e fecha cada quadro.
-- Tentativa limitada de reconexão automática após desconexão/erro da câmera, com até cinco tentativas e atraso progressivo.
-- Vídeos armazenados no diretório específico do app; sem envio automático: o código da câmera não tem nada de rede (o app só tem a permissão INTERNET porque, desde a v0.107.0, o chat está dentro dele). Fotos de captura pelo lançador são salvas em `Pictures/GeminiCode` via MediaStore; no fluxo CLI de captura única, o arquivo é copiado para o projeto e a cópia compartilhada temporária é removida quando o Android permite.
-- Nenhuma identificação biométrica, facial ou rastreamento individual.
+## O que ela faz
 
-## Ainda não implementado
+- **Três modos:** **Foto**, **Vídeo** e **Vigiar** (avisa quando algo se mexe). O botão grande, no meio, faz o que o modo diz; na foto e no vídeo, as teclas de volume também.
+- **Virar a câmera:** o botão com o desenho de uma câmera, ou **dois toques na imagem**. Passa da de trás para a da frente e, se houver, para cada câmera USB.
+  Só aparece com mais de uma câmera.
+- **A luz** do aparelho, quando a câmera em uso tem uma.
+- **Depois da foto ou do vídeo:** a miniatura no canto, **Ver** (abre na galeria) e **Perguntar à IA**: abre o chat com a foto na bandeja e ideias do
+  que pedir. Nada vai para a IA até você mandar, e o "voltar" traz a câmera de novo.
+- **Vídeo:** MP4 (H.264, 1280 × 720), já em pé. O **som** começa desligado: a opção "Com som" pede a permissão do microfone.
+- **Vigiar:** compara a imagem com a de antes, no próprio aparelho. Pode continuar **em segundo plano**, com a tela apagada: o Android mostra um aviso fixo
+  enquanto a câmera estiver ligada, e cada movimento toca um alerta. Com o Termux, "Com IA" descreve o que mudou (mais abaixo).
+- **Quando não dá,** a tela diz o motivo e o que fazer: a permissão negada, nenhuma câmera, outro app usando, a imagem que não chegou. Uma câmera USB que
+  solta volta sozinha quando é ligada de novo.
+- **A câmera só liga com o seu toque** e solta ao sair da tela. Não reconhece nem acompanha pessoas.
 
-Câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica de pessoas, veículos e objetos; contagem semântica; OCR/ocultação de placas; alertas persistentes; histórico e relatórios; integração de ferramentas do agente Node.js com o estado da câmera. A análise de movimento é uma heurística de mudança de brilho e pode gerar falsos positivos com mudanças de iluminação.
+## Usar
 
-## Uso
+1. Instale o app ([app/android/LEIA-ME.md](../app/android/LEIA-ME.md)) e abra **Gemini Câmera** pelo ícone ou pelo widget de botões.
+2. Toque em **Ligar a câmera** e deixe o Android usar a câmera.
+3. Escolha o modo e toque no botão grande.
 
-1. Compile o APK com `ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh` ou baixe o artefato do workflow **APK do Android**.
-2. Instale e abra **Gemini Câmera** no lançador.
-3. Toque em **Iniciar câmera** e confirme o aviso.
-4. Conceda a permissão CAMERA quando o Android solicitar.
-5. Use **Tirar foto** para capturar. O arquivo fica no diretório específico do aplicativo.
-6. Use **Usar frontal/Usar traseira** para alternar o sensor (se o aparelho tiver ambos).
-7. Use **Gravar vídeo** e depois **Parar vídeo** para salvar MP4/H.264 sem áudio no diretório privado do app. Durante a gravação, pare o vídeo antes de tirar uma foto.
-8. Use **Movimento: ligado/desligado** para controlar a comparação local. Fechar a tela encerra a sessão.
+Pelo terminal, `gemini-code camera foto` abre a mesma tela para uma foto só: o gemini-code copia a imagem para o projeto, e a cópia da galeria sai quando o Android deixa.
 
-## Testes e evidências
+## O que foi testado, e o que não foi
 
-- Adicionado teste Node.js de inspeção estática do manifesto, Camera2, gravação de vídeo silenciosa, reconexão limitada e atualização de interface na thread correta.
-- Adicionado teste Java puro do detector de movimento, executado automaticamente quando `javac` e `java` estão disponíveis.
-- Não foi executado nesta sessão: build completo do APK, workflow Actions, emulador Android, captura física, teste de rotação/compatibilidade de sensores, RAM/CPU ou estabilidade térmica.
-- O conector GitHub não fornece Android SDK, emulador ou acesso à câmera do aparelho. Portanto, o funcionamento físico ainda precisa ser comprovado no dispositivo.
+- **Num Android 13 emulado,** com uma webcam USB de mentira: foto, vídeo com e sem som, virar o aparelho, vigiar com a tela aberta e em segundo plano, a câmera
+  que solta e volta, a permissão negada, perguntar à IA e voltar.
+- **Nesse emulador só havia uma câmera:** virar entre a da frente e a de trás **não foi provado num celular de verdade**. O som do vídeo só foi conferido
+  como uma faixa muda (o emulador não tem microfone), e a memória e o serviço de vídeo dele precisaram de um conserto nosso.
+- Os testes do projeto (`tests/cameraAndroid.test.js`) conferem as contas (a imagem em pé, o tamanho, o movimento) e o que a tela promete.
 
+## O que ela não faz
+
+Várias câmeras ao mesmo tempo, zoom, ler placas ou reconhecer alguém. O alerta de movimento compara o brilho da imagem: uma luz que acende também conta.
+As câmeras de rede (RTSP e ONVIF) são outra parte: [CAMERA_RUNTIME.md](CAMERA_RUNTIME.md).
 
 O backlog completo com critérios de aceite está em [CAMERA_BACKLOG.md](CAMERA_BACKLOG.md).
 

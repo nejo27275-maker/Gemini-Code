@@ -166,6 +166,22 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 @media (max-width: 480px) { .aba[role="tab"], .aba-botao[role="tab"] { padding: 6px; font-size: 14px; } }
 @media (max-width: 340px) { .aba[role="tab"], .aba-botao[role="tab"] { padding: 6px 4px; font-size: 13px; } }
 
+/* ---- v0.115.0: a escolha do tema (claro, o do aparelho, escuro) ---- */
+:root:where([data-tema="claro"]) { color-scheme: light; }
+:root:where([data-tema="escuro"]) { color-scheme: dark; }
+.escolha-tema { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; max-width: 420px; min-width: 0; margin: 4px 0; padding: 4px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); }
+.escolha-tema legend { float: left; grid-column: 1 / -1; width: 100%; padding: 4px 8px 2px; font-size: 13px; font-weight: 600; color: var(--texto-2); }
+.escolha-tema label { position: relative; display: block; cursor: pointer; }
+.escolha-tema input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.escolha-tema label > span {
+  display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 56px; padding: 6px 4px; border: 1px solid transparent; border-radius: 11px;
+  color: var(--texto-2); font-size: 13px; font-weight: 600; line-height: 1.2;
+}
+.escolha-tema svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.escolha-tema label:hover > span { color: var(--texto); }
+.escolha-tema input:checked + span { background: var(--acento-fraco); border-color: var(--acento); color: var(--acento); }
+.escolha-tema input:focus-visible + span { outline: 3px solid var(--acento); outline-offset: 2px; }
+
 /* ---- chips e filtros ---- */
 .chip, .filtro { min-height: 36px; border: 1px solid var(--borda-botao); border-radius: 999px; background: var(--superficie); color: var(--texto); font-size: 14px; }
 .chip:hover:not(:disabled), .filtro:hover { border-color: var(--acento); }
@@ -239,6 +255,12 @@ input[type="file"]::file-selector-button {
 
 /* ---- nada aqui ainda ---- */
 p.vazio:not(:empty) { padding: 14px 16px; border: 1.5px dashed var(--borda-botao); border-radius: 14px; text-align: center; text-wrap: balance; }
+/* v0.115.0: a lista principal de uma página, ainda vazia: o desenho, o que vai aparecer aqui, e os botões logo embaixo */
+.nada { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 14px; padding: 22px 18px; border: 1.5px dashed var(--borda-botao); border-radius: 18px; text-align: center; }
+.nada[hidden] { display: none; }
+.nada > .ladrilho { width: 48px; height: 48px; border-radius: 15px; margin-bottom: 4px; }
+.nada > .ladrilho svg { width: 26px; height: 26px; }
+.nada > p { margin: 0; max-width: 46ch; text-wrap: pretty; }
 
 /* ---- no computador, as seções em duas colunas: o `.lado` (um grupo, no lugar dele da ordem do celular) vai para a direita,
    e o resto fica um embaixo do outro na esquerda. Sem nada à mostra no lado, uma coluna só ---- */
@@ -284,12 +306,31 @@ svg.raio { display: inline-block; width: 1em; height: 1em; margin-right: 4px; ve
 .mais-sobre[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 
 /* ---- as fontes de uma busca na internet, embaixo da resposta (G.caixaDeFontes, em comum.js) ---- */
-.fontes { width: 100%; margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); font-size: 13px; text-align: left; }
-.fontes-titulo { margin: 0 0 4px; font-weight: 600; color: var(--texto-2); }
-.fontes ol { margin: 0; padding-left: 24px; }
-.fontes li { margin: 2px 0; overflow-wrap: anywhere; }
-.fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
-.fontes a { color: var(--acento); }
+/* v0.115.0: cada fonte numa etiqueta com o número, uma do lado da outra: cabem mais, e dá para acertar com o dedo */
+.fontes { width: 100%; margin: 12px 0 0; padding: 10px 12px 12px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); font-size: 13px; text-align: left; }
+.fontes-titulo { margin: 0 0 8px; font-weight: 600; color: var(--texto-2); }
+.fontes ol { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.fontes li { min-width: 0; max-width: 100%; margin: 0; }
+.fontes li > *, .fontes-pesquisas > a {
+  display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: 100%; min-height: 32px; padding: 4px 12px; border: 1px solid var(--borda); border-radius: 16px;
+  color: var(--texto); line-height: 1.35; text-decoration: none; overflow-wrap: anywhere;
+}
+.fontes li > * { padding-left: 5px; background: var(--superficie-2); }
+.fontes li > *::before {
+  content: attr(data-numero); flex: none; min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 11px;
+  background: var(--acento-fraco); color: var(--acento); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.fontes a:hover { border-color: var(--acento); }
+.fontes details { margin-top: 6px; }
+.fontes details[open] > ol { margin-top: 6px; }
+.fontes-pesquisas { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--texto-2); }
+
+/* ---- os botões do cartão de uma foto, de um vídeo ou de um áudio (G.cartaoMidia) ---- */
+.midia-acoes svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.midia-acoes.midia-acoes > * { gap: 6px; padding: 4px 8px; white-space: nowrap; }
+@media (max-width: 374px) { .midia-acoes.midia-acoes > * { padding: 4px 6px; } }
+@media (max-width: 349px) { .midia-acoes svg { display: none; } } /* os três cabem numa linha só com o nome */
+.midia-amplia { cursor: zoom-in; }
 
 /* ---- procurar uma cidade para a previsão do tempo (G.listaDeCidades, em comum.js) ---- */
 .dlg-cidade { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--borda); border-radius: 18px; background: var(--superficie); color: var(--texto); }

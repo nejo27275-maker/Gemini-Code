@@ -26,6 +26,11 @@ public final class Ajustes extends Activity implements Site.Ouvinte {
     private boolean conferindo;
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Escolhas.comTema(base)); // o tema que a pessoa escolheu nas páginas
+    }
+
+    @Override
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
         setContentView(R.layout.ajustes);
@@ -97,7 +102,13 @@ public final class Ajustes extends Activity implements Site.Ouvinte {
 
     private void mostrar() {
         findViewById(R.id.conferir_termux).setVisibility(Escolhas.noTermux(this) ? View.VISIBLE : View.GONE);
-        findViewById(R.id.widget_posto).setVisibility(Widget.existe(this) ? View.VISIBLE : View.GONE);
+        boolean posto = Widget.existe(this);
+        findViewById(R.id.widget_posto).setVisibility(posto ? View.VISIBLE : View.GONE);
+        // v0.115.0: com o widget já na tela, pôr outro deixa de ser o botão principal daqui
+        TextView por = findViewById(R.id.por_widget);
+        por.setText(posto ? R.string.por_outro_widget : R.string.por_widget);
+        por.setBackgroundResource(posto ? R.drawable.botao : R.drawable.botao_principal);
+        por.setTextColor(getColor(posto ? R.color.texto : R.color.acento_texto));
         boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         String termux = !Termux.instalado(this) ? getString(R.string.termux_nao_tem) : getString(Termux.temPermissao(this) ? R.string.permitido : R.string.nao_permitido);
         ((TextView) findViewById(R.id.lista_permissoes)).setText(getString(R.string.permissoes_agora, getString(mic ? R.string.permitido : R.string.nao_permitido), termux));

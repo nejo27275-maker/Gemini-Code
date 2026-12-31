@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/dia.css">
 <link rel="stylesheet" href="/aprendizado.css">
 <link rel="stylesheet" href="/sistema.css">
+<script src="/tema.js"></script>
 </head>
 <body>
 <div id="app" class="app">
@@ -56,7 +57,7 @@
       <section class="cartao" aria-labelledby="t-ensinar">
         <h2 id="t-ensinar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.2 19zM14.3 6.5l3.2 3.2"/></svg>Ensinar</h2>
         <form id="form-ensinar" class="uma-linha">
-          <input id="ensinar" type="text" maxlength="600" autocomplete="off" aria-label="O que você quer que eu lembre" placeholder="Ex.: a loja fecha às segundas" enterkeyhint="done">
+          <input id="ensinar" type="text" maxlength="600" autocomplete="off" aria-label="O que você quer que eu lembre" placeholder="Ex.: moro em Recife" enterkeyhint="done">
           <button class="botao primario" type="submit">Ensinar</button>
         </form>
       </section>
@@ -65,7 +66,7 @@
         <h2 id="t-estudar" class="com-desenho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5zM6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5M22 9.5v5"/></svg>Estudar um assunto</h2>
         <p class="explica">Eu leio a Wikipédia, anoto o principal e faço uma prova: só guardo se acertar mais com as anotações do que sem elas.</p>
         <form id="form-estudar" class="uma-linha">
-          <input id="estudar" type="text" maxlength="160" autocomplete="off" aria-label="O assunto para eu estudar" placeholder="Ex.: como se forma um vulcão" enterkeyhint="go">
+          <input id="estudar" type="text" maxlength="160" autocomplete="off" aria-label="O assunto para eu estudar" placeholder="Ex.: vulcões" enterkeyhint="go">
           <button id="btn-estudar" class="botao primario" type="submit">Estudar</button>
         </form>
         <div id="estudando" class="estudando" hidden>

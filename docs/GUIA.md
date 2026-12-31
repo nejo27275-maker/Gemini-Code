@@ -18,6 +18,8 @@ de verdade na suíte (`tests/guia.test.js`): se um deles parar de funcionar, o t
 | Mexer numa foto ou num vídeo | [Foto](#foto) e [Vídeo](#vídeo) |
 | Fazer uma música ou um som | [Música e sons](#música-e-sons) |
 | Falar em vez de escrever | [Voz](#voz) |
+| Mostrar algo pela câmera e conversar sobre isso | [Voz ao vivo](#voz-ao-vivo-) |
+| Mandar uma resposta para o WhatsApp, ou perguntar sobre algo que recebi | [Compartilhar](#compartilhar) |
 | Conferir se um arquivo é perigoso | [Antivírus](#antivírus) |
 | Guardar chaves e arquivos com segredo | [Segredos e criptografia](#segredos-e-criptografia) |
 | Que algo rode sozinho todo dia | [Automações](#automações) |
@@ -28,6 +30,7 @@ Conversa, explica, escreve e roda código, lê e muda arquivos. Pergunta antes d
 
 - **No site:** é a página que abre. Clipe = mandar foto, áudio ou vídeo. ☰ = as suas conversas.
 - **Atalhos:** *Até terminar* trabalha sem parar para perguntar "continuo?"; *Ultra* pensa mais antes de responder.
+- **Tema claro, escuro ou automático:** ☰ › **Ajustes**. Vale em todas as páginas.
 
 ```bash
 gemini-code chat
@@ -138,13 +141,27 @@ gemini-code media sound "chuva com trovão" sons
 ## Voz
 
 - **Modo voz:** você fala e ela responde falando. No site, o botão **Modo voz**, no topo do chat.
-- **Voz ao vivo 🔑:** como numa ligação, com a câmera ou a tela. No site, Funções → **Voz ao vivo**.
 - **Minha voz:** uma cópia da sua própria voz (precisa de um plano pago da ElevenLabs).
 
 ```bash
 gemini-code voice testar
 gemini-code live
 ```
+
+## Voz ao vivo 🔑
+
+Como numa ligação: você fala, ela responde na hora, e dá para falar por cima. Com a **câmera** ligada, ela vê o que você mostra; no computador, a **tela** também.
+
+- **No site:** ☰ → **Voz ao vivo**.
+- **Virar a câmera** (a da frente ou a de trás): o botão **Virar**, dois toques na imagem, ou diga "vira a câmera". Ela lembra o lado em que você deixou.
+- **O resto:** silenciar o microfone, escolher a voz, escrever em vez de falar, gravar. No fim, dá para copiar o que foi dito ou continuar no chat.
+
+## Compartilhar
+
+- **Mandar:** embaixo de cada resposta, imagem ou áudio, **Compartilhar** abre a folha do seu aparelho (WhatsApp, e-mail...). A conversa inteira vai pelo menu dela.
+- **Receber:** com o Gemini Code instalado, em qualquer app toque em **Compartilhar › Gemini Code**. O texto, a foto, o áudio ou o vídeo entra na caixa de
+  mensagem, com ideias do que pedir ("Resumir", "É golpe?"). Nada vai para a IA até você mandar.
+- **No terminal do celular:** com o plugin **Telefone** ligado (ou o aliado secretaria), peça "compartilha o relatório.pdf".
 
 ## Conselho 🔑
 

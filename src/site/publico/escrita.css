@@ -65,6 +65,18 @@
 .md-copiar:hover { background: rgba(255, 255, 255, 0.08); }
 .md-codigo pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
 .md-codigo pre code { background: none; padding: 0; border-radius: 0; color: #dfe5ec; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; tab-size: 4; }
+/* v0.115.0: as cores do código (codigo-nucleo.js). O fundo é escuro nos dois temas, e aqui a cor só separa as partes do
+   código: nada depende dela (todas têm contraste de texto nos três fundos em que aparecem) */
+.cod-c { color: #93a1b3; font-style: italic; }
+.cod-k { color: #7fb8ff; }
+.cod-f { color: #6fdcee; }
+.cod-t { color: #9fe3a6; }
+.cod-n { color: #ffd07f; }
+.cod-i { color: #ffb68c; }
+.cod-a { color: #b5d0ff; }
+.cod-v { color: #ffbfa8; }
+.cod-mais { color: #a5efae; background: rgba(63, 185, 80, 0.16); }
+.cod-menos { color: #ffb1ab; background: rgba(248, 81, 73, 0.16); }
 .md-tabela { margin: 0.5em 0 0.75em; overflow-x: auto; border: 1px solid var(--borda, rgba(127, 127, 127, 0.35)); border-radius: 10px; }
 .md-tabela table { border-collapse: collapse; width: 100%; font-size: 14px; }
 .md-tabela th, .md-tabela td { border-bottom: 1px solid var(--borda, rgba(127, 127, 127, 0.35)); padding: 7px 10px; text-align: left; vertical-align: top; overflow-wrap: normal; }
@@ -73,7 +85,15 @@
 .md-tabela .md-centro { text-align: center; }
 .md-tabela .md-direita { text-align: right; }
 .md-tarefa { list-style: none; margin-left: -1.2em; }
-li > ul { list-style-type: circle; }
+/* v0.115.0: a marca da lista pela fundura dela. As mensagens são itens de uma lista, e para o navegador a primeira lista da
+   resposta já era "a de dentro", com a bolinha vazia. A cor separa a marca do texto, sem pesar */
+ul.md-l1 { list-style-type: disc; }
+ul.md-l2 { list-style-type: circle; }
+ul.md-l3 { list-style-type: square; }
+ul.md-lista > li::marker { color: var(--acento, currentColor); }
+ol.md-lista > li::marker { color: var(--texto-2, currentColor); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* um título no alto da resposta começa onde um texto começaria, e não um palmo abaixo da pergunta */
+.md-titulo.md-titulo:first-child { margin-top: 0; }
 /* dentro de um item de lista: outro parágrafo, o código e a tabela com um respiro, sem o espaço grande de fora */
 .md-p { margin: 0.45em 0 0; }
 li > .md-codigo.md-codigo, li > .md-tabela.md-tabela, li > .mc-bloco { margin: 0.45em 0 0.55em; }

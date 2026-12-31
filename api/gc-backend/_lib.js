@@ -176,7 +176,7 @@ function handleError(res, e) {
 // ---------------------------------------------------------------------------
 const PARA_ABRIR = Object.freeze(['GC_SESSION_SECRET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']);
 const PARA_O_GOOGLE = Object.freeze(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI', 'GC_TOKEN_ENCRYPTION_KEY']);
-const OUTRO_NOME = Object.freeze({ KV_REST_API_URL: 'UPSTASH_REDIS_REST_URL', KV_REST_API_TOKEN: 'UPSTASH_REDIS_REST_TOKEN' });
+const OUTRO_NOME = Object.freeze({ KV_REST_API_URL: 'UPSTASH_REDIS_REST_URL', KV_REST_API_TOKEN: 'UPSTASH_REDIS_REST_TOKEN' }); // auditoria-defensiva: ignorar (é o nome da variável, e não o valor)
 const faltam = (nomes) => nomes.filter((n) => !process.env[n] && !(OUTRO_NOME[n] && process.env[OUTRO_NOME[n]]));
 
 module.exports = {

@@ -23,10 +23,12 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 // a "câmera": um canvas animado virando MediaStream (o Chrome sem câmera de verdade); conta quem parou as faixas
 const ANTES = 'window.__erros = []; addEventListener("error", (e) => __erros.push(String(e.message))); '
   + 'addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && e.reason.message) || e.reason))); '
-  + 'window.__pediuCamera = 0; window.__parou = 0; navigator.mediaDevices.getUserMedia = async () => { __pediuCamera++; '
+  + 'window.__pediuCamera = 0; window.__parou = 0; window.__pedidos = []; navigator.mediaDevices.getUserMedia = async (o) => { __pediuCamera++; __pedidos.push(o.video); '
+  + 'const lado = (o.video.facingMode && o.video.facingMode.exact) || o.video.facingMode; '
   + 'const c = document.createElement("canvas"); c.width = 320; c.height = 240; const g = c.getContext("2d"); let n = 0; '
   + 'setInterval(() => { g.fillStyle = `hsl(${(n += 7) % 360} 60% 50%)`; g.fillRect(0, 0, 320, 240); }, 40); '
-  + 'const s = c.captureStream(25); for (const t of s.getTracks()) { const stop = t.stop.bind(t); t.stop = () => { __parou++; stop(); }; } return s; };';
+  + 'const s = c.captureStream(25); for (const t of s.getTracks()) { const stop = t.stop.bind(t); t.stop = () => { __parou++; stop(); }; t.getSettings = () => ({ facingMode: lado, deviceId: lado === "user" ? "frente" : "tras" }); } return s; }; '
+  + 'navigator.mediaDevices.enumerateDevices = async () => ["frente", "tras"].map((deviceId) => ({ kind: "videoinput", deviceId, label: "" }));';
 
 async function js(nav, expr) {
   const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
@@ -103,6 +105,12 @@ test('VTuber: a placa de vídeo que falha a cada quadro passa o rastreador para 
   assert.equal(await js(nav, 'window.__vtuber.est.alvo.visto'), false);
   await esperar(nav, 'document.getElementById("status").textContent.startsWith("Pronto")');
   assert.equal(await js(nav, 'document.getElementById("camera-selo").hidden'), false, 'a câmera segue ligada');
+  // v0.115.0: virar a câmera, com o rastreador e o boneco como estão (o "aparelho" daqui tem duas)
+  await esperar(nav, '!document.getElementById("btn-virar").hidden');
+  await js(nav, 'window.__leu = ""; window.__vtuber.est.neutro = { yaw: 1, pitch: 1 }; document.getElementById("btn-virar").click()');
+  await esperar(nav, '!document.getElementById("btn-virar").disabled && window.__leu === "CPU"');
+  assert.deepEqual(await js(nav, '[window.__pedidos.map((v) => v.facingMode), window.__parou, window.__vtuber.est.stream.getVideoTracks()[0].getSettings().deviceId, window.__vtuber.est.neutro.yaw === 1, window.__subiu.length, document.getElementById("camera-selo").hidden]'),
+    [['user', { exact: 'environment' }], 1, 'tras', false, 2, false], 'a primeira soltou antes, e o "de frente" que era dela não vale para a outra');
   // agora nem o processador lê
   await js(nav, 'window.__le = []');
   await esperar(nav, 'document.getElementById("camera-selo").hidden');

@@ -22,6 +22,17 @@
     for (const e of document.querySelectorAll('[data-so-app]')) { e.hidden = false; e.addEventListener('click', () => APP.ajustes()); }
   }
 
+  // v0.115.0: o tema (claro, escuro ou o do aparelho). Quem guarda a escolha e veste a página é o tema.js, antes do primeiro
+  // desenho; aqui, os botões de escolher, onde a página os tiver (<input type="radio" name="tema">)
+  const TEMA = typeof window !== 'undefined' && window.GeminiTema ? window.GeminiTema : null;
+  const temaEscuro = () => (TEMA ? TEMA.escuro() : typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  if (TEMA && typeof document !== 'undefined') {
+    const botoes = [...document.querySelectorAll('input[name="tema"]')];
+    const marcar = () => { for (const b of botoes) b.checked = b.value === TEMA.ler(); };
+    for (const b of botoes) b.addEventListener('change', () => { if (b.checked) TEMA.por(b.value); });
+    if (botoes.length) { marcar(); window.addEventListener('gc-tema', marcar); }
+  }
+
   // v0.112.0: a parte da tela que depende de uma resposta (há uma chave? um baralho? o Google conectado?) espera invisível,
   // no lugar dela (class="espera", sistema.css), até a página saber o que mostrar: nada aparece para depois pular. Quase
   // toda página sabe assim que os scripts rodam; a que pergunta algo antes tem data-espera no <html> e chama `pronta()`.
@@ -213,18 +224,17 @@
     faixa.append(denovo, fechar);
     // as cores ao contrário das da página (como um aviso do sistema): escura no tema claro e clara no escuro, senão
     // ela some no fundo escuro. Acompanha a troca de tema enquanto está na tela.
-    const tema = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     const pintar = () => {
       // a faixa saiu da página (o ✕, outra faixa, o site de volta): para de acompanhar
-      if (!faixa.isConnected) { if (tema && tema.removeEventListener) tema.removeEventListener('change', pintar); return; }
-      const escuro = Boolean(tema && tema.matches);
+      if (!faixa.isConnected) { window.removeEventListener('gc-tema', pintar); return; }
+      const escuro = temaEscuro();
       faixa.style.background = escuro ? '#f3f4f6' : '#111827';
       faixa.style.color = escuro ? '#111827' : '#ffffff';
       for (const b of faixa.querySelectorAll('a, button')) b.style.borderColor = escuro ? 'rgba(17, 24, 39, 0.6)' : 'rgba(255, 255, 255, 0.55)';
     };
     document.body.append(faixa);
     pintar();
-    if (tema && tema.addEventListener) tema.addEventListener('change', pintar);
+    window.addEventListener('gc-tema', pintar);
     // quem está com o foco nela (o teclado, o leitor de tela) não a perde no meio
     const sair = () => { if (faixa.contains(document.activeElement)) setTimeout(sair, 3000); else faixa.remove(); };
     if (someEm) setTimeout(sair, someEm);
@@ -858,6 +868,22 @@
     return { fechar };
   }
 
+  // v0.115.0: os desenhos dos botões do cartão (e o de compartilhar uma resposta, no chat)
+  const TRACOS_DA_MIDIA = Object.freeze({
+    ampliar: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5', baixar: 'M12 4v10.5M7.8 10.6l4.2 4.2 4.2-4.2M5 19.5h14',
+    compartilhar: 'M15 5.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 18.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8.6 10.6l6.8-3.7M8.6 13.4l6.8 3.7',
+  });
+  /**
+   * v0.115.0: a pergunta do agente como a página a mostra, e o que ela aceita. O "(s/n)" do fim é do terminal (aqui são
+   * botões), e a marca do programa no começo não diz nada a quem lê. `sempre`: a pergunta aceita "sempre" (vira um botão).
+   * `campo`: só a que pede outra coisa (o número de um contato da lista) tem onde escrever.
+   */
+  function lerPergunta(texto) {
+    const t = (typeof texto === 'string' ? texto : '').trim();
+    const fim = ['(s/n/sempre)', '(s/n)'].find((f) => t.endsWith(f)) || '';
+    return { texto: (fim ? t.slice(0, -fim.length).trimEnd() : t).replace(/^\[gemini-code(?:\/[a-z-]{1,30})?\] ?/, ''), sempre: fim === '(s/n/sempre)', campo: !fim };
+  }
+
   /**
    * Um cartão de mídia na conversa: a prévia e, para o que veio do servidor, o botão de baixar.
    * `item`: { id, nome, midia, tamanho } (do servidor) ou { arquivo: File, nome, midia, tamanho, url } (escolhido aqui).
@@ -882,39 +908,46 @@
     const estado = (t) => { const p = doc.createElement('p'); p.className = 'midia-estado'; p.textContent = t; area.replaceChildren(p); };
     // `blob`: o que veio do servidor (dá para baixar e compartilhar); o arquivo que a pessoa escolheu aqui já é dela
     const mostrar = (url, blob = null) => {
-      area.replaceChildren(elementoMidia(item.midia, url, item.nome, doc));
+      const previa = elementoMidia(item.midia, url, item.nome, doc);
+      area.replaceChildren(previa);
       const acoes = doc.createElement('div');
       acoes.className = 'midia-acoes';
+      /** Um botão do cartão: o desenho e o nome (que `rotular` troca sem apagar o desenho). */
+      const acao = (tag, qual, texto) => {
+        const b = doc.createElement(tag);
+        if (tag === 'button') b.type = 'button';
+        const t = doc.createElement('span');
+        t.className = 'rotulo';
+        t.textContent = texto;
+        b.append(icone(TRACOS_DA_MIDIA[qual], doc), t);
+        acoes.append(b);
+        return b;
+      };
       if (item.midia === 'imagem' || item.midia === 'video') {
         // v0.57.1: ver na tela inteira (é assim que se vê o holograma, e serve para qualquer foto ou vídeo)
-        const cheia = doc.createElement('button');
-        cheia.type = 'button';
+        const cheia = acao('button', 'ampliar', 'Tela cheia');
         cheia.className = 'midia-cheia';
-        cheia.textContent = 'Tela cheia';
         cheia.title = 'Ver na tela inteira, em fundo preto (para o holograma: deite o aparelho e ponha a pirâmide no centro)';
-        cheia.addEventListener('click', () => telaCheia(item.midia, url, item.nome, { doc }));
-        acoes.append(cheia);
+        const abrir = () => telaCheia(item.midia, url, item.nome, { doc });
+        cheia.addEventListener('click', abrir);
+        // v0.115.0: tocar na própria foto também abre (o botão continua, para o teclado e para quem ouve a tela)
+        if (item.midia === 'imagem') { previa.classList.add('midia-amplia'); previa.addEventListener('click', abrir); }
       }
       if (acoes.children.length || blob) legenda.append(acoes);
       if (!blob) return;
       const arquivo = arquivoDe(blob, item.nome);
       if (podeCompartilhar(arquivo)) {
-        const mandar = doc.createElement('button');
-        mandar.type = 'button';
+        const mandar = acao('button', 'compartilhar', 'Compartilhar');
         mandar.className = 'midia-compartilhar';
-        mandar.textContent = 'Compartilhar';
         mandar.title = 'Mandar para outro app (WhatsApp, e-mail...): quem escolhe é você';
         mandar.addEventListener('click', async () => {
-          try { await compartilhar({ arquivo }); } catch (e) { mandar.disabled = true; mandar.title = e.message; mandar.textContent = 'Não deu: baixe'; }
+          try { await compartilhar({ arquivo }); } catch (e) { mandar.disabled = true; mandar.title = e.message; rotular(mandar, 'Não deu: baixe'); }
         });
-        acoes.append(mandar);
       }
-      const baixar = doc.createElement('a');
+      const baixar = acao('a', 'baixar', 'Baixar');
       baixar.className = 'midia-baixar';
       baixar.href = url;
       baixar.download = item.nome;
-      baixar.textContent = 'Baixar';
-      acoes.append(baixar);
     };
     // v0.106.0: os arquivos que vão junto da imagem (o GLB, o OBJ+MTL ou o STL de um modelo 3D, ao lado da prévia dele)
     const extras = Array.isArray(item.arquivos) ? item.arquivos.filter((a) => a && typeof a.id === 'string' && typeof a.nome === 'string').slice(0, 3) : [];
@@ -1058,19 +1091,15 @@
       const listaDe = (algumas, comeco) => {
         const ol = doc.createElement('ol');
         if (comeco > 1) ol.start = comeco;
-        for (const f of algumas) {
+        algumas.forEach((f, k) => {
           const li = doc.createElement('li');
-          if (f.semLink) li.textContent = f.titulo;
-          else {
-            const a = doc.createElement('a');
-            a.href = f.href;
-            a.rel = 'noopener noreferrer';
-            a.target = '_blank';
-            a.textContent = f.titulo || hostDe(f.href);
-            li.append(a);
-          }
+          const e = doc.createElement(f.semLink ? 'span' : 'a');
+          if (!f.semLink) { e.href = f.href; e.rel = 'noopener noreferrer'; e.target = '_blank'; }
+          e.textContent = f.titulo || hostDe(f.href);
+          e.dataset.numero = String(comeco + k); // v0.115.0: cada fonte numa etiqueta com o número (sistema.css)
+          li.append(e);
           ol.append(li);
-        }
+        });
         return ol;
       };
       const aVista = fontes.length > FONTES_A_VISTA + 1 ? FONTES_A_VISTA : fontes.length;
@@ -1088,8 +1117,8 @@
       const p = doc.createElement('p');
       p.className = 'fontes-pesquisas';
       p.append(doc.createTextNode('Pesquisado no Google: '));
-      consultas.forEach((q, k) => {
-        if (k) p.append(doc.createTextNode(' · '));
+      consultas.forEach((q, i) => {
+        if (i) p.append(doc.createTextNode(' '));
         const a = doc.createElement('a');
         a.href = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
         a.rel = 'noopener noreferrer';
@@ -1703,6 +1732,74 @@
   /** v0.88.0: o endereço de outra página levando a chave da sessão (na versão web não há chave: só o caminho). */
   const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
 
+  /**
+   * v0.115.0: leva um texto desta página para a caixa de mensagem do chat, numa conversa nova, sem mandar nada: quem manda é
+   * a pessoa. Vai pela mesma caixa do que chega de outro app (receber-sw.js), que o chat esvazia assim que lê. `daqui`: de
+   * que página veio, para o chat dizer. Sem essa caixa no navegador, o texto vai para a área de transferência.
+   */
+  async function levarParaOChat(texto, daqui, token) {
+    const t = String(texto || '').trim();
+    if (!t) return false;
+    try {
+      await caches.delete('gemini-code-recebido');
+      const caixa = await caches.open('gemini-code-recebido');
+      await caixa.put('/recebido/nota', new Response(JSON.stringify({ quando: Date.now(), texto: t.slice(0, 500000), cortado: t.length > 500000, arquivos: 0, fora: 0, daqui: String(daqui || '') })));
+    } catch { if (!await copiarTexto(t)) return false; }
+    location.href = enderecoCom('/chat', token);
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.115.0: virar a câmera (a voz ao vivo e o avatar): a da frente ou a de trás, no celular; a próxima, no computador
+  // ---------------------------------------------------------------------------
+  const ajustesDaCamera = (stream) => { const t = stream && stream.getVideoTracks()[0]; return (t && typeof t.getSettings === 'function' && t.getSettings()) || {}; };
+  const outroLado = (lado) => (lado === 'user' ? 'environment' : lado === 'environment' ? 'user' : '');
+  async function camerasDoAparelho() {
+    try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); } catch { return []; }
+  }
+  /** Dá para virar? Mais de uma câmera na lista; ou um celular que diz de que lado é a dele (há navegador que esconde as outras). */
+  async function daParaVirar(stream) {
+    return (await camerasDoAparelho()).length > 1 || (Boolean(ajustesDaCamera(stream).facingMode) && window.matchMedia('(pointer: coarse)').matches);
+  }
+  /**
+   * Os pedidos que levam à outra câmera, do melhor para o que sobra. `agora`: os ajustes da que está aberta; `lista`: as câmeras
+   * do aparelho; `lado`: a que a pessoa disse ('user', a da frente; 'environment', a de trás). O pedido do lado é exato: com o
+   * "de preferência", o navegador às vezes devolve a mesma.
+   */
+  function pedidosDaOutraCamera(agora, lista, lado = '') {
+    const quer = outroLado(outroLado(lado)) || outroLado(agora.facingMode);
+    const i = lista.findIndex((d) => d.deviceId && d.deviceId === agora.deviceId);
+    const outras = lista.map((_, k) => lista[(i + 1 + k) % lista.length]).filter((d) => d.deviceId && d.deviceId !== agora.deviceId);
+    const nome = quer === 'user' ? /front|user|selfie|facetime/i : quer ? /back|rear|traseira|environment/i : null;
+    if (nome) outras.sort((a, b) => nome.test(b.label) - nome.test(a.label));
+    return [...(quer ? [{ facingMode: { exact: quer } }] : []), ...outras.slice(0, 3).map((d) => ({ deviceId: { exact: d.deviceId } }))];
+  }
+  /**
+   * Vira a câmera: solta a de agora (o celular só abre uma por vez) e abre a outra com `abrir(pedido)`. Se nenhuma outra abrir,
+   * volta para a que estava. @returns {Promise<{ stream: MediaStream|null, virou: boolean }>}
+   */
+  async function virarCamera({ stream, abrir, lado = '' }) {
+    const agora = ajustesDaCamera(stream);
+    const pedidos = pedidosDaOutraCamera(agora, await camerasDoAparelho(), lado);
+    for (const t of stream.getTracks()) t.stop();
+    // há celular que ainda está soltando a primeira quando a outra é pedida ("em uso"): mais uma vez, um instante depois
+    const abrirMesmo = async (p) => {
+      try { return await abrir(p); } catch (e) {
+        if (!e || e.name !== 'NotReadableError') throw e;
+        await new Promise((ok) => setTimeout(ok, 350));
+        return abrir(p);
+      }
+    };
+    for (const p of pedidos) {
+      let outra;
+      try { outra = await abrirMesmo(p); } catch { continue; }
+      if (!agora.deviceId || ajustesDaCamera(outra).deviceId !== agora.deviceId) return { stream: outra, virou: true };
+      for (const t of outra.getTracks()) t.stop(); // a mesma de novo: o próximo pedido
+    }
+    const aMesma = agora.deviceId ? { deviceId: { exact: agora.deviceId } } : { facingMode: agora.facingMode || 'environment' };
+    try { return { stream: await abrirMesmo(aMesma), virou: false }; } catch { return { stream: null, virou: false }; }
+  }
+
   // v0.104.0: a página /funcoes abre uma aba ou uma ferramenta já escolhida ("/musica?aba=efeitos", "/design?aba=caneta").
   // A mesma regra do abaDe de funcoes-nucleo.js: só letras minúsculas, números e hífen. Clica no botão da aba que a
   // própria página tem (nunca algo que ela não mostra) e tira o "?aba=" da barra.
@@ -1731,12 +1828,12 @@
 
   const API = Object.freeze({
     lerToken, registrarApp, criarApi, pronta, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, icone, rotular, soltarArquivos, copiarTexto, copiarResposta, textoDaResposta, podeCompartilhar, compartilhar, ligarCompartilhar, baixarArquivo, linkSeguro, rascunhos, corretor,
-    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
+    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, TRACOS_DA_MIDIA, lerPergunta, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     listaDeCidades, cidadeDoDia, guardarCidadeDoDia, cidadeEm, paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
-    codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
+    codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho, ajustesDaCamera, daParaVirar, pedidosDaOutraCamera, virarCamera,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, faixaJunto, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco, podeNotificar, deixouNotificar, pedirNotificacao, notificar,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, levarParaOChat, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco, podeNotificar, deixouNotificar, pedirNotificacao, notificar,
   });
   if (typeof window !== 'undefined') window.GeminiSite = API;
   // v0.107.0: no Node, só as funções puras servem: o texto do widget do Android sai do mesmo leitor de Markdown das páginas

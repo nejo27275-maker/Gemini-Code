@@ -288,7 +288,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code adb descobrir | parear <ip:porta> <código>   Android 11+: acha a TV na rede e pareia com o código da tela
   gemini-code adb info|apps|estado|tela|logcat Lê o aparelho (modelo, apps, app em foco, print, logs)
   gemini-code adb tecla <cima|baixo|ok|voltar|home|play...>   Navega na TV pelo controle virtual
-  gemini-code adb abrir <nome ou pacote> | fechar <nome> | digitar <texto> | instalar <app.apk> | shell <cmd>   (pedem confirmação; ex.: adb abrir whatsapp)
+  gemini-code adb abrir <nome ou pacote> | fechar <nome> | digitar "São João" | instalar <app.apk> | shell <cmd>   (pedem confirmação; ex.: adb abrir whatsapp)
+  gemini-code adb gravar 20 | tema escuro      Grava a tela em vídeo (1 a 180 s) e troca o tema (pedem confirmação)
 
   gemini-code saude anotar pressao 13x8        Assistente de saúde (não é médico): diário, alertas, remédios com lembrete,
   gemini-code saude resumo | pagina | aliado   página para a consulta e triagem de emergência (gemini-code saude ajuda)

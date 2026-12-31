@@ -1,3 +1,61 @@
+## 0.115.0 — vire a câmera, compartilhe com qualquer app e escolha o tema
+
+**Vire a câmera, da frente para a de trás**
+
+- **Na Voz ao vivo,** toque em **Virar**, dê dois toques na imagem ou diga "vira a câmera". Antes, ela só abria a de trás. Ela lembra o lado em que você deixou.
+- **No avatar (VTuber),** o botão "Virar a câmera". No computador, ele e o da Voz ao vivo passam para a próxima webcam.
+- **Na câmera do app do Android,** dois toques na imagem também viram, e o botão ganhou o desenho de uma câmera. Com câmeras USB, passa por cada uma.
+
+**A Voz ao vivo ficou uma ligação de verdade** (guia: `docs/WEB.md`)
+
+- **A tela diz de quem é a vez,** o que já foi dito e há quanto tempo vocês conversam.
+- **Silencie, escreva em vez de falar, fale por cima e escolha a voz.**
+- **A conversa não cai** quando o Google troca de conexão: ela segue do mesmo ponto.
+- **No fim,** copie o que foi dito ou continue no chat.
+- **Também no site do celular e do computador,** não só na versão web.
+
+**Compartilhar**
+
+- **Mande uma resposta, uma imagem, um áudio ou a conversa inteira** para o WhatsApp ou outro app, com um toque.
+- **Receba de qualquer app:** no WhatsApp, na galeria ou no navegador, toque em Compartilhar › Gemini Code. O texto ou a foto entra na caixa de mensagem, com ideias do
+  que pedir ("Resumir", "É golpe?"). Nada vai para a IA até você mandar.
+- **No Termux,** a ferramenta do telefone abre a folha de compartilhar com a foto, o vídeo ou o documento.
+
+**O visual**
+
+- **Tema claro, escuro ou automático,** em ☰ › Ajustes. Vale em todas as páginas e nas telas do app.
+- **Código com cores,** no chat e no terminal.
+- **O menu do chat** mostra mais conversas, e os ajustes têm o lugar deles.
+- **As ferramentas aparecem pelo nome comum** ("Pesquisar na internet"), com um desenho. **"Permitir sempre"** virou um botão.
+- **As fontes** da resposta são etiquetas numeradas, e os botões da foto têm desenho. Um toque na foto abre a tela cheia.
+- **Um texto comprido** usa a largura toda da caixa de mensagem.
+
+**O app do Android**
+
+- **A câmera foi refeita:** foto, vídeo (com som, se você quiser) e um alerta que toca quando algo se mexe. Tudo vai para a galeria, e "Perguntar à IA" leva a foto para o chat.
+- **O botão "Abrir" do Android** cai no chat. Antes, abria a câmera.
+
+**Também mudou**
+
+- **`gemini-code desinstalar`** tira o programa e os ícones, mostra antes o que sai e o que fica, e não toca no que é seu.
+- **O controle do celular e da TV pelo adb** escreve com acento, abre a tela certa do app, sabe qual está aberto, lê páginas, grava a tela e troca o tema.
+- **A busca na internet** tenta de novo quando uma fonte falha ou demora.
+- **Uma mensagem com foto** vai direto para a IA. Antes, um pedido como "escreva o texto desta foto" gastava um pedido a mais, que nem via a foto.
+- **O agente de agora contra o da 0.110.0,** nas mesmas 24 tarefas, três vezes cada, com um modelo aberto pequeno: de 44 para 48 acertos em 72. Pode ser sorte, e ele
+  estourou mais vezes o limite de tempo: `docs/EVALS.md`.
+
+**Consertos**
+
+- **O que você estava escrevendo volta** também quando o gemini-code está desligado.
+- **Com o teclado aberto** num celular pequeno, um texto comprido empurrava a página para fora da tela.
+- **As listas de uma resposta** não trocam mais a bolinha por um círculo vazado, e o primeiro título não fica longe do alto.
+- **Treino, Música, Estudo e Chaves** cortavam o texto de alguns campos no celular.
+- **Os ícones do app** seguem as cores da marca, e a barra do navegador combina com a página.
+- **`gemini-code app atalho remover`,** no Termux, criava os atalhos em vez de tirar.
+- **Dois prints no mesmo instante** não caem mais no mesmo nome.
+- **O navegador do agente** chama um campo pelo nome que você lê ao lado dele.
+- **Um link do menu** abre em outra aba com Ctrl ou ⌘.
+
 ## 0.114.0 — a versão web e o app também procuram na internet, e um "Meu dia" novo
 
 **A IA do site e do app procura na internet, com as fontes embaixo da resposta** (guia: `docs/PESQUISA.md`)

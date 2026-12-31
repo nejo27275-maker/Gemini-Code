@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/treino.css">
 <link rel="stylesheet" href="/sistema.css">
+<script src="/tema.js"></script>
 </head>
 <body>
 <div id="app" class="app" data-vista="montar">
@@ -55,9 +56,9 @@
       <form id="painel-academia" class="cartao" role="tabpanel" aria-labelledby="aba-academia">
         <p class="explica">O treino de musculação do dia: séries, repetições, descanso e as dicas de técnica. No treino, você toca em "Fiz a série", anota a carga, e o descanso conta sozinho. Da próxima vez, a página sugere a carga pelo que você fez.</p>
         <div class="campos">
-          <label class="campo">Objetivo<select id="ac-objetivo"></select></label>
-          <label class="campo">Nível<select id="ac-nivel"></select></label>
-          <label class="campo">Divisão<select id="ac-divisao"></select></label>
+          <label class="campo inteiro">Objetivo<select id="ac-objetivo"></select></label>
+          <label class="campo inteiro">Nível<select id="ac-nivel"></select></label>
+          <label class="campo inteiro">Divisão<select id="ac-divisao"></select></label>
           <label class="campo">Treino<select id="ac-dia"></select></label>
           <label class="campo">Minutos<input id="ac-minutos" type="number" min="20" max="120" step="5" value="60" inputmode="numeric"></label>
         </div>

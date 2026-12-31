@@ -264,7 +264,7 @@
         li.append(h('p', { texto: resposta === 's' ? 'Permitido.' : 'Não permitido.' }));
       } catch (e) { li.append(h('p', { texto: e.message })); }
     };
-    li.append(h('strong', { texto: 'O bichinho pede a sua permissão' }), h('pre', { texto: String(ev.texto || '') }),
+    li.append(h('strong', { texto: 'O bichinho pede a sua permissão' }), h('pre', { texto: G.lerPergunta(ev.texto).texto }),
       h('div', { class: 'botoes' },
         h('button', { class: 'botao primario', type: 'button', texto: 'Permitir', onclick: () => responder('s') }),
         h('button', { class: 'botao', type: 'button', texto: 'Não permitir', onclick: () => responder('n') })));
@@ -337,7 +337,7 @@
           if (est.modo !== 'falando') mudarModo('falando');
           mostrar(false);
           if (voz) voz.empurrar(ev.texto);
-        } else if (ev.tipo === 'ferramenta') { if (voz) voz.soltar(); balao(`Usando: ${String(ev.nome || '')}…`, { pensando: true }); } else if (ev.tipo === 'pergunta') { if (voz) voz.calar(); cartaoPergunta(ev); }
+        } else if (ev.tipo === 'ferramenta') { if (voz) voz.soltar(); balao(`Usando: ${window.DesenhosNucleo.daFerramenta(ev.nome).nome}…`, { pensando: true }); } else if (ev.tipo === 'pergunta') { if (voz) voz.calar(); cartaoPergunta(ev); }
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) interrompido = true; } else if (ev.tipo === 'erro') {
           erro = ev.chave ? G.FALTA_CHAVE : String(ev.texto || 'Erro.');
         }

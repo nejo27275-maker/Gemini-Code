@@ -239,7 +239,7 @@ test('um arquivo que não chega: a página abre de novo sozinha, uma vez; se fal
   const inteira = async (caminho, prova) => { await ses.esperar(`location.pathname === ${JSON.stringify(caminho)} && ${PRONTA} && ${prova}`, 20000); await A.dormir(200); assert.equal(await ses.js(`Boolean(${AVISO})`), false, caminho); };
 
   // faltou uma vez (o servidor falhou, ou o arquivo veio vazio): ninguém precisa fazer nada
-  for (const [caminho, pagina, arquivo, como] of [['/chat', 'chat.html', 'resposta-nucleo.js', 'erro'], ['/xadrez', 'xadrez.html', 'resposta-nucleo.js', 'vazio'], ['/estudo', 'estudo.html', 'sistema.css', 'erro']]) {
+  for (const [caminho, pagina, arquivo, como] of [['/chat', 'chat.html', 'resposta-nucleo.js', 'erro'], ['/xadrez', 'xadrez.html', 'resposta-nucleo.js', 'vazio'], ['/estudo', 'estudo.html', 'sistema.css', 'erro'], ['/treino', 'treino.html', 'treino.css', 'vazio']]) {
     site.pedidos.length = 0;
     site.ruins.set(arquivo, { vezes: 1, como });
     await nav.enviar('Page.navigate', { url: `${site.base}${caminho}` });

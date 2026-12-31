@@ -83,6 +83,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--texto-2); }
 .campo.largo { margin-bottom: 10px; }
+@media (max-width: 700px) { .campo.inteiro { grid-column: 1 / -1; } } /* "Ganhar músculo (hipertrofia)" não cabe em meia tela */
 .campo.inline { flex-direction: row; align-items: center; gap: 6px; }
 .campo input, .campo select, .campo textarea, .livre-bloco input, .livre-bloco select, .livre-bloco textarea {
   min-height: 42px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 10px; background: var(--fundo);

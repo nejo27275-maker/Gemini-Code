@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/dia.css">
 <link rel="stylesheet" href="/vtuber.css">
 <link rel="stylesheet" href="/sistema.css">
+<script src="/tema.js"></script>
 </head>
 <body>
 <div class="app">
@@ -37,6 +38,7 @@
       <button id="btn-espelho" class="botao" type="button" aria-pressed="true" title="Ligado: o boneco é o seu reflexo (você vira para a esquerda, ele também)">Espelho</button>
       <button id="btn-fundo" class="botao" type="button" title="Fundo verde para cortar no OBS ou no editor">Fundo: escuro</button>
       <button id="btn-video" class="botao" type="button" aria-pressed="false" disabled>Ver a câmera</button>
+      <button id="btn-virar" class="botao" type="button" title="A câmera da frente ou a de trás (no computador, a próxima webcam)" hidden>Virar a câmera</button>
     </div>
     <p id="status" class="explica" role="status" aria-live="polite">A câmera só liga quando você tocar em "Ligar a câmera". A imagem fica neste aparelho: nada é gravado nem enviado.</p>
     <p id="instalar" class="aviso" hidden>Para seguir o seu rosto, o rastreador precisa ser baixado uma vez (uns 18 MB). No Termux ou no PC, rode: <code>gemini-code vtuber instalar</code> e abra esta página de novo. Enquanto isso, o boneco segue o seu dedo ou o mouse.</p>
@@ -45,7 +47,7 @@
       <h2 id="t-bonecos" class="cartao-titulo">Escolha o boneco</h2>
       <div id="galeria" class="galeria" role="group" aria-label="Bonecos prontos"></div>
       <form id="form-criar" class="criar">
-        <label class="campo">Ou descreva um boneco<input id="descricao" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: raposa azul de óculos, robô prata com fone"></label>
+        <label class="campo">Ou descreva um boneco<input id="descricao" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: raposa azul de óculos"></label>
         <button class="botao" type="submit">Criar</button>
       </form>
       <p id="entendido" class="explica" role="status" aria-live="polite"></p>

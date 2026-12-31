@@ -1,8 +1,10 @@
-/* web-inicio.js (v0.112.0) — roda antes do primeiro desenho das páginas da versão web que já vêm com a tela de quem chega
- * pela primeira vez (data-visita: o pedido da chave, a lista vazia, como conectar). Só quem chega pela primeira vez a vê na
- * hora. Quem já esteve aqui (o service worker já cuida da página), ou está no app do Android, pode ter uma chave, uma
- * conversa ou um baralho: para ele a parte espera invisível (class="espera", sistema.css) até a página saber o que mostrar,
- * o que leva um instante, porque os arquivos já estão no aparelho. Um endereço que pede outra parte ("/web#chave") também. */
+/* web-inicio.js (v0.112.0) — roda antes do primeiro desenho de toda página da versão web, depois das folhas de estilo e junto
+ * com o tema.js (o tema que a pessoa escolheu), que o build põe aqui em cima.
+ * Algumas páginas já vêm com a tela de quem chega pela primeira vez (data-visita: o pedido da chave, a lista vazia, como
+ * conectar). Só quem chega pela primeira vez a vê na hora. Quem já esteve aqui (o service worker já cuida da página), ou está
+ * no app do Android, pode ter uma chave, uma conversa ou um baralho: para ele a parte espera invisível (class="espera",
+ * sistema.css) até a página saber o que mostrar, o que leva um instante, porque os arquivos já estão no aparelho. Um endereço
+ * que pede outra parte ("/web#chave") também. */
 /* E a hora do aparelho, para a saudação do chat já aparecer certa (chat.css mostra só a dela; a mesma regra do chat.js). */
 {
   const h = new Date().getHours();
@@ -60,4 +62,6 @@ if (!location.hash && location.hostname !== 'appassets.androidplatform.net' && !
     const arquivo = a instanceof Element;
     if (arquivo ? (a.tagName === 'SCRIPT' && daqui(a.src)) || (a.tagName === 'LINK' && a.rel === 'stylesheet' && daqui(a.href)) : daqui(e.filename)) faltou();
   }, true);
+  // v0.115.0: as folhas de estilo vêm antes deste arquivo: uma que falhou já não avisa, e fica sem nenhuma regra
+  if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => daqui(l.href) && !(l.sheet && l.sheet.cssRules.length))) faltou();
 }

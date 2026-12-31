@@ -131,6 +131,31 @@ node evals/comparar.js --contar /tmp/conversas   # passo a passo, o que cada uma
 
 Só entra aqui o que foi realmente executado.
 
+### O agente, a medida grande: v0.110.0 contra a v0.114.0 (30/12/2026)
+
+As 24 tarefas, três vezes cada, com o mesmo modelo aberto (Qwen3.5-9B, 5,7 GB) nas máquinas do GitHub, sem chave e sem Gemini, com 40 minutos
+por tarefa ([a medição](https://github.com/nejo27275-maker/Gemini-Code/actions/runs/52774002177)).
+
+| | v0.110.0 | v0.114.0 |
+|---|---:|---:|
+| **Acertos** | **44 de 72 (61%)** | **48 de 72 (67%)** |
+| nas 16 tarefas já conhecidas | 37 de 48 (77%) | 40 de 48 (83%) |
+| nas 8 reservadas, que nunca serviram para ajustar nada | 7 de 24 (29%) | 8 de 24 (33%) |
+| Pararam pelo limite de tempo | 5 | 17 |
+| Pedidos ao modelo por tarefa | 7,4 | 9,2 |
+| Tokens lidos no último pedido | 15.240 | 12.039 |
+| Tokens escritos por tarefa | 1.771 | 2.658 |
+| Segundos por tarefa | 856 | 1.281 |
+
+- **Subiu, mas pode ser sorte.** Na mesma tarefa e rodada, só a nova acertou 7 vezes, só a antiga acertou 3, e as duas deram no mesmo 62. Se fossem
+  iguais, um placar assim ainda apareceria em 34% das medições.
+- **Onde a nova foi melhor:** `sem-regressao` (1 → 3 de 3), `achar-entre-muitos` (2 → 3), `mesclar-config`, `pagina-acessivel` e `resumo-de-log` (0 → 1 cada).
+- **Onde ela foi pior:** `relatorio-vazio` (3 → 1), e no tempo: confere mais o próprio trabalho, escreve mais e estourou o limite 17 vezes contra 5.
+- **Ninguém resolveu** `agenda-conflitos`, `criar-projeto`, `fila-concorrente` e `remover-recurso` com este modelo.
+- **O texto lido por pedido caiu 21%.**
+- É um modelo pequeno, no processador: mostra o agente, não a nota do Gemini. A tarefa `arquivo-grande` precisou de uma segunda tentativa, porque a
+  máquina do GitHub não conseguiu instalar um programa na primeira.
+
 ### O agente: v0.110.0 contra a v0.112.0 (29/12/2026)
 
 O mesmo modelo aberto (Qwen3.5-9B, 5,7 GB) nas máquinas do GitHub, sem chave e sem Gemini, com 30 minutos por tarefa.
@@ -149,7 +174,7 @@ O mesmo modelo aberto (Qwen3.5-9B, 5,7 GB) nas máquinas do GitHub, sem chave e 
 - **O que melhorou de verdade foi o peso:** perto de 30% menos texto lido por pedido, nas duas rodadas.
 - **O que a nova fez de errado, e já mudou:** testar só o exemplo do pedido; na segunda rodada, testar demais, um comando por caso, até o
   tempo acabar. As mudanças valem para qualquer pedido, não para uma tarefa.
-- **A medida grande** (as 24 tarefas, três vezes, com as oito reservadas à parte) ainda não foi feita com a versão final.
+- **A medida grande** (as 24 tarefas, três vezes, com as oito reservadas à parte) está logo acima, com a versão seguinte.
 
 ### A versão web: Lighthouse, antes e depois
 

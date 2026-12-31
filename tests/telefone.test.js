@@ -169,6 +169,7 @@ function montar({ respostas = [], cfg = {}, agenda = AGENDA, abre = true, suspen
     abrir: async (url) => { abertos.push(url); return abre; },
     // sem página (o terminal): ninguém mostra o botão; com página (o site): o botão é anotado
     oferecer: (o) => { if (!pagina) return false; botoes.push(o); return true; },
+    naPagina: () => pagina,
     termux: () => termux || { rodar: async () => ({ ok: true, saida: JSON.stringify(agenda.map((c) => ({ name: c.nome, number: c.numero }))) }), explicar: termuxApi.explicar },
     telefone: () => t,
   });
@@ -470,6 +471,99 @@ test('no site: abrir vira um BOTÃO na página (o toque da pessoa abre) — sem 
   assert.deepEqual(m.botoes, []);
 });
 
+test('compartilhar: no Termux abre a folha do Android com o arquivo ou o texto; pergunta antes e nunca diz que enviou', { skip: soUnix, timeout: 60000 }, async () => {
+  const pasta = fs.mkdtempSync(path.join(HOME, 'proj-'));
+  const foto = path.join(pasta, 'foto da praia.jpg');
+  fs.writeFileSync(foto, 'x');
+  fs.mkdirSync(path.join(pasta, 'fotos'));
+  fs.writeFileSync(path.join(pasta, '.env'), 'CHAVE_DE_TESTE=ficticia\n');
+  fs.symlinkSync(path.join(pasta, '.env'), path.join(pasta, 'atalho.txt'));
+  const recebido = path.join(pasta, 'recebido.txt');
+  const f = comandosFalsos({ 'termux-open': 'exit 0', 'termux-share': `cat > "${recebido}"` });
+  const pedir = (a) => tt.execute('telefone', { acao: 'compartilhar', ...a });
+
+  // "não": nada abre. "sim": o arquivo vai como UM argumento, pelo caminho de verdade, com a escolha do app
+  let m = montar({ termux: f.termux, respostas: ['n'] });
+  assert.match(await pedir({ arquivo: foto }), /não quis compartilhar/);
+  assert.deepEqual(f.chamadas(), []);
+  assert.match(m.perguntas[0], /folha de compartilhar com o arquivo "foto da praia\.jpg"\nVocê escolhe o app e envia\. Abrir\? \(s\/n\)/);
+  montar({ termux: f.termux, respostas: ['s'] });
+  assert.match(await pedir({ arquivo: foto }), /Abri a folha de compartilhar com "foto da praia\.jpg"\. Falta o usuário escolher o app e enviar: NÃO foi enviado ainda/);
+  assert.deepEqual(f.chamadas(), [`termux-open --send --chooser ${fs.realpathSync(foto)}`]);
+
+  // o texto vai pela entrada, inteiro (nunca no comando), sem os caracteres que invertem
+  montar({ termux: f.termux, respostas: ['s'] });
+  assert.match(await pedir({ texto: `-a view; echo "oi"\n$(id) é às 8h${RLO}` }), /Abri a folha de compartilhar com o texto/);
+  assert.equal(fs.readFileSync(recebido, 'utf8'), '-a view; echo "oi"\n$(id) é às 8h');
+  assert.deepEqual(f.chamadas().slice(1), ['termux-share -a send']);
+
+  // um segredo não sai: nem pelo nome, nem por um atalho com outro nome, nem a configuração; e nada disso pergunta
+  m = montar({ termux: f.termux });
+  for (const a of ['.env', 'atalho.txt']) assert.match(await pedir({ arquivo: path.join(pasta, a) }), /^Bloqueado: ".*" guarda chaves ou dados protegidos/, a);
+  fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
+  fs.writeFileSync(path.join(HOME, '.gemini-code', 'config.json'), '{}');
+  assert.match(await pedir({ arquivo: path.join(HOME, '.gemini-code', 'config.json') }), /^Bloqueado/);
+  assert.match(await pedir({ arquivo: path.join(pasta, 'fotos') }), /"fotos" não é um arquivo/);
+  assert.match(await pedir({ arquivo: path.join(pasta, 'nao-tem.jpg') }), /não achei o arquivo "nao-tem\.jpg"/);
+  assert.match(await pedir({}), /informe "arquivo"/);
+  assert.match(await pedir({ texto: 'x'.repeat(20001) }), /longa demais/);
+  assert.equal(m.perguntas.length, 0);
+  assert.equal(f.chamadas().length, 2);
+
+  // a regra "permitir" com o nome do arquivo dispensa a pergunta; a de outro nome, não
+  m = montar({ termux: f.termux, cfg: regra('telefone(compartilhar foto*)') });
+  assert.match(await pedir({ arquivo: foto }), /Abri a folha/);
+  assert.equal(m.perguntas.length, 0);
+  assert.match(await pedir({ texto: 'oi' }), /não quis compartilhar/);
+  // rotina e convidado: recusa. Fora do celular: diz onde está o arquivo e o botão do site
+  montar({ termux: f.termux, suspensas: true });
+  assert.match(await pedir({ arquivo: foto }), /numa rotina/);
+  montar({ termux: f.termux, papel: 'guest' });
+  assert.match(await pedir({ arquivo: foto }), /^Bloqueado/);
+  const vazio = comandosFalsos({});
+  montar({ termux: vazio.termux, respostas: ['s', 's'] });
+  assert.match(await pedir({ arquivo: foto }), /é do Android \(pelo Termux\)\. Aqui, o arquivo está em .*foto da praia\.jpg; pelo site .*"Compartilhar"/);
+  assert.match(await pedir({ texto: 'oi' }), /Para compartilhar pelo celular, falta o Termux:API/);
+});
+
+test('compartilhar no site: mostra a mídia com o botão; quem abre a folha é o toque da pessoa', async () => {
+  const pasta = fs.mkdtempSync(path.join(HOME, 'proj-'));
+  for (const n of ['video.mp4', 'nota.pdf']) fs.writeFileSync(path.join(pasta, n), 'x');
+  const mostrados = [];
+  const m = montar({ pagina: true, termux: { rodar: async () => assert.fail('no site, o Termux não abre nada'), explicar: termuxApi.explicar } });
+  tt._testar({ mostrar: (c) => { mostrados.push(path.basename(c)); return c.endsWith('.mp4'); } });
+  assert.match(await tt.execute('telefone', { acao: 'compartilhar', arquivo: path.join(pasta, 'video.mp4') }), /"video\.mp4" está na página, com o botão "Compartilhar" embaixo\. Falta o usuário tocar nele.*NÃO foi enviado/);
+  assert.match(await tt.execute('telefone', { acao: 'compartilhar', arquivo: path.join(pasta, 'nota.pdf') }), /A página só mostra foto, vídeo e áudio/);
+  assert.match(await tt.execute('telefone', { acao: 'compartilhar', texto: 'oi' }), /Escreva o texto na resposta: embaixo dela há o botão "Compartilhar"/);
+  assert.deepEqual([mostrados, m.perguntas.length], [['video.mp4', 'nota.pdf'], 0]);
+});
+
+test('gemini-code telefone compartilhar: um arquivo que existe, um nome com cara de arquivo ou um texto', async () => {
+  const { executar } = require('../src/telefoneCommands');
+  const pasta = fs.mkdtempSync(path.join(HOME, 'proj-'));
+  const foto = path.join(pasta, 'minha foto');
+  fs.writeFileSync(foto, 'x');
+  const pedidos = [];
+  const deps = { realizar: async (a, o) => { pedidos.push([a, o]); return 'Abri a folha de compartilhar com ...'; } };
+  for (const args of [[foto], ['relatorio.pdf'], ['Chego', 'às 8'], ['https://exemplo.com/pagina.html'], ['oi']]) assert.equal((await executar(['compartilhar', ...args], deps)).codigo, 0);
+  assert.deepEqual(pedidos.map(([a]) => a), [
+    { acao: 'compartilhar', arquivo: foto }, { acao: 'compartilhar', arquivo: 'relatorio.pdf' }, { acao: 'compartilhar', texto: 'Chego às 8' },
+    { acao: 'compartilhar', texto: 'https://exemplo.com/pagina.html' }, { acao: 'compartilhar', texto: 'oi' },
+  ]);
+  assert.ok(pedidos.every(([, o]) => o.confirmarLinks === false), 'quem digitou o comando já disse o que quer');
+});
+
+test('midiaGerada: registrar diz se alguém mostrou, e um ouvinte com problema não atrapalha', () => {
+  const mg = require('../src/midiaGerada');
+  assert.equal(mg.registrar('/tmp/x.png'), false, 'ninguém ouvindo');
+  const parar = [mg.observar(() => { throw new Error('x'); }), mg.observar(() => undefined), mg.observar((c) => c.endsWith('.png'))];
+  try {
+    assert.equal(mg.registrar('/tmp/x.png'), true);
+    assert.equal(mg.registrar('/tmp/x.pdf'), false);
+    assert.equal(mg.registrar(null, 'a\0b', ''), false);
+  } finally { parar.forEach((p) => p()); }
+});
+
 test('abrirNaPagina: só https, tel:, sms: e mailto:, sem espaço nem controle; sem ninguém ouvindo, devolve false', () => {
   const ap = require('../src/abrirNaPagina');
   for (const ok of ['https://wa.me/5511912345678?text=oi%20tudo', 'tel:+5511912345678', 'tel:190', 'sms:+5511912345678?body=oi', 'mailto:a@b.com?subject=x']) assert.equal(ap.aceito(ok), true, ok);
@@ -477,11 +571,13 @@ test('abrirNaPagina: só https, tel:, sms: e mailto:, sem espaço nem controle; 
     assert.equal(ap.aceito(ruim), false, String(ruim).slice(0, 40));
   }
   assert.equal(ap.oferecer({ url: 'tel:190', rotulo: 'x' }), false, 'ninguém ouvindo (o terminal)');
+  assert.equal(ap.ouvindo(), false);
   const vistos = [];
   const parar = ap.observar((o) => { vistos.push(o); return true; });
   const pararMudo = ap.observar(() => false);
   const pararQuebrado = ap.observar(() => { throw new Error('x'); });
   try {
+    assert.equal(ap.ouvindo(), true);
     assert.equal(ap.oferecer({ url: 'tel:190', rotulo: 'Abrir o discador', detalhe: 'd'.repeat(1000) }), true);
     assert.equal(vistos[0].detalhe.length, 600);
     assert.equal(ap.oferecer({ url: 'javascript:alert(1)', rotulo: 'x' }), false, 'endereço recusado nem chega a quem ouve');

@@ -87,6 +87,8 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--texto-2); }
 .campo.largo2 { grid-column: span 2; }
+.campos-par { grid-column: span 2; display: grid; grid-template-columns: 2fr 3fr; gap: 10px; } /* o tom é curto; "pentatônica menor", não */
+@media (max-width: 374px) { .campos-par { grid-template-columns: minmax(0, 1fr); } }
 .campo.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--texto); }
 .campo input[type="text"], .campo input[type="number"], .campo select {
   min-height: 42px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 10px; background: var(--fundo);

@@ -8,10 +8,15 @@
 //        com o site aberto no Chrome) não pode abrir outro app — abrir por aqui falharia calado. O toque já é o "sim".
 //  - Direto (ligar/sms com direto:true, só no celular): sai na hora — SEMPRE pergunta; nenhuma regra nem config dispensa.
 //    Emergência, 0800 e códigos curtos nunca saem direto: só o discador abre.
+//  - Compartilhar (v0.115.0): a folha do Android com um arquivo ou um texto; quem escolhe o app e envia é a pessoa. No site,
+//    o cartão da mídia já tem o botão "Compartilhar": aqui só se mostra o arquivo.
 //  - Agenda: lida no aparelho. Com mais de um contato parecido, a PESSOA escolhe na pergunta (o modelo só fica sabendo
 //    do escolhido). A ação "contatos" (que devolve nomes e números ao modelo) pergunta antes.
 //  - Numa rotina (ninguém olhando) ou para um convidado do cowork: recusa sempre.
 'use strict';
+
+const fs = require('fs');
+const path = require('path');
 
 let deps = {
   ask: (q) => require('../ui/prompt').ask(q),
@@ -21,11 +26,13 @@ let deps = {
   abrir: (url) => require('../abrir').abrir(url),
   // no modo site: um botão na página (o toque da pessoa abre o app); no terminal, ninguém ouve e devolve false
   oferecer: (o) => require('../abrirNaPagina').oferecer(o),
+  naPagina: () => require('../abrirNaPagina').ouvindo(),
+  mostrar: (arquivo) => require('../midiaGerada').registrar(arquivo),
   termux: () => require('../termuxApi'),
   telefone: () => require('../telefone'),
 };
 
-const ACOES = ['whatsapp', 'ligar', 'sms', 'email', 'contatos'];
+const ACOES = ['whatsapp', 'ligar', 'sms', 'email', 'contatos', 'compartilhar'];
 
 const declarations = [
   {
@@ -35,7 +42,8 @@ const declarations = [
       '— quem envia é o usuário, com um toque (o WhatsApp não deixa um programa enviar sozinho); "ligar": abre o ' +
       'discador com o número (com direto:true, no celular, a chamada começa na hora); "sms": abre o app de mensagens com ' +
       'o texto pronto (direto:true envia na hora); "email": abre o e-mail preenchido; "contatos": procura um nome na ' +
-      'agenda do celular. Diga para quem com "numero" (com DDD, ex.: 11 91234-5678) ou "contato" (o nome na agenda; se ' +
+      'agenda do celular; "compartilhar": abre a folha de compartilhar do Android com um "arquivo" (foto, vídeo, documento) ' +
+      'ou um "texto", e o usuário escolhe o app (é assim que uma foto ou um vídeo vai para o WhatsApp). Diga para quem com "numero" (com DDD, ex.: 11 91234-5678) ou "contato" (o nome na agenda; se ' +
       'houver mais de um, o usuário escolhe). O usuário confirma antes. Depois de abrir por link, NUNCA diga que a ' +
       'mensagem foi enviada ou que a ligação foi feita: diga que está pronta e falta o toque dele. Emergência (190, 192, ' +
       '193) e 0800 só abrem no discador. Chamada de voz pelo WhatsApp não tem link: abra a conversa e ele toca no telefone.',
@@ -45,11 +53,12 @@ const declarations = [
         acao: { type: 'string', enum: ACOES },
         numero: { type: 'string', description: 'whatsapp/ligar/sms: o número com DDD (ex.: 11 91234-5678) ou com +país' },
         contato: { type: 'string', description: 'whatsapp/ligar/sms: o nome na agenda do celular (no lugar do número)' },
-        texto: { type: 'string', description: 'whatsapp/sms/email: a mensagem' },
+        texto: { type: 'string', description: 'whatsapp/sms/email: a mensagem; compartilhar: o texto (sem "arquivo")' },
         direto: { type: 'boolean', description: 'ligar/sms: sai na hora pelo celular (sempre pergunta antes); padrão: só abre o app' },
         para: { type: 'string', description: 'email: o endereço' },
         assunto: { type: 'string', description: 'email: o assunto' },
         busca: { type: 'string', description: 'contatos: o nome (ou parte) a procurar' },
+        arquivo: { type: 'string', description: 'compartilhar: o caminho do arquivo' },
       },
       required: ['acao'],
     },
@@ -58,6 +67,18 @@ const declarations = [
 
 const sim = (r) => ['s', 'sim', 'y', 'yes'].includes(String(r || '').trim().toLowerCase());
 const preenchido = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+
+/** O arquivo a compartilhar: um arquivo comum, pelo caminho de verdade, e nunca um segredo nem um arquivo protegido. */
+function arquivoParaSair(caminho) {
+  const escrito = path.resolve(String(caminho).trim());
+  const nome = path.basename(escrito);
+  const { isSecret, isProtected } = require('./protectedPaths');
+  let real;
+  try { real = fs.realpathSync(escrito); } catch { return { erro: `Erro: não achei o arquivo "${nome}".` }; }
+  if ([escrito, real].some((c) => isSecret(c) || isProtected(c))) return { erro: `Bloqueado: "${nome}" guarda chaves ou dados protegidos, e não sai do aparelho por aqui.` };
+  if (!fs.statSync(real).isFile()) return { erro: `Erro: "${nome}" não é um arquivo (uma pasta vai compactada em .zip, por exemplo).` };
+  return { real, nome };
+}
 
 /**
  * Faz a ação. `confirmarLinks: false` é para o comando do terminal (a pessoa acabou de digitar o que quer); o que sai
@@ -193,6 +214,27 @@ async function realizar(args = {}, { confirmarLinks = true } = {}) {
         return (await abrir(link))
           ? `Abri o e-mail para ${para}, preenchido. Falta o usuário tocar em enviar: o e-mail NÃO foi enviado ainda.`
           : `Não consegui abrir o app de e-mail sozinho. O link: ${link}`;
+      }
+      case 'compartilhar': {
+        const texto = t.limparTexto(a.texto, t.MAX_TEXTO_COMPARTILHADO, 'o texto');
+        const f = preenchido(a.arquivo) ? arquivoParaSair(a.arquivo) : null;
+        if (f && f.erro) return f.erro;
+        if (!f && !texto) return 'Erro: informe "arquivo" (o caminho) ou "texto".';
+        if (deps.naPagina()) {
+          // na página, quem abre a folha é o toque da pessoa: o Termux, em segundo plano, não consegue
+          if (!f) return 'Escreva o texto na resposta: embaixo dela há o botão "Compartilhar", e o usuário escolhe o app. NÃO foi enviado ainda.';
+          return deps.mostrar(f.real)
+            ? `"${f.nome}" está na página, com o botão "Compartilhar" embaixo. Falta o usuário tocar nele e escolher o app: NÃO foi enviado ainda.`
+            : `A página só mostra foto, vídeo e áudio, e "${f.nome}" não é um deles. No Termux (sem o site), esta mesma ação abre a folha de compartilhar; ou o usuário abre o arquivo no gerenciador de arquivos: ${f.real}`;
+        }
+        const oQue = f ? `o arquivo "${f.nome}"` : `este texto:\n${texto}`;
+        if (!liberado() && !(await perguntar(`O agente quer abrir a folha de compartilhar com ${paraExibir(oQue)}\nVocê escolhe o app e envia. Abrir? (s/n)`))) return 'O usuário não quis compartilhar.';
+        const tx = deps.termux();
+        // arquivo: o termux-open já vem com o Termux; texto: só o Termux:API manda como texto (e pela entrada, nunca no comando)
+        const r = f ? await tx.rodar('termux-open', ['--send', '--chooser', f.real]) : await tx.rodar('termux-share', ['-a', 'send'], { entrada: texto });
+        if (r.ok) return `Abri a folha de compartilhar com ${f ? `"${f.nome}"` : 'o texto'}. Falta o usuário escolher o app e enviar: NÃO foi enviado ainda.`;
+        if (r.motivo === 'sem-comando' && f) return `A folha de compartilhar é do Android (pelo Termux). Aqui, o arquivo está em ${f.real}; pelo site (gemini-code site --abrir), a foto, o vídeo e o áudio têm o botão "Compartilhar".`;
+        return tx.explicar(r.motivo, { oQue: 'compartilhar' });
       }
       default:
         return `Erro: telefone precisa de "acao": ${ACOES.join(', ')}.`;

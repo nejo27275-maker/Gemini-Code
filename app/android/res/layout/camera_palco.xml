@@ -29,37 +29,38 @@
             android:layout_height="match_parent"
             android:background="@drawable/camera_mexeu"
             android:visibility="gone" />
-    </br.geminicode.app.Quadro>
 
-    <LinearLayout
-        android:id="@+id/cam_etiqueta"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_margin="12dp"
-        android:background="@drawable/camera_etiqueta"
-        android:gravity="center_vertical"
-        android:minHeight="32dp"
-        android:orientation="horizontal"
-        android:paddingLeft="12dp"
-        android:paddingRight="14dp"
-        android:visibility="gone">
-
-        <View
-            android:id="@+id/cam_ponto"
-            android:layout_width="10dp"
-            android:layout_height="10dp"
-            android:layout_marginRight="8dp"
-            android:background="@drawable/camera_ponto" />
-
-        <TextView
-            android:id="@+id/cam_estado"
+        <!-- o tempo do vídeo e o estado da vigia: dentro da imagem, seja qual for a proporção dela -->
+        <LinearLayout
+            android:id="@+id/cam_etiqueta"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="2"
-            android:textColor="@color/camera_texto"
-            android:textSize="14sp" />
-    </LinearLayout>
+            android:layout_gravity="top|center_horizontal"
+            android:layout_margin="12dp"
+            android:background="@drawable/camera_etiqueta"
+            android:gravity="center_vertical"
+            android:minHeight="32dp"
+            android:orientation="horizontal"
+            android:paddingLeft="12dp"
+            android:paddingRight="14dp"
+            android:visibility="gone">
+
+            <View
+                android:id="@+id/cam_ponto"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_marginRight="8dp"
+                android:background="@drawable/camera_ponto" />
+
+            <TextView
+                android:id="@+id/cam_estado"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="2"
+                android:textColor="@color/camera_texto"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </br.geminicode.app.Quadro>
 
     <LinearLayout
         android:id="@+id/cam_faixa"
@@ -68,7 +69,7 @@
         android:layout_gravity="bottom"
         android:layout_margin="10dp"
         android:accessibilityLiveRegion="polite"
-        android:background="@drawable/camera_etiqueta"
+        android:background="@drawable/camera_modos"
         android:gravity="center_vertical"
         android:minHeight="52dp"
         android:orientation="horizontal"

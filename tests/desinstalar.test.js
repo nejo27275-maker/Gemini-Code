@@ -14,10 +14,12 @@ fs.mkdirSync(process.env.HOME);
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('../src/desinstalar');
+const { apagarPastaInteira } = require('../src/trocarArquivo');
+const { comBarra } = require('./sistemaDoTeste');
 
 const RAIZ = path.join(__dirname, '..');
 const AQUI = process.cwd();
-test.after(() => { process.chdir(AQUI); fs.rmSync(BASE, { recursive: true, force: true, maxRetries: 5 }); });
+test.after(() => { process.chdir(AQUI); apagarPastaInteira(BASE); });
 const temGit = spawnSync('git', ['--version']).status === 0;
 const semGit = temGit ? false : 'sem git';
 const soUnix = process.platform === 'win32' ? 'só Unix: no Windows, o instalar.yml faz de verdade' : (['bash', 'git', 'curl'].every((c) => spawnSync(c, ['--version']).status === 0) ? false : 'falta bash, git ou curl');
@@ -215,7 +217,7 @@ test('antes de mexer: um site aberto num terminal impede, e uma falha no meio é
   assert.equal(r.codigo, 1);
   assert.deepEqual([r.perguntas, feito], [['Tirar? (s/N) '], ['parar', 'modelo', 'icones']]);
   assert.match(r.texto, /Não consegui tirar o Gemini Code aberto agora pelo ícone: há uma resposta em andamento\.\nNão consegui tirar os lembretes[^\n]*: eles não pararam a tempo\.\nTirei o modelo[^\n]*\nTirei o ícone do menu/);
-  assert.match(r.texto, /a pasta do programa \(~\/programa\): não foi o instalador que a pôs/);
+  assert.match(comBarra(r.texto), /a pasta do programa \(~\/programa\): não foi o instalador que a pôs/);
   assert.match(r.texto, /Terminei, menos o que está dito acima\./);
 });
 

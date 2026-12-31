@@ -44,7 +44,9 @@ test('sistema visual: toda página usa o sistema.css, por último (no modo voz, 
 });
 
 test('sistema visual: o texto passa de 4,5:1 e a borda de um campo de 3:1, no claro e no escuro; o acento é azul', () => {
-  for (const [tema, c] of Object.entries(temas(ler(PUB, 'sistema.css')))) {
+  const { claro, escuro } = temas(ler(PUB, 'sistema.css'));
+  const voz = /:root \{([\s\S]*?)\n\}/.exec(ler(PUB, 'app.css'))[1]; // v0.115.0: a página da voz, escura também no aparelho no tema claro
+  for (const [tema, c] of Object.entries({ claro, escuro, voz: { ...claro, ...cores(voz) } })) {
     const fundos = ['--fundo', '--superficie', '--superficie-2'];
     for (const t of ['--texto', '--texto-2', '--acento', '--ok', '--perigo', '--alerta']) {
       for (const f of fundos) assert.ok(contraste(c[t], c[f]) >= 4.5, `${tema}: ${t} sobre ${f} = ${contraste(c[t], c[f]).toFixed(2)}`);
@@ -66,6 +68,16 @@ test('sistema visual: o texto passa de 4,5:1 e a borda de um campo de 3:1, no cl
       for (const x of ['--texto', '--texto-2', '--acento']) assert.ok(contraste(c[x], c[f]) >= 4.5, `${tema}: ${x} sobre ${f} = ${contraste(c[x], c[f]).toFixed(2)}`);
     }
   }
+});
+
+test('v0.115.0: a página da voz tem a versão escura de toda cor comum (o que ela esquecesse vinha clara no aparelho no tema claro)', () => {
+  const nomes = (css) => [...css.matchAll(/^\s*(--[a-z0-9-]+|color-scheme):/gm)].map((m) => m[1]);
+  const css = ler(PUB, 'sistema.css');
+  const escuras = nomes(css.slice(css.indexOf('@media (prefers-color-scheme: dark)'), css.indexOf('\n}\n', css.indexOf('@media (prefers-color-scheme: dark)'))));
+  assert.ok(escuras.length > 25, `poucas: ${escuras}`);
+  const voz = new Set(nomes(/:root \{([\s\S]*?)\n\}/.exec(ler(PUB, 'app.css'))[1]));
+  assert.deepEqual(escuras.filter((n) => !voz.has(n)), []);
+  assert.match(ler(PUB, 'app.css'), /color-scheme: dark;/);
 });
 
 // v0.113.0: o desenho que já vem escrito na página (a capa, o título de uma seção, uma ideia) é um dos nossos, igual ao do

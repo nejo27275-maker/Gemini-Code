@@ -732,45 +732,18 @@
 
   // ---------------------------------------------------------------------------
   // v0.105.0: a voz ao vivo — um token de uso único e curto para o WebSocket da Live API, pedido com a chave no
-  // cabeçalho (a chave nunca vai para a página nem para a URL), e o modelo ao vivo que a chave tem.
+  // cabeçalho (a chave nunca vai para a página nem para a URL), e o modelo ao vivo que a chave tem (o pedido é do núcleo,
+  // aovivo-nucleo.js: o site do aparelho faz o mesmo).
   // ---------------------------------------------------------------------------
   async function tokenAoVivo() {
     if (!AV) throw Object.assign(new Error('a voz ao vivo não abriu nesta página'), { status: 400 });
     const ctrl = new AbortController();
     const prazo = setTimeout(() => ctrl.abort(), 15000);
     try {
-      return await cofre.usarChave(async (chave) => {
-        const todos = [];
-        let pagina = '';
-        for (let i = 0; i < 5; i++) {
-          const res = await fetch(`${W.API}/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`, {
-            headers: { 'x-goog-api-key': chave }, signal: ctrl.signal, redirect: 'error',
-            referrerPolicy: 'no-referrer', cache: 'no-store',
-          });
-          const corpo = await res.json().catch(() => ({}));
-          if (!res.ok) throw Object.assign(new Error(W.classificarErro({ status: res.status, corpo }).mensagem), { status: 502 });
-          if (corpo && Array.isArray(corpo.models)) todos.push(...corpo.models);
-          pagina = corpo && typeof corpo.nextPageToken === 'string' && PAGINA_OK.test(corpo.nextPageToken) ? corpo.nextPageToken : '';
-          if (!pagina) break;
-        }
-        // Nunca presumir preço: o núcleo só escolhe o modelo gratuito conhecido.
-        const modelo = AV.escolherModeloAoVivo(todos);
-        if (!modelo) throw Object.assign(new Error('a sua chave não tem um modelo de voz ao vivo elegível ao Free Tier; modelos pagos ficam bloqueados'), { status: 400 });
-        for (const versao of AV.VERSOES) {
-          const raiz = W.API.replace(/\/v1beta$/, `/${versao}`);
-          const res = await fetch(`${raiz}/auth_tokens`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
-            body: JSON.stringify(AV.pedidoDeToken()), signal: ctrl.signal,
-            redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
-          });
-          const corpo = await res.json().catch(() => ({}));
-          if (res.ok && corpo && typeof corpo.name === 'string' && AV.TOKEN_OK.test(corpo.name)) return { token: corpo.name, modelo, versao };
-          const mensagem = res.ok ? 'o Google não mandou um token válido' : W.classificarErro({ status: res.status, corpo }).mensagem;
-          if (res.status !== 404) throw Object.assign(new Error(mensagem), { status: 502 });
-        }
-        throw Object.assign(new Error('o Google não oferece o endereço de token necessário para esta versão da Live API'), { status: 502 });
-      });
+      return await cofre.usarChave((chave) => AV.pedirAcesso({
+        chave, buscar: (u, o) => fetch(u, o), api: W.API, signal: ctrl.signal, extras: { referrerPolicy: 'no-referrer', cache: 'no-store' },
+        erroDe: (r) => W.classificarErro(r).mensagem,
+      }));
     } catch (e) {
       if (e && (e.trancado || e.semChave)) throw e;
       if (ctrl.signal.aborted) throw Object.assign(new Error('a preparação da voz ao vivo excedeu 15 segundos; tente novamente'), { status: 504 });

@@ -63,7 +63,7 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
   t.after(() => nav.fechar());
   const ses = A.criarSessao(nav);
   await ses.emular(A.TELAS.celular, 'light');
-  const semSw = () => pedidos.filter((u) => u !== '/sw.js');
+  const semSw = () => pedidos.filter((u) => u !== '/sw.js' && u !== '/receber-sw.js'); // o service worker e o que ele carrega: quem confere é o navegador
   const aviso = `(() => { const f = document.querySelector('.aviso-versao'); return f && { papel: f.getAttribute('role'), texto: f.querySelector('span').textContent, botoes: [...f.querySelectorAll('button')].map((b) => b.textContent) }; })()`;
 
   // 1) a primeira visita guarda a versão inteira; nenhum aviso (não havia versão de antes)

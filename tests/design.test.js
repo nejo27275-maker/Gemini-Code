@@ -683,7 +683,14 @@ test('android: o manifesto só pede o que o app usa (cada permissão explicada n
   // manda para fora sai por um provedor fechado, com a licença de cada arquivo
   const acoes = [...man.matchAll(/<activity-alias\s+android:name="\.(\w+)"(?:(?!<activity-alias)[\s\S])*?<\/activity-alias>/g)].map((m) => [m[1], [...m[0].matchAll(/<action android:name="android\.intent\.action\.(\w+)"/g)].map((a) => a[1]).join(' ')]);
   assert.deepEqual(acoes.filter(([, a]) => a && a !== 'MAIN'), [['Receber', 'SEND SEND_MULTIPLE'], ['TextoSelecionado', 'PROCESS_TEXT']]);
-  assert.match(app, /if \(!quem\.equals\("\.Receber"\) && !quem\.equals\("\.TextoSelecionado"\)\) return;/, 'só eles leem o que veio de fora');
+  assert.match(app, /if \(!quem\.equals\("\.Receber"\) && !quem\.equals\("\.TextoSelecionado"\) && !veioDaCamera\) return;/, 'só eles leem o que veio de fora');
+  assert.match(app, /veioDaCamera = daCamera\(quem, i\);/);
+  assert.match(app, /return quem\.equals\("\.App"\) && Intent\.ACTION_SEND\.equals\(i\.getAction\(\)\);/, 'e a nossa câmera, direto na tela que os outros apps não abrem');
+  // a porta da frente: o "Abrir" das configurações do Android usa quem tem INFO e, sem ele, o primeiro ícone da lista
+  const portas = [...man.matchAll(/<(activity|activity-alias)\s+android:name="\.(\w+)"[^>]*[^>/]>(?:(?!<\/\1>)[\s\S])*?<\/\1>/g)].map((m) => [m[2], [...m[0].matchAll(/<category android:name="android\.intent\.category\.(\w+)"/g)].map((c) => c[1])]);
+  assert.deepEqual(portas.filter(([, c]) => c.includes('INFO')).map(([n]) => n), ['Abrir']);
+  assert.equal(portas.find(([, c]) => c.includes('LAUNCHER'))[0], 'Abrir', 'o primeiro ícone é o do chat');
+  assert.ok(portas.find(([n]) => n === 'CameraNativa')[1].includes('LAUNCHER'), 'a câmera tem o ícone dela, depois');
   assert.match(man, /android:name="\.Compartilhados"\s+android:authorities="br\.geminicode\.app\.compartilhados"\s+android:exported="false"\s+android:grantUriPermissions="true"/);
   const pecas = [...man.matchAll(/<(activity|service|receiver|provider)\s([^>]*)>/g)].map((m) => ({ nome: /android:name="\.(\w+)"/.exec(m[2])[1], fora: /android:exported="true"/.test(m[2]) }));
   for (const { nome } of pecas) assert.ok(fs.existsSync(path.join(pasta, `${nome}.java`)), nome);
@@ -757,8 +764,8 @@ test('android: os ícones do APK (comum por densidade + adaptável do Android 8+
 
 test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), cheio no adaptável, e o desenho no meio', () => {
   const { desenharSimbolo, SIMBOLOS, FUNDO } = require('../src/site/icones');
-  // v0.87.0: e o do modo de estudo; v0.99.0: e o do bichinho companheiro
-  assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica', 'dia', 'estudo', 'bichinho']);
+  // v0.87.0: e o do modo de estudo; v0.99.0: e o do bichinho companheiro; v0.115.0: e o da câmera do app do Android
+  assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica', 'dia', 'camera', 'estudo', 'bichinho']);
   for (const tipo of Object.keys(SIMBOLOS)) {
     const n = 96;
     const px = desenharSimbolo(tipo, n);

@@ -101,7 +101,7 @@
       for (const ia of grupo) {
         const o = document.createElement('option');
         o.value = ia.id;
-        o.textContent = ia.rotulo;
+        o.textContent = ia.curto || ia.rotulo; // v0.115.0: o nome inteiro cabe; o que a empresa oferece vai embaixo
         g.append(o);
       }
       select.append(g);
@@ -142,7 +142,8 @@
   function dicaDaChave() {
     const ia = iaEscolhida($('ias-qual'));
     $('ias-rotulo-chave').textContent = ia ? `A chave do ${ia.nome}${ia.prefixo ? ` (começa com ${ia.prefixo})` : ''}` : 'A chave';
-    $('ias-onde').textContent = ia ? `Pegue em ${ia.ondePegar}.${ia.chave === 'guardada' ? ' Já tem uma guardada: a nova fica no lugar.' : ia.chave === 'ambiente' ? ` Hoje ela vem da variável ${ia.variavel}; a guardada passa a valer no lugar.` : ''}` : '';
+    const sobre = ia && ia.curto && ia.curto !== ia.rotulo ? `${ia.rotulo}. ` : '';
+    $('ias-onde').textContent = ia ? `${sobre}Pegue em ${ia.ondePegar}.${ia.chave === 'guardada' ? ' Já tem uma guardada: a nova fica no lugar.' : ia.chave === 'ambiente' ? ` Hoje ela vem da variável ${ia.variavel}; a guardada passa a valer no lugar.` : ''}` : '';
   }
   function desenharIas(d) {
     iasAtuais = Array.isArray(d.ias) ? d.ias.filter((ia) => ia && typeof ia.id === 'string' && typeof ia.rotulo === 'string') : [];

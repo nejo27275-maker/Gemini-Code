@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta; v0.114.0: a busca na internet com as fontes)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta; v0.114.0: a busca na internet com as fontes; v0.115.0: a voz ao vivo com a câmera que vira, compartilhar e o tema)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -137,6 +137,38 @@ continuam lá quando você volta à conversa.
 
 A lista das fontes, o que vai para cada uma e o que não foi testado: `docs/PESQUISA.md`.
 
+### A voz ao vivo (v0.115.0)
+
+Uma ligação com a IA em ☰ › **Voz ao vivo** (`/aovivo`): ela ouve, responde falando na hora e vê a câmera ou a tela. A página também existe no
+site do celular e do computador, e usa a mesma chave do Gemini.
+
+- **Na ligação:** o rótulo grande diz de quem é a vez; dá para **silenciar**, escrever em vez de falar, falar por cima dela, **gravar** (com as duas
+  vozes) e **encerrar**. A voz dela se escolhe antes.
+- **A câmera:** abre a de trás. **Virar** troca pela da frente: o botão sobre a imagem, **dois toques** nela ou dizer "vira a câmera" (ou "muda para a
+  câmera da frente"). No computador, passa para a próxima webcam. A página lembra o lado em que você deixou. Se a outra não abrir, volta para a mesma e
+  avisa. Enquanto grava, ela não vira. A voz só vira uma câmera já ligada: ninguém a liga falando.
+- **A ligação não cai:** o Google troca de conexão a cada uns dez minutos, e a conversa segue do mesmo ponto. Dez minutos sem ninguém falar encerram sozinhos.
+- **O que sai daqui:** o som do microfone e, com a câmera ou a tela ligada, um quadro por segundo, direto para o Google. A página recebe um acesso de uso
+  único: a chave nunca vai no endereço. Nada é guardado; no fim, você pode copiar o que foi dito ou **Continuar no chat**.
+- **Só modelos que o Google lista no nível grátis,** e a página pede que você confirme antes.
+
+**O que não foi testado:** a ligação com o Google de verdade (os testes usam um Google, um microfone e câmeras de mentira, num Chromium) e virar a câmera num
+celular de verdade.
+
+### Compartilhar (v0.115.0)
+
+- **Mandar:** embaixo de cada resposta, no cartão de uma imagem ou de um áudio, no menu da conversa e nas páginas que baixam um arquivo. Só aparece onde o
+  navegador sabe compartilhar. Um texto comprido demais para passar de um app para outro vai como arquivo.
+- **Receber:** com o site **instalado** (Chrome e Edge no Android; não no iPhone nem no Firefox), Compartilhar › Gemini Code em outro app abre uma conversa
+  nova com o texto, as fotos, os áudios ou os vídeos na caixa de mensagem. Quem recebe é o próprio navegador: nada passa por um servidor, e **nada vai para a IA
+  até você mandar**.
+- **O que veio de fora não ensina a IA:** ela não faz anotações sobre você a partir de um texto que outra pessoa escreveu.
+- **Limites:** dez arquivos, 500 MB no total. O que ninguém pegou em um dia não entra mais. Com a senha do app, espera você destrancar.
+
+### O tema (v0.115.0)
+
+☰ › Ajustes: **claro**, **automático** (o do aparelho) ou **escuro**, em todas as páginas e nas outras abas, sem piscar na troca de página. O modo voz é escuro sempre.
+
 ### A Bíblia (v0.101.0)
 
 A página `/biblia` do celular, com o mesmo código (`src/biblia` e a ferramenta `biblia`, montados no `biblia-web.js`
@@ -235,8 +267,7 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
   > Nano Banana 3, 2K, 1:1 — cerca de US$ 0,05 no plano pago.
 
   - **Permitir** cria. **Não permitir** não cria nada (a IA é avisada para não tentar de novo sem você pedir).
-  - **"sempre"** (em "Outra resposta") não pergunta de novo nesta página até esse preço: uma imagem mais cara pergunta
-    de novo.
+  - **Permitir sempre** não pergunta de novo nesta página até esse preço: uma imagem mais cara pergunta de novo.
   - **Sem resposta em 2 minutos,** conta como "não".
 - **O tamanho:** o padrão é 2K e vai até 4K (uma 8K pesa demais para o navegador: vira 4K, com aviso). Os formatos são
   os do terminal (quadrado, feed, stories, youtube, cinema, faixa ou uma proporção); o fundo transparente só no Nano

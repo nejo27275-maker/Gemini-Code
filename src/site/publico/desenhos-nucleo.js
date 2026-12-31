@@ -117,6 +117,8 @@
     carta: `${q(3.5, 5, 17, 14, 2.5)}M4.3 7.2l7.7 5.9 7.7-5.9`,
     lista: 'M4 6.4l1.4 1.4L8 5.2M4 12.4l1.4 1.4L8 11.2M4 18.4l1.4 1.4L8 17.2M11.5 6.7H20M11.5 12.7H20M11.5 18.7H20',
     servidor: `${q(3.8, 4, 16.4, 6.8, 2)}${q(3.8, 13.2, 16.4, 6.8, 2)}M7.3 7.4h.4M7.3 16.6h.4M11.5 7.4h5M11.5 16.6h5`,
+    receber: 'M12 3.5v9.8M8.3 9.8l3.7 3.7 3.7-3.7M4 13.5v4.2a2.3 2.3 0 0 0 2.3 2.3h11.4a2.3 2.3 0 0 0 2.3-2.3v-4.2',
+    conferido: `${c(12, 12, 8.8)}M8.2 12.3l2.7 2.7 5-5.6`,
   }));
 
   /** O desenho de cada plugin (o id do CATALOGO de src/plugins.js; tests/plugins confere que nenhum ficou sem). */
@@ -126,6 +128,34 @@
     google: 'agenda', musica: 'musica', estudo: 'capelo', audio: 'som', security_scan: 'lupachave', model3d: 'cubo', godot: 'jogo', usb: 'tomada',
   });
   const doPlugin = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(PLUGINS, id) ? PLUGINS[id] : 'grade');
+
+  /**
+   * v0.115.0: cada ferramenta do agente pelo que ela faz, com o desenho dela, para a página não mostrar "criar_imagem" nem
+   * "run_shell" (o nome de verdade fica na dica). tests/funcoes.test.js confere que toda ferramenta declarada está aqui.
+   */
+  const FERRAMENTAS = Object.freeze(Object.assign(Object.create(null), {
+    read_file: ['documento', 'Ler arquivo'], write_file: ['lapis', 'Escrever arquivo'], edit_file: ['lapis', 'Editar arquivo'], edit_files: ['lapis', 'Editar arquivos'],
+    list_dir: ['pastabaixar', 'Ver a pasta'], glob_files: ['lupachave', 'Procurar arquivos'], search_files: ['lupachave', 'Procurar nos arquivos'],
+    pesquisar: ['lupa', 'Pesquisar na internet'], web_fetch: ['site', 'Abrir uma página'], browser: ['site', 'Navegador'], print_site: ['camera', 'Print da página'],
+    run_shell: ['terminal', 'Rodar um comando'], shell_status: ['terminal', 'Ver o comando'], run_checks: ['conferido', 'Testar o projeto'], run_workflow: ['fluxo', 'Rodar um fluxo'],
+    todo_write: ['lista', 'Lista de tarefas'], delegate_task: ['aliados', 'Pedir a um ajudante'], read_skill: ['livro', 'Consultar um guia'], mais_ferramentas: ['grade', 'Mais ferramentas'],
+    pedir_segredo: ['chave', 'Pedir uma chave'], adb: ['tv', 'Celular ou TV'], imagem: ['imagem', 'Imagem'], criar_imagem: ['imagem', 'Criar imagem'],
+    memory_save: ['guardadas', 'Guardar na memória'], memory_forget: ['guardadas', 'Esquecer da memória'], knowledge_search: ['livro', 'Consultar os documentos'],
+    apresentacao: ['slides', 'Apresentação'], documento: ['documento', 'Documento'], golpe: ['escudo', 'Conferir se é golpe'],
+    saude_registrar: ['medicina', 'Anotar a saúde'], saude_consultar: ['medicina', 'Ver a saúde'], camera: ['camera', 'Câmera'], camera_ip: ['camera', 'Câmeras da casa'], video: ['video', 'Vídeo e foto'],
+    audio: ['som', 'Áudio'], compras: ['carrinho', 'Compras'], redes: ['redes', 'Redes sociais'], computador: ['aparelho', 'Computador'], desafio: ['trofeu', 'Desafios'], futebol: ['bola', 'Futebol'],
+    academia: ['halter', 'Academia'], telefone: ['telefone', 'Telefone'], jogo: ['jogo', 'Videogame'], reversa: ['raiox', 'Analisar arquivo'], protecao: ['escudo', 'Proteção'], design: ['pincel', 'Design'],
+    antivirus: ['escudo', 'Antivírus'], xadrez: ['xadrez', 'Xadrez'], biblia: ['biblia', 'Bíblia'], biblia_plano: ['livro', 'Plano de leitura'], automacao: ['fluxo', 'Automação'], google: ['agenda', 'Google'],
+    musica: ['musica', 'Música'], estudo: ['capelo', 'Estudo'], godot: ['jogo', 'Godot'], security_scan: ['lupachave', 'Procurar segredos'], model3d: ['cubo', 'Modelo 3D'], usb: ['tomada', 'Pendrive'],
+  }));
+  /** { desenho, nome } de uma ferramenta. A de um servidor MCP ("mcp__github__create_issue") vira "create issue (github)". */
+  function daFerramenta(nome) {
+    const n = typeof nome === 'string' ? nome.slice(0, 80) : '';
+    if (FERRAMENTAS[n]) return { desenho: FERRAMENTAS[n][0], nome: FERRAMENTAS[n][1] };
+    const partes = n.split('__');
+    const mcp = partes[0] === 'mcp' && partes.length > 2;
+    return { desenho: mcp ? 'tomada' : 'ferramenta', nome: (mcp ? `${partes.slice(2).join(' ')} (${partes[1]})` : n).split('_').join(' ').trim() || 'Ferramenta' };
+  }
 
   // as palavras do tempo (src/condicaoDoTempo.js) e o desenho de cada uma; sem a palavra, o sol com nuvem
   const TEMPO = Object.freeze(Object.assign(Object.create(null), {
@@ -159,5 +189,5 @@
     return s;
   }
 
-  return Object.freeze({ DESENHOS, PLUGINS, TEMPO, doPlugin, doTempo, tem, traco, svg, ladrilho });
+  return Object.freeze({ DESENHOS, PLUGINS, FERRAMENTAS, TEMPO, doPlugin, daFerramenta, doTempo, tem, traco, svg, ladrilho });
 });

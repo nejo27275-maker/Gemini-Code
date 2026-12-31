@@ -233,14 +233,15 @@ um estudo, corrigir, desfazer, apagar e desligar. No chat, `/aprender` faz o mes
 
 ## A versão chat (v0.49.0)
 
-Um chat comum, claro ou escuro conforme o seu sistema, sem esfera nem voz:
+Um chat comum, claro ou escuro conforme o seu sistema (ou a sua escolha em ☰ › Ajustes), sem esfera nem voz:
 
 - **Respostas formatadas:** títulos, listas, tabelas, citações e blocos de código com o botão **Copiar**. Tudo é montado
   como texto: nada que o modelo escreve vira código na página.
 - **Links:** só `http`/`https`. Um link com texto próprio mostra o domínio de verdade ao lado, como em
   "página da loja (loja.example)".
-- **Resposta ao vivo:** ela aparece conforme chega, com as ferramentas que o agente usou (⚙ browser, ⚙ adb...).
-- **Permissões:** aparecem **no meio da conversa**, com "Permitir", "Não permitir" ou outra resposta (como "sempre").
+- **Resposta ao vivo:** ela aparece conforme chega, com as ferramentas que o agente usou, pelo nome comum ("Navegador", "Celular ou TV").
+- **Código com cores:** as partes do código têm cada uma a sua, no claro e no escuro. O terminal também.
+- **Permissões:** aparecem **no meio da conversa**, com "Permitir", "Não permitir" e, quando vale para a próxima vez, "Permitir sempre".
 - **Parar:** enquanto ele responde, o botão de enviar vira **Parar** (ou aperte **Esc**).
 - **Enter:** no PC, Enter envia e Shift+Enter quebra a linha. No celular, Enter quebra a linha e quem envia é o botão.
 - **Nova conversa:** começa do zero.

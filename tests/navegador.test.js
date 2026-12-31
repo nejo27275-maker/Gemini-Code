@@ -416,6 +416,32 @@ test('navegador real (v0.82.0): um site fora do ar diz o motivo (nada rodando na
   assert.match(await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${porta}/` }), /Título: Painel/);
 });
 
+test('navegador real (v0.115.0): cada campo tem o nome que a pessoa lê na página (a etiqueta), e não o do código', { skip: pular }, async (t) => {
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<title>Cadastro</title>
+      <label for="a">Seu e-mail</label><input id="a" name="frm_eml_2" value="ana@exemplo.com">
+      <label>Cidade <select name="c"><option>Recife</option><option>Olinda</option></select></label>
+      <label><input type="radio" name="tema" value="d" checked> Escuro</label>
+      <label><input type="checkbox" name="nl"> Quero receber novidades</label>
+      <label>Senha <input type="password" name="s" value="segredo123"></label>
+      <h2 id="t">Recado</h2><textarea aria-labelledby="t nao-existe" name="m"></textarea>
+      <label for="b">Escondido pelo aria-label</label><input id="b" aria-label="CEP" name="z">
+      <input name="solto" placeholder="Buscar"><label><button>Enviar</button> agora</label>`);
+  });
+  const porta = await escutar(srv);
+  const f = criarFerramenta({ ask: async () => 's', loadConfig: () => ({ navegadorPermitirLocal: true }) });
+  t.after(async () => { await f.encerrar(); srv.close(); });
+  const r = await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${porta}/` });
+  const linhas = r.split('\n').filter((l) => /^\[\d+\] /.test(l)).map((l) => l.replace(/^\[\d+\] /, ''));
+  assert.deepEqual(linhas, [
+    'campo text "Seu e-mail" (valor: "ana@exemplo.com")', 'lista "Cidade" (escolhido: "Recife")', 'radio "Escuro" (marcado)',
+    'checkbox "Quero receber novidades" (desmarcado)', 'campo password "Senha"', 'campo texto "Recado"', 'campo text "CEP"',
+    'campo text "Buscar"', 'botão "Enviar"',
+  ]);
+  assert.ok(!r.includes('segredo123'));
+});
+
 test('navegador real: a página não consegue falsificar o que o agente lê (scripts num mundo isolado)', { skip: pular }, async (t) => {
   const srv = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

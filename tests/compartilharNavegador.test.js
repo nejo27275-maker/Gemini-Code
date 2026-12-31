@@ -6,7 +6,7 @@
 //     service worker, nada vai para servidor nenhum, e o chat só mostra. Quem manda para a IA é a pessoa, e o texto de fora não
 //     ensina nada a ela;
 //   - na versão web, com a senha do app, e no site do gemini-code.
-const { pular, PNG_DA_IA, PRONTO, abrir, servir, ir, js, esperar, guardarChave, fila, enviar, streams, respostas } = require('./webDeMentira');
+const { pular, PNG_DA_IA, PRONTO, abrir, servir, ir, js, esperar, guardarChave, fila, enviar, pedidos, streams, respostas } = require('./webDeMentira');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -34,11 +34,13 @@ test('mandar: a resposta em texto limpo, a imagem, a conversa e o que foi baixad
   t.after(() => nav.fechar());
   await nav.enviar('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await guardarChave(nav, base);
+  const { identifier } = await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.share; delete Navigator.prototype.canShare;' }); // (o Chrome do Windows e o do Mac têm)
   await ir(nav, `${base}/chat`);
   await fila(nav, { sse: ['Oi, **Zé**. A conta: $x^2 + 1$.\n\n- um\n- dois'] });
   await enviar(nav, 'me dê um exemplo');
   assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente .acao[title=Compartilhar]").length'), 0, 'este navegador não compartilha: nenhum botão que não faz nada');
 
+  await nav.enviar('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: FOLHA });
   await ir(nav, `${base}/chat?1`);
   await esperar(nav, `${PRONTO} && document.querySelector(".msg-agente .acao[title=Compartilhar]")`);
@@ -207,6 +209,7 @@ test('receber fotos e áudio na versão web, e com a senha do app: espera destra
   assert.equal(await caixa(nav), 'Escreva o texto que aparece nesta foto.');
   await fila(nav, { sse: ['Não há texto.'] });
   await mandarACaixa(nav, 1);
+  assert.deepEqual((await pedidos(nav)).filter((p) => /generateContent/i.test(p.url)).length, 1, 'com uma foto junto, o pedido não passa antes por outra IA (que nem vê a foto)');
   const partes = (await streams(nav))[0].corpo.contents.at(-1).parts;
   assert.equal(partes.filter((p) => p.inlineData).length, 2, 'as duas fotos foram com a mensagem');
 

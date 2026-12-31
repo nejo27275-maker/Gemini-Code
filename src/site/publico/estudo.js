@@ -1687,7 +1687,7 @@
         li.append(h('p', { texto: resposta === 's' ? 'Permitido.' : 'Não permitido.' }));
       } catch (e) { li.append(h('p', { texto: e.message })); }
     };
-    li.append(h('strong', { texto: 'O tutor pede a sua permissão' }), h('pre', { texto: String(ev.texto || '') }),
+    li.append(h('strong', { texto: 'O tutor pede a sua permissão' }), h('pre', { texto: G.lerPergunta(ev.texto).texto }),
       h('div', { class: 'botoes' }, botao('Permitir', () => responderPedido('s'), 'botao pequeno primario'), botao('Não permitir', () => responderPedido('n'))));
     iaLista.append(li);
     rolar();

@@ -10,6 +10,7 @@
   'use strict';
 
   const G = window.GeminiSite;
+  const D = window.DesenhosNucleo; // v0.115.0: os desenhos (e o nome de cada ferramenta do agente)
   // v0.88.0: a versão web (sem o Termux): a mesma página, conversando direto com o Gemini (web-api.js); o que é só do
   // celular (anexos, aliados, o modo até terminar, o modo voz) não aparece
   const WEB = G.modo === 'web';
@@ -35,7 +36,7 @@
   const TRACOS = Object.freeze({
     copiar: 'M10.5 8h8A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 9 18.5v-9A1.5 1.5 0 0 1 10.5 8zM15 8V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H9',
     ouvir: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.8 6.7a7.5 7.5 0 0 1 0 10.6',
-    compartilhar: 'M15 5.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 18.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8.6 10.6l6.8-3.7M8.6 13.4l6.8 3.7',
+    compartilhar: G.TRACOS_DA_MIDIA.compartilhar,
     reagir: 'M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0M9 9.8v.6M15 9.8v.6M8.4 14a4.4 4.4 0 0 0 7.2 0',
   });
   const app = $('app');
@@ -303,7 +304,11 @@
         if (usadas.has(n)) return;
         usadas.add(n);
         ferramentas.hidden = false;
-        ferramentas.append(criar('span', 'ferramenta', n));
+        const f = D.daFerramenta(n); // v0.115.0: "Criar imagem", e não "criar_imagem" (o nome de verdade fica na dica)
+        const etiqueta = criar('span', 'ferramenta');
+        etiqueta.title = n;
+        etiqueta.append(D.svg(f.desenho, document), criar('span', '', f.nome));
+        ferramentas.append(etiqueta);
         rolar();
       },
       /** v0.51.0: um arquivo que o agente criou (foto editada, vídeo, capa, áudio). */
@@ -407,14 +412,16 @@
     const botoes = criar('div', 'cartao-botoes');
     const sim = criar('button', 'botao botao-primario', 'Permitir');
     const nao = criar('button', 'botao', 'Não permitir');
-    sim.type = 'button';
-    nao.type = 'button';
-    botoes.append(sim, nao);
+    // v0.115.0: "sempre" virou um botão (só na pergunta que aceita), e o campo de escrever só aparece quando a pergunta pede
+    // outra coisa (o número de um contato da lista)
+    const pergunta = G.lerPergunta(ev.texto);
+    const sempre = pergunta.sempre ? criar('button', 'botao', 'Permitir sempre') : null;
+    for (const b of [sim, nao, sempre]) if (b) { b.type = 'button'; botoes.append(b); }
     const outra = criar('form', 'cartao-outra');
     const campo = criar('input');
     campo.type = 'text';
     campo.maxLength = 200;
-    campo.placeholder = 'Outra resposta (ex.: sempre)';
+    campo.placeholder = 'Outra resposta';
     campo.setAttribute('aria-label', 'Outra resposta');
     const botaoOutra = criar('button', 'botao', 'Responder');
     botaoOutra.type = 'submit';
@@ -425,7 +432,11 @@
     // /api/midia, só as que ela mesma mandou nesta conversa)
     const fotos = (Array.isArray(ev.midias) ? ev.midias : []).filter((m) => m && typeof m.id === 'string' && typeof m.nome === 'string' && m.midia === 'imagem').slice(0, 3)
       .map((m) => ({ id: m.id, nome: m.nome, midia: 'imagem', tamanho: Number.isSafeInteger(m.tamanho) && m.tamanho > 0 ? m.tamanho : 0 }));
-    cartao.append(criar('p', 'cartao-titulo', 'O agente pede a sua permissão'), criar('pre', 'cartao-texto', ev.texto), ...(fotos.length ? [cartoes(fotos)] : []), botoes, outra, estado);
+    const titulo = criar('p', 'cartao-titulo');
+    titulo.append(D.ladrilho('cadeado', document), criar('span', '', 'O agente pede a sua permissão'));
+    const oQue = criar('pre', 'cartao-texto', pergunta.texto);
+    if (ev.prosa === true) oQue.classList.add('cartao-prosa'); // uma frase; um comando fica na letra de máquina, em que "l" e "I" não se confundem
+    cartao.append(titulo, oQue, ...(fotos.length ? [cartoes(fotos)] : []), botoes, ...(pergunta.campo ? [outra] : []), estado);
     li.append(cartao);
     adicionar(li, true);
 
@@ -445,6 +456,7 @@
       if (ponteiroFino) elTexto.focus({ preventScroll: true });
     };
     sim.addEventListener('click', () => responder('s', 'Você permitiu.'));
+    if (sempre) sempre.addEventListener('click', () => responder('sempre', 'Você permitiu, e não pergunto isto de novo.'));
     nao.addEventListener('click', () => responder('n', 'Você não permitiu.'));
     outra.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -778,7 +790,7 @@
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
           if (fala) fala.soltar();
-          if (!parando) anunciarNoFluxo(`Usando: ${ev.nome}`);
+          if (!parando) anunciarNoFluxo(`Usando: ${D.daFerramenta(ev.nome).nome}`);
         } else if (ev.tipo === 'alerta') {
           elLista.insertBefore(criar('li', 'msg msg-alerta', ev.texto), segmento().li);
           anunciarNoFluxo(ev.texto);
@@ -1711,82 +1723,15 @@
   // v0.99.0: na versão web a esfera é o /voz (o "/" de lá é este chat)
   const ENDERECO_DA_VOZ = G.modo === 'web' ? '/voz' : '/';
   elModoVoz.setAttribute('href', ENDERECO_DA_VOZ);
-  elModoVoz.addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom(ENDERECO_DA_VOZ, token);
-  });
-  // v0.59.0: o criador de design (como o Figma), com a mesma chave
-  $('btn-design').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/design', token);
-  });
-  // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA), com a mesma chave
-  $('btn-dia').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/dia', token);
-  });
-  // v0.73.0: as chaves (a do Gemini e o app do Google), com a mesma chave da sessão
-  $('btn-chaves').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/chaves', token);
-  });
-  // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
-  $('btn-xadrez').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/xadrez', token);
-  });
-  // v0.66.0: o modo treino (o treino no campo e a carga do time), com a mesma chave (a IA da página vê o treino)
-  $('btn-treino').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/treino', token);
-  });
-  // v0.67.0: o estúdio de música (compor, copiar um instrumento, ver uma música), com a mesma chave
-  $('btn-musica').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/musica', token);
-  });
-  // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
-  $('btn-biblia').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/biblia', token);
-  });
-  // v0.87.0: o modo de estudo (cartões, quiz, foco e o tutor), com a mesma chave (os dados ficam neste navegador)
-  $('btn-pagina-estudo').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/estudo', token);
-  });
-  // v0.99.0: o bichinho companheiro, com a mesma chave (ele vive neste navegador; a conversa usa a mesma sessão)
-  $('btn-bichinho').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/bichinho', token);
-  });
-  // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
-  $('btn-automacoes').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/automacoes', token);
-  });
+  // as outras páginas, com a mesma chave no fragmento. Ctrl+clique (ou o botão do meio) abre em outra aba, como todo link
+  for (const a of document.querySelectorAll('#btn-modo-voz, a.link-lateral[href^="/"], a.atalho[href^="/"]')) {
+    a.addEventListener('click', (ev) => {
+      if (!token || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      pararDeFalar();
+      location.href = G.enderecoCom(a.getAttribute('href'), token);
+    });
+  }
 
   // v0.107.0: aprender sozinha: o aviso embaixo da resposta, o "posso estudar?", o /aprender e a página com tudo
   function abrirAprendizado() {
@@ -1794,22 +1739,9 @@
     pararDeFalar();
     location.href = G.enderecoCom('/aprendizado', token);
   }
-  $('link-aprendizado').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    abrirAprendizado();
-  });
   const aprender = window.GeminiAprenderAviso && token ? window.GeminiAprenderAviso.criar({
     api, anunciar, abrirPagina: abrirAprendizado, perguntar: (t) => { if (ocupado) escreverNaCaixa(t); else enviar(t); },
   }) : null;
-
-  // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
-  $('link-plugins').addEventListener('click', (ev) => {
-    if (!token) return;
-    ev.preventDefault();
-    pararDeFalar();
-    location.href = G.enderecoCom('/plugins', token);
-  });
 
   let aliadoAtual = null;
   function montarAliados(lista, atual) {
@@ -2093,8 +2025,13 @@
   const MAX_MENSAGEM = 100000; // o mesmo do servidor e da versão web (MAX_TEXTO)
   const milhar = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
   function ajustarAltura() {
+    // v0.115.0: um texto de várias linhas ganha a largura toda da caixa: os botões ficam em cima, e o "Corrigir", o microfone
+    // e o enviar, embaixo. Quem decide é sempre a altura na largura estreita: a caixa não fica indo e voltando
+    delete elForm.dataset.cheia;
     elTexto.style.height = 'auto';
-    elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
+    if (elTexto.scrollHeight > 3.7 * (parseFloat(getComputedStyle(elTexto).lineHeight) || 24)) elForm.dataset.cheia = 'sim';
+    // numa tela em que nem assim cabe (o celular deitado, com o teclado aberto), os botões voltam para o lado do texto
+    if (!darAltura() && elForm.dataset.cheia) { delete elForm.dataset.cheia; elTexto.style.height = 'auto'; darAltura(); }
     const n = elTexto.value.length;
     // v0.113.0: "Corrigir" aparece quando há o que corrigir, dentro da caixa (nada sai do lugar)
     elCorrigir.hidden = !/\p{L}{2}/u.test(elTexto.value);
@@ -2107,6 +2044,22 @@
     }
     ajustarDepois();
   }
+  /** A altura do texto: até 200 px, e menos com o teclado aberto numa tela baixa, para sobrar um pedaço da conversa.
+   *  Devolve se a página inteira coube na tela. */
+  function darAltura() {
+    const pagina = document.documentElement;
+    const passou = () => Math.max(0, pagina.scrollHeight - pagina.clientHeight);
+    elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
+    const falta = 48 - $('conversa').clientHeight + passou();
+    if (falta > 0) elTexto.style.height = `${Math.max(56, elTexto.offsetHeight - falta)}px`;
+    return passou() === 0;
+  }
+  let larguraDaCaixa = 0;
+  window.addEventListener('resize', () => { // virou o celular, ou o teclado abriu
+    const agora = window.innerWidth + window.innerHeight / 10000;
+    if (agora !== larguraDaCaixa && elTexto.value) requestAnimationFrame(ajustarAltura);
+    larguraDaCaixa = agora;
+  });
   /** Põe um texto na caixa (o que não foi mandado, um rascunho), como se a pessoa tivesse escrito. */
   function escreverNaCaixa(texto) {
     elTexto.value = texto;
@@ -2145,7 +2098,7 @@
     if (id === (conversaAtual ? conversaAtual.id : '')) lendoRascunho = 0;
     if (t && !elTexto.value && !fila.length && id === (conversaAtual ? conversaAtual.id : '')) { elTexto.value = t; ajustarAltura(); }
   }
-  elTexto.addEventListener('input', () => { lendoRascunho = 0; ajustarAltura(); guardarRascunho(); G.esquentar({ ultra }); });
+  elTexto.addEventListener('input', () => { lendoRascunho = 0; ajustarAltura(); guardarRascunho(); seOQueChegouSaiu(); G.esquentar({ ultra }); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardarRascunho(true); });
   window.addEventListener('pagehide', () => guardarRascunho(true));
   document.addEventListener('gc-saindo', () => guardarRascunho(true));
@@ -2409,7 +2362,7 @@
     n.textContent = texto;
     elAnexos.hidden = false;
     clearTimeout(n._gcTimer);
-    n._gcTimer = setTimeout(() => { n.remove(); elAnexos.hidden = !anexos.length; }, 4000);
+    n._gcTimer = setTimeout(() => { n.remove(); elAnexos.hidden = !anexos.length; }, Math.max(4000, texto.length * 90)); // o tempo de ler
   }
 
   function desenharAnexo(a) {
@@ -2432,6 +2385,7 @@
     a.li.remove();
     if (!manterPrevia && a.url) { URL.revokeObjectURL(a.url); urls.delete(a.url); }
     elAnexos.hidden = !anexos.length;
+    seOQueChegouSaiu();
   }
 
   function adicionarArquivos(lista) {
@@ -2579,6 +2533,7 @@
   const IDEIAS_DO_RECEBIDO = Object.freeze({
     texto: [['Resumir', 'Resuma este texto:'], ['Explicar', 'Explique este texto de um jeito simples:'], ['É golpe?', 'Esta mensagem parece golpe? Diga os sinais e o que fazer:'],
       ['Responder', 'Escreva uma resposta para esta mensagem:'], ['Traduzir', 'Traduza para o português:']],
+    voz: [['Continuar', 'Continue por escrito esta conversa que tivemos por voz:'], ['Resumir', 'Resuma esta conversa que tivemos por voz:'], ['O que ficou combinado', 'Liste o que ficou combinado e o que falta fazer nesta conversa:']],
     imagem: [['O que é isto?', 'O que aparece nesta foto?'], ['Ler o texto', 'Escreva o texto que aparece nesta foto.'], ['É golpe?', 'Isto parece golpe? Diga os sinais e o que fazer.']],
     audio: [['Transcrever', 'Transcreva este áudio, com a pontuação certa.'], ['Resumir', 'Resuma o que dizem neste áudio.'], ['Responder', 'Escreva uma resposta para o que dizem neste áudio.']],
     video: [['Resumir', 'Resuma o que acontece neste vídeo.'], ['Transcrever', 'Transcreva o que dizem neste vídeo.']],
@@ -2598,7 +2553,8 @@
 
   /** Pega o que chegou, uma vez só (a caixa some). @returns {Promise<{ texto: string, arquivos: File[], fora: number, cortado: boolean } | null>} */
   async function pegarRecebido() {
-    if (window.GeminiApp) return window.GeminiApp.recebido ? window.GeminiApp.recebido() : null;
+    const doApp = window.GeminiApp && window.GeminiApp.recebido ? await window.GeminiApp.recebido() : null;
+    if (doApp) return doApp;
     if (typeof caches === 'undefined' || !await caches.has(CAIXA_DO_RECEBIDO)) return null;
     const caixa = await caches.open(CAIXA_DO_RECEBIDO);
     const nota = await caixa.match('/recebido/nota');
@@ -2614,7 +2570,7 @@
       arquivos.push(new File([b], nome || 'arquivo', { type: b.type }));
     }
     await caches.delete(CAIXA_DO_RECEBIDO);
-    return vale ? { texto: String(d.texto || ''), arquivos, fora: Number(d.fora) || 0, cortado: d.cortado === true } : null;
+    return vale ? { texto: String(d.texto || ''), arquivos, fora: Number(d.fora) || 0, cortado: d.cortado === true, daqui: d.daqui === 'voz' ? 'voz' : false } : null;
   }
 
   let recebendo = false;
@@ -2637,11 +2593,11 @@
         if (!elTexto.value.includes(texto)) escreverNaCaixa([elTexto.value.trimEnd(), texto].filter(Boolean).join('\n\n')); // (compartilhar duas vezes não repete)
       }
       adicionarArquivos(r.arquivos);
-      mostrarRecebido(r.arquivos.length ? G.tipoDoArquivo(r.arquivos[0]).midia || 'imagem' : 'texto', r);
+      mostrarRecebido(r.arquivos.length ? G.tipoDoArquivo(r.arquivos[0]).midia || 'imagem' : r.daqui === 'voz' ? 'voz' : 'texto', r);
     } catch { avisarNaBandeja('Não consegui abrir o que veio do outro app. Compartilhe de novo.'); } finally { recebendo = false; }
   }
   /** A faixa com o que pedir: tocar só escreve o pedido no começo da caixa (outra ideia entra no lugar dele). */
-  function mostrarRecebido(tipo, { fora, cortado }) {
+  function mostrarRecebido(tipo, { fora, cortado, daqui = false }) {
     let pedido = '';
     const ideias = IDEIAS_DO_RECEBIDO[tipo].map(([nome, frase]) => {
       const b = criar('button', 'sugestao', nome);
@@ -2657,11 +2613,17 @@
       return b;
     });
     $('recebido-ideias').replaceChildren(...ideias);
+    const antes = elRecebido.querySelector('.ladrilho');
+    if (antes) antes.remove();
+    elRecebido.prepend(D.ladrilho(!daqui ? 'receber' : tipo === 'voz' ? 'microfone' : 'camera', document));
     elRecebido.hidden = false;
-    $('recebido-texto').textContent = ['Chegou de outro app: confira antes de mandar.', cortado ? 'O texto era grande demais: veio só o começo.' : '',
+    const veio = tipo === 'voz' ? 'O que vocês disseram por voz está na caixa. O que você quer fazer com isso?' : `${tipo === 'video' ? 'O vídeo' : 'A foto'} da câmera está aqui. O que você quer saber?`;
+    $('recebido-texto').textContent = [daqui ? veio : 'Chegou de outro app: confira antes de mandar.', cortado ? 'O texto era grande demais: veio só o começo.' : '',
       fora ? (fora === 1 ? 'Um arquivo ficou de fora: não abriu ou não coube.' : `${fora} arquivos ficaram de fora: não abriram ou não couberam.`) : ''].filter(Boolean).join(' ');
   }
   $('btn-recebido-fechar').addEventListener('click', () => { elRecebido.hidden = true; elTexto.focus(); });
+  /** Apagou tudo o que chegou: a faixa que falava disso vai junto. */
+  function seOQueChegouSaiu() { if (!elTexto.value.trim() && !anexos.length) elRecebido.hidden = true; }
 
   // ---------------------------------------------------------------------------
   // v0.65.0: as conversas guardadas, como no ChatGPT — a lista do lado (no celular, desliza por cima), buscar,
@@ -2673,6 +2635,7 @@
   const elBtnConversas = $('btn-conversas');
   const dlgConversa = $('dlg-conversa');
   const CELULAR = window.matchMedia('(max-width: 900px)');
+  const PELO_TOQUE = window.matchMedia('(pointer: coarse)');
   const noCelular = () => CELULAR.matches;
   const elLateral = $('lateral');
   const elPrincipal = document.querySelector('.principal');
@@ -2680,8 +2643,17 @@
   let conversasVistas = [];
   const POUCAS_CONVERSAS = 5;
   const elFuncoes = $('menu-funcoes');
+  const elAjustes = $('menu-ajustes');
   let mexeuNasFuncoes = false;
+  let listaLida = false;
+  /** v0.113.0: com poucas conversas sobra espaço na gaveta: as funções já vêm abertas embaixo (quem abriu ou fechou por conta
+   *  própria fica com a escolha dele). v0.115.0: só com a lista lida; a gaveta aberta antes disso achava que não havia nenhuma. */
+  function arrumarFuncoes() {
+    if (listaLida && !mexeuNasFuncoes && !elBusca.value.trim()) elFuncoes.open = conversasVistas.length <= POUCAS_CONVERSAS;
+  }
   elFuncoes.querySelector('summary').addEventListener('click', () => { mexeuNasFuncoes = true; });
+  // v0.115.0: um aberto por vez, senão os dois juntos tomam o lugar da lista de conversas numa tela baixa
+  for (const [um, outro] of [[elFuncoes, elAjustes], [elAjustes, elFuncoes]]) um.addEventListener('toggle', () => { if (um.open) outro.open = false; });
 
   function atualizarTitulo() {
     if (avisoNoTitulo) return; // "A resposta está pronta" fica até a pessoa voltar
@@ -2698,11 +2670,10 @@
       const focoDentro = elLateral.contains(document.activeElement);
       elPrincipal.inert = sim;
       if (sim) {
-        // v0.113.0: com poucas conversas sobra espaço na gaveta: as funções já vêm abertas embaixo (quem abriu ou fechou
-        // por conta própria fica com a escolha dele)
-        if (!mexeuNasFuncoes) elFuncoes.open = conversasVistas.length <= POUCAS_CONVERSAS;
+        arrumarFuncoes();
         carregarConversas();
-        elBusca.focus({ preventScroll: true });
+        // v0.115.0: num aparelho de toque, o foco num campo abre o teclado em cima da lista: ele fica no primeiro botão
+        (PELO_TOQUE.matches ? $('btn-nova-lateral') : elBusca).focus({ preventScroll: true });
       } else if (focoDentro) elBtnConversas.focus({ preventScroll: true });
       return;
     }
@@ -2762,7 +2733,7 @@
       abrir.type = 'button';
       abrir.title = e.titulo;
       if (conversaAtual && conversaAtual.id === e.id) abrir.setAttribute('aria-current', 'page');
-      if (e.aliado) abrir.append(criar('span', 'com-aliado', e.aliado));
+      if (e.aliado) abrir.append(' ', criar('span', 'com-aliado', e.aliado)); // o espaço é para quem ouve a página
       abrir.addEventListener('click', () => abrirConversa(e.id));
       const menu = criar('button', 'menu-conversa', '⋯');
       menu.type = 'button';
@@ -2793,6 +2764,9 @@
       atualizarTitulo();
       desenharConversas(d.conversas || []);
     } catch { /* sem conexão: a lista fica como estava */ }
+    if (listaLida || n !== pedidoDaLista) return;
+    listaLida = true;
+    if (noCelular() && app.dataset.lateral === 'aberta') arrumarFuncoes();
   }
   let esperaDaBusca = null;
   elBusca.addEventListener('input', () => { clearTimeout(esperaDaBusca); esperaDaBusca = setTimeout(carregarConversas, 250); });

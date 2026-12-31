@@ -7,15 +7,20 @@ const path = require('path');
 
 const ouvintes = new Set();
 
-/** As ferramentas chamam com o(s) arquivo(s) que acabaram de criar. Nunca lança (não atrapalha a ferramenta). */
+/**
+ * As ferramentas chamam com o(s) arquivo(s) que acabaram de criar. Nunca lança (não atrapalha a ferramenta).
+ * @returns {boolean} true se alguém disse que mostrou (o ouvinte devolve true)
+ */
 function registrar(...caminhos) {
+  let mostrou = false;
   for (const c of caminhos.flat()) {
     if (typeof c !== 'string' || !c || c.includes('\0')) continue;
     const abs = path.resolve(c);
     for (const fn of [...ouvintes]) {
-      try { fn(abs); } catch { /* um ouvinte com problema não derruba a ferramenta */ }
+      try { if (fn(abs) === true) mostrou = true; } catch { /* um ouvinte com problema não derruba a ferramenta */ }
     }
   }
+  return mostrou;
 }
 
 /** @returns {() => void} para de ouvir */

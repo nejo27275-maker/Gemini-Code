@@ -13,6 +13,7 @@
 const PAIS_PADRAO = '55';
 const MAX_TEXTO_LINK = 2000; // um link muito longo deixa de abrir em alguns aparelhos
 const MAX_TEXTO_SMS = 600;
+const MAX_TEXTO_COMPARTILHADO = 20000;
 const MAX_ASSUNTO = 200;
 const MAX_CONTATOS = 5;
 // os DDDs que existem (Anatel): um DDD que não existe é erro de digitação, não um número para discar
@@ -200,6 +201,7 @@ function textoDaAcao(acao, a = {}) {
   } else if (a.contato) destino = `contato:${semAcento(a.contato).slice(0, 60)}`;
   else if (a.para) destino = String(a.para).trim().slice(0, 254);
   else if (a.busca) destino = semAcento(a.busca).slice(0, 60);
+  else if (acao === 'compartilhar') destino = a.arquivo ? require('path').basename(String(a.arquivo)).slice(0, 120) : 'texto';
   if (destino) partes.push(destino);
   return partes.join(' ');
 }
@@ -223,7 +225,7 @@ const INICIADORES_SECRETARIA = Object.freeze(['Quero mandar um WhatsApp', 'Quero
 
 module.exports = {
   INSTRUCOES_SECRETARIA, INICIADORES_SECRETARIA,
-  PAIS_PADRAO, MAX_TEXTO_LINK, MAX_TEXTO_SMS, MAX_ASSUNTO, MAX_CONTATOS,
+  PAIS_PADRAO, MAX_TEXTO_LINK, MAX_TEXTO_SMS, MAX_TEXTO_COMPARTILHADO, MAX_ASSUNTO, MAX_CONTATOS,
   limparTexto, lerNumero, formatar, lerEmail, linkWhatsapp, linkDiscador, linkSms, linkEmail,
   lerContatos, procurarContato, semAcento, podeDireto, ligarDireto, smsDireto, textoDaAcao,
 };

@@ -66,6 +66,7 @@ const http = require('http');
 const path = require('path');
 const stream = require('stream');
 const { criarLimitador } = require('../limitador');
+const { comEscolhaDeTema } = require('./temaDaFolha'); // v0.115.0
 
 const PUBLICO = path.join(__dirname, 'publico');
 const HTML = 'text/html; charset=utf-8';
@@ -175,9 +176,11 @@ const ARQUIVOS = Object.freeze({
   // v0.107.0: o que a IA escreve (o Markdown, as contas e a aparência deles), em toda página que mostra uma resposta
   '/markdown-nucleo.js': ['markdown-nucleo.js', JS],
   '/formula-nucleo.js': ['formula-nucleo.js', JS],
+  '/codigo-nucleo.js': ['codigo-nucleo.js', JS], // v0.115.0: as cores do código
   '/resposta-nucleo.js': ['resposta-nucleo.js', JS], // v0.107.0: o que cada pedido precisa e a fala aos pedaços
   '/escrita.css': ['escrita.css', CSS],
   '/sistema.css': ['sistema.css', CSS], // v0.110.0: o visual comum (cores, letra, botões, campos, abas)
+  '/tema.js': ['tema.js', JS], // v0.115.0: o tema escolhido (claro, escuro ou o do aparelho), antes do primeiro desenho
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],
@@ -219,10 +222,10 @@ const ICONES = Object.freeze({
 });
 // v0.107.0: dentro do app do Android (o WebView dele se identifica assim), cada página carrega a ponte antes de tudo
 const NO_APP = / GeminiCodeApp\/\d/;
-/** A página com o script da ponte antes do primeiro script dela. */
+/** A página com o script da ponte antes do primeiro script dela (o tema.js, que veste a página, não a usa). */
 function paginaNoApp(html) {
   const s = html.toString('utf8');
-  const i = s.indexOf('<script');
+  const i = s.search(/<script(?! src="\/tema\.js")/);
   return i < 0 ? html : Buffer.from(`${s.slice(0, i)}<script src="/app-ponte.js"></script>\n${s.slice(i)}`);
 }
 /**
@@ -248,6 +251,13 @@ const CSP = [
 // v0.104.0: a página do modo VTuber é a única que compila WebAssembly (o rastreador do rosto, servido daqui mesmo:
 // "wasm-unsafe-eval" libera só compilar .wasm, nunca eval de texto) e a única que pode pedir a câmera
 const CSP_VTUBER = CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+// v0.115.0: a voz ao vivo é a única que fala direto com o Google (o WebSocket, com um acesso de uso único: src/live/acesso.js)
+// e a única que pode pedir o microfone, a câmera e a tela juntos
+const CSP_AOVIVO = CSP.replace("connect-src 'self'", "connect-src 'self' wss://generativelanguage.googleapis.com");
+const REGRAS_DA_PAGINA = Object.freeze({
+  '/vtuber': { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' },
+  '/aovivo': { 'content-security-policy': CSP_AOVIVO, 'permissions-policy': 'microphone=(self), camera=(self), display-capture=(self), geolocation=(), payment=()' },
+});
 const MAX_CORPO = 64 * 1024;
 // v0.59.0: um design com as imagens e fontes dele (o limite do arquivo, src/design/arquivos.js) e a conversa da
 // página de design, que leva a imagem do quadro (até 4 MB de PNG)
@@ -283,6 +293,7 @@ const PRAZO_PERGUNTA_ATE_TERMINAR_MS = 30 * 60 * 1000; // no modo até terminar,
 // v0.84.0: até 300 (as chaves novas, "AQ.", podem ser mais longas que as "AIza")
 const CHAVE_OK = /^[A-Za-z0-9_.-]{20,300}$/;
 const MAX_TENTATIVAS_CHAVE = 10; // por 10 minutos (cada uma é uma chamada ao Google)
+const MAX_ACESSOS_AOVIVO = 30; // por 10 minutos: abrir a voz ao vivo e voltar de uma queda (não gastam crédito)
 
 /**
  * A chave do Gemini de verdade: o estado (sem nunca devolver a chave), conferir com a API e salvar. Trocável nos testes.
@@ -783,6 +794,7 @@ function criarServidorSite({
   melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
   // v0.105.0: o "Corrigir a escrita" da caixa do chat (src/melhorarPedido.js corrigir). Trocável nos testes.
   corrigirEscrita = (texto, o) => require('../melhorarPedido').corrigir(texto, o),
+  acessoAoVivo = require('../live/acesso').criarAcesso(), // v0.115.0: a voz ao vivo
   sugestoes = null,
   aliados = null,
   ouvirNoAparelho = ouvirPadrao(),
@@ -841,7 +853,10 @@ function criarServidorSite({
     } catch { return []; }
   }
   const conteudo = {};
-  for (const [rota, [arquivo]] of Object.entries(ARQUIVOS)) conteudo[rota] = fs.readFileSync(path.join(PUBLICO, arquivo));
+  for (const [rota, [arquivo, tipo]] of Object.entries(ARQUIVOS)) {
+    const lido = fs.readFileSync(path.join(PUBLICO, arquivo));
+    conteudo[rota] = tipo === CSS ? Buffer.from(comEscolhaDeTema(lido)) : lido;
+  }
   // v0.62.0: a Bíblia (src/biblia; trocável nos testes) e o download em andamento (um por vez)
   const bib = () => biblia || require('../biblia');
   let baixandoBiblia = false;
@@ -1127,8 +1142,7 @@ function criarServidorSite({
       }
       const a = ARQUIVOS[caminho];
       if (!a) return json(res, 404, { erro: 'não encontrado' });
-      const extra = caminho === '/vtuber'
-        ? { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' } : {};
+      const extra = Object.prototype.hasOwnProperty.call(REGRAS_DA_PAGINA, caminho) ? REGRAS_DA_PAGINA[caminho] : {};
       // v0.107.0: dentro do app do Android, a página carrega também a ponte com ele
       const corpoDoArquivo = a[1] !== HTML ? conteudo[caminho] : NO_APP.test(String(req.headers['user-agent'] || '')) ? paginaNoApp(conteudo[caminho]) : presenca ? comPresenca(conteudo[caminho]) : conteudo[caminho];
       res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': corpoDoArquivo.length });
@@ -1262,7 +1276,31 @@ function criarServidorSite({
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
     if (caminho.startsWith('/api/aprender/')) return rotaAprender(res, caminho.slice('/api/aprender/'.length), corpo);
     if (caminho.startsWith('/api/voz/')) return rotaVoz(res, caminho.slice('/api/voz/'.length), corpo);
+    if (caminho.startsWith('/api/aovivo/')) return rotaAoVivo(res, caminho.slice('/api/aovivo/'.length));
     return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.115.0: a voz ao vivo (/aovivo): a página pergunta se dá para começar e pede um acesso de uso único; a conversa vai
+  // direto do navegador para o Google. A chave nunca volta para a página.
+  // ---------------------------------------------------------------------------
+  let acessos = [];
+  let pedindoAcesso = false;
+  async function rotaAoVivo(res, acao) {
+    if (acao === 'estado') return json(res, 200, acessoAoVivo.estado());
+    if (acao !== 'token') return json(res, 404, { erro: 'não encontrado' });
+    const agora = Date.now();
+    acessos = acessos.filter((t) => agora - t < 10 * 60 * 1000);
+    if (acessos.length >= MAX_ACESSOS_AOVIVO) return json(res, 429, { erro: 'muitas tentativas de abrir a voz ao vivo: espere uns minutos' });
+    if (pedindoAcesso) return json(res, 409, { erro: 'já estou abrindo uma conversa por voz' });
+    acessos.push(agora);
+    pedindoAcesso = true;
+    try {
+      const { token: acesso, modelo, versao } = await acessoAoVivo.pedir();
+      return json(res, 200, { token: acesso, modelo, versao });
+    } catch (e) {
+      return json(res, Number.isInteger(e && e.status) ? e.status : 502, { erro: semControlesInvisiveis(String((e && e.message) || 'não deu para abrir a voz ao vivo')).slice(0, 400) });
+    } finally { pedindoAcesso = false; }
   }
 
   // ---------------------------------------------------------------------------
@@ -2332,7 +2370,7 @@ function criarServidorSite({
         const { origem } = ias.chaveCom(id, cfg);
         const modelo = ias.modeloConfigurado(id, cfg);
         return {
-          id, nome: ia.nome, rotulo: ias.rotulo(ia), ...(ia.varias ? { varias: true } : {}), chave: origem, // 'guardada' | 'ambiente' | null; nunca o valor
+          id, nome: ia.nome, rotulo: ias.rotulo(ia), curto: ias.rotuloCurto(ia), ...(ia.varias ? { varias: true } : {}), chave: origem, // 'guardada' | 'ambiente' | null; nunca o valor
           ...(origem === 'ambiente' ? { variavel: ia.ambiente } : {}),
           modelo, escolhido: Object.prototype.hasOwnProperty.call(escolhidos, id) && Boolean(modelo) && modelo !== ia.modeloPadrao,
           emUso: emUso === id, nuvem: hibrido && lado.provider === id,
@@ -2837,9 +2875,12 @@ function criarServidorSite({
     // v0.51.0: o que as ferramentas criarem agora (foto editada, vídeo...) aparece na página
     const pararDeOuvir = require('../midiaGerada').observar((caminho) => {
       const m = registrarMidia(caminho, 'agente');
-      if (!m || gerados.includes(m.id)) return;
-      gerados.push(m.id);
-      enviar({ tipo: 'midia', ...m });
+      if (!m) return false;
+      if (!gerados.includes(m.id)) {
+        gerados.push(m.id);
+        enviar({ tipo: 'midia', ...m });
+      }
+      return true;
     });
     // v0.55.0: uma ferramenta quer que a pessoa abra um app (a conversa do WhatsApp, o discador...): vira um botão na
     // página. Quem abre é o toque dela — o Termux, em segundo plano, não consegue abrir outro app no Android 10+.

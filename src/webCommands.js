@@ -84,6 +84,7 @@ const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self'
 const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
 const ENXUGAR = require('./web/enxugar'); // v0.112.0
 const { papel } = require('./web/papel'); // v0.112.0
+const { comEscolhaDeTema } = require('./site/temaDaFolha'); // v0.115.0
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
 const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_ALIADOS : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : e === '/central' ? CSP_CENTRAL : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
@@ -144,7 +145,7 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
 // v0.112.0: o que o chat e o modo voz não usam para abrir (as outras IAs, as ferramentas, os aliados, o que ela aprendeu, as
 // fórmulas: um terço do que baixam) vem DEPOIS do script da página: na primeira visita ela fica pronta sem esperar por eles.
 // Quem espera é cada pedido que precisa deles (web-api.js, pedir). Da segunda visita em diante tudo já está no aparelho.
-const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB, 'formula-nucleo.js']);
+const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB, 'formula-nucleo.js', 'codigo-nucleo.js']);
 const COM_O_RESTO_DEPOIS = Object.freeze(['index.html', 'chat.html', 'voz.html']);
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
@@ -260,6 +261,7 @@ const ler = (pasta, nome) => fs.readFileSync(path.join(pasta, nome));
 const textoDe = (pasta, nome) => ler(pasta, nome).toString('utf8');
 const conta = (texto, trecho) => texto.split(trecho).length - 1;
 const tagDoScript = (nome) => `<script src="/${nome}"></script>`;
+const O_INICIO = '<script id="gc-inicio" src="/web-inicio.js"></script>';
 
 /** Troca um trecho que tem de aparecer exatamente uma vez (o build falha alto, em vez de publicar uma página errada). */
 function trocarUmaVez(texto, trecho, novo, onde) {
@@ -277,6 +279,7 @@ function paginaWeb(nome, html) {
   const motor = todoOMotor.filter((n) => !depoisDela.includes(n));
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
+  if (nome !== 'widget.html') h = trocarUmaVez(h, `${tagDoScript('tema.js')}\n</head>`, '</head>', nome); // (vai dentro do web-inicio.js)
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
   // v0.107.0: o que é só da web já vem à mostra (o comum.js só mostrava depois de carregar, e a página piscava)
   h = h.split(' data-so-web hidden').join(' data-so-web');
@@ -337,11 +340,11 @@ function primeiraVisita(nome, html) {
   if (nome === 'voz.html') h = trocarUmaVez(h, painel, `${painel}    ${CARTAO_DA_CHAVE}\n`, nome);
   h = h.split(' hidden data-visita="mostra"').join(' data-visita').split(' data-visita="some"').join(' data-visita hidden');
   if (/ data-visita="/.test(h)) throw new Error(`versão web: ${nome} tem um data-visita que não é "mostra" (com o hidden antes) nem "some"`);
-  // o primeiro script de toda página: ele também cuida do arquivo que não chegou. Onde não há tela de quem chega, ele não
-  // segura o desenho (defer, como os outros)
-  if (nome === 'widget.html') return h; // (só existe no app do Android, com os arquivos dentro dele)
-  const espera = / data-visita[ >]/.test(h) ? '' : 'defer ';
-  return trocarUmaVez(h, '<link rel="manifest"', `<script id="gc-inicio" ${espera}src="/web-inicio.js"></script>\n<link rel="manifest"`, nome);
+  // o primeiro script de toda página, o único que roda antes do primeiro desenho: veste o tema escolhido (tema.js) e cuida do
+  // arquivo que não chegou. v0.115.0: ele vem depois das folhas de estilo, que assim começam a baixar junto com ele (antes, o
+  // navegador só descobria que elas existiam quando ele terminava de chegar)
+  if (nome === 'widget.html') return h; // (só existe no app do Android, com os arquivos dentro dele, e ninguém a vê)
+  return trocarUmaVez(h, '</head>', `${O_INICIO}\n</head>`, nome);
 }
 /** O chat sem a chave: o pedido dela no lugar das sugestões, só os atalhos que funcionam sem ela, e quem responde. */
 function primeiraVisitaDoChat(nome, html) {
@@ -523,8 +526,10 @@ function arquivosDaWeb({ inteiros = false } = {}) {
   for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = todosDeUmaVez(paginaWeb(nome, textoDe(PUBLICO_SITE, origem)));
   const app = textoDe(PUBLICO_WEB, 'web.html');
   if (!app.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP_PAGINA}">`)) throw new Error('versão web: a CSP do web.html não é a das páginas');
+  if (!app.includes(`\n${O_INICIO}\n</head>`)) throw new Error('versão web: o web.html não carrega o web-inicio.js no fim do <head>');
   arquivos['web.html'] = todosDeUmaVez(app);
   const gerados = {
+    'web-inicio.js': () => `${textoDe(PUBLICO_SITE, 'tema.js')}\n${textoDe(PUBLICO_WEB, 'web-inicio.js')}`,
     'treino-web.js': pacoteDoTreino,
     'biblia-web.js': pacoteDaBiblia,
     'servicos-web.js': pacoteDosServicos,
@@ -549,7 +554,7 @@ function arquivosDaWeb({ inteiros = false } = {}) {
     else if (fs.existsSync(path.join(PUBLICO_WEB, nome))) conteudo = ler(PUBLICO_WEB, nome);
     else if (fs.existsSync(path.join(PUBLICO_SITE, nome))) conteudo = ler(PUBLICO_SITE, nome);
     else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
-    arquivos[nome] = enxugar(nome, conteudo);
+    arquivos[nome] = enxugar(nome, nome.endsWith('.css') ? comEscolhaDeTema(conteudo) : conteudo);
   }
   for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
   // os dois apps de estudo (v0.110.0)

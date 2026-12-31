@@ -35,10 +35,13 @@ test.after(() => { for (const d of [HOME, PROJ]) fs.rmSync(d, { recursive: true,
 // ---------------------------------------------------------------------------
 // servidor falso: guarda cada pedido; conta quantos ficaram abertos ao mesmo tempo
 // ---------------------------------------------------------------------------
-function servidorFalso(rotas) {
+function servidorFalso(rotas, { juntos = 0 } = {}) {
   const pedidos = [];
   let abertos = 0;
   let maxAbertos = 0;
+  let demorando = 0;
+  let soltar = null;
+  const todosJuntos = new Promise((ok) => { soltar = ok; }); // `juntos` pedidos demorados abertos ao mesmo tempo
   const srv = http.createServer((req, res) => {
     const partes = [];
     req.on('data', (c) => partes.push(c));
@@ -50,7 +53,13 @@ function servidorFalso(rotas) {
       pedidos.push(p);
       const rota = rotas[`${req.method} ${u.pathname}`] || rotas[`* ${u.pathname}`];
       let [status, resposta, atraso = 0, extraHeaders = {}] = rota ? await rota(p) : [404, { error: 'rota falsa inexistente' }];
-      if (atraso) await new Promise((r) => setTimeout(r, atraso));
+      if (atraso && juntos) {
+        if (++demorando >= juntos) soltar();
+        let relogio;
+        await Promise.race([todosJuntos, new Promise((r) => { relogio = setTimeout(r, 4000); })]); // um de cada vez, nunca chega ao total: solta no prazo
+        clearTimeout(relogio);
+        demorando--;
+      } else if (atraso) await new Promise((r) => setTimeout(r, atraso));
       abertos--;
       res.writeHead(status, { 'content-type': typeof resposta === 'string' ? 'text/html' : 'application/json', ...extraHeaders });
       res.end(typeof resposta === 'string' ? resposta : JSON.stringify(resposta));
@@ -225,7 +234,7 @@ test('plano: limite de cada rede, regras de foto, rede sem API indica o "compart
 });
 
 test('publicar nas 8 redes AO MESMO TEMPO: cada pedido no formato da API oficial', async () => {
-  const f = await servidorFalso(rotasDasRedes());
+  const f = await servidorFalso(rotasDasRedes(), { juntos: 7 });
   try {
     const store = redes.createRedesStore({ arquivo: path.join(HOME, 'r3', 'redes.json') });
     conectarTodas(store, f.base);
@@ -235,9 +244,9 @@ test('publicar nas 8 redes AO MESMO TEMPO: cada pedido no formato da API oficial
     const res = await redes.publicar(plano, { store, cliente: clienteDe(f.base) });
     const duracao = Date.now() - inicio;
     assert.deepEqual(res.map((r) => [r.rede, r.ok]), plano.itens.map((i) => [i.rede, true]), JSON.stringify(res));
-    // v0.50.1: a prova de "ao mesmo tempo" é o servidor ver o pedido de TODAS as redes aberto junto (em sequência,
-    // seria 1 por vez). O tempo de relógio dependia da carga da máquina: com testes pesados de vídeo rodando ao lado,
-    // passava de 600 ms (medido: 222 ms folgada, até 696 ms sobrecarregada; o máximo de abertos foi 7 nos dois casos).
+    // v0.50.1: a prova de "ao mesmo tempo" é o servidor ver o pedido de TODAS as redes aberto junto (em sequência, seria 1
+    // por vez). v0.115.0: ele segura cada publicação até ver todas; antes cada uma demorava 150 ms, e num Mac do CI bem
+    // ocupado as que precisam de mais passos chegavam depois de a primeira terminar (máximo 5, em 778 ms).
     assert.ok(f.max() >= plano.itens.length, `as ${plano.itens.length} redes deveriam ficar abertas juntas (máx ${f.max()}, ${duracao} ms)`);
     const url = Object.fromEntries(res.map((r) => [r.rede, r.url]));
     assert.equal(url.bluesky, 'https://bsky.app/profile/maria.bsky.social/post/3kxyz');

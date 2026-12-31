@@ -13,6 +13,8 @@ gemini-code telefone ligar "11 91234-5678" --direto   # liga na hora (celular; p
 gemini-code telefone sms "11 91234-5678" "Cheguei"    # abre o app de mensagens com o texto
 gemini-code telefone email ana@exemplo.com "Assunto" "Texto do e-mail"
 gemini-code telefone contatos João
+gemini-code telefone compartilhar foto.jpg            # a folha de compartilhar do Android, com o arquivo (v0.115.0)
+gemini-code telefone compartilhar "Chego às 8"        # ou com um texto
 ```
 
 No chat ou no site, a ferramenta `telefone` é **sob demanda**: quem a usa é um aliado. A "secretaria" já vem pronta:
@@ -41,6 +43,7 @@ foi criada antes, rode `gemini-code aliados editar secretaria --ferramentas secr
 | **SMS direto** | Envia na hora, pelo Termux:API. | Pergunta antes, sempre. |
 | **E-mail** | Abre o app de e-mail preenchido. | Você toca em enviar. |
 | **Contatos** | Procura um nome na agenda do celular. | Pergunta antes de mostrar ao modelo. |
+| **Compartilhar** | Abre a folha de compartilhar com a foto, o vídeo, o documento ou o texto. | Você escolhe o app e envia. |
 
 - **No site, o app abre pelo seu toque:** aparece um botão na conversa ("Abrir o WhatsApp", "Abrir o discador"...),
   com o destino e a mensagem embaixo. No Android 10 em diante, um app em segundo plano não pode abrir outro app: com o
@@ -50,6 +53,9 @@ foi criada antes, rode `gemini-code aliados editar secretaria --ferramentas secr
   uma pessoa. O que ele oferece é o link que abre a conversa com o texto pronto, e é esse que o gemini-code usa. Ele
   não finge ser o app nem aperta o botão por você.
 - **Chamada de voz pelo WhatsApp:** não existe link para isso. O agente abre a conversa e você toca no telefone.
+- **Foto e vídeo no WhatsApp (v0.115.0):** o link do WhatsApp só leva texto. "Manda este vídeo no WhatsApp" abre a folha de compartilhar do
+  Android: você escolhe o WhatsApp, a conversa e envia. No site e no app, a foto, o vídeo e o áudio já têm o botão **Compartilhar**. Arquivos
+  com chaves e senhas (`.env`, por exemplo) nunca saem por aqui. Um texto precisa do app Termux:API; um arquivo, só do Termux.
 
 ## Números e contatos
 

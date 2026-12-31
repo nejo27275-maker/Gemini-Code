@@ -26,11 +26,7 @@ const usage = require('../src/usage');
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const ESC = String.fromCharCode(27);
-/** Um sorteio que se repete (para um erro aparecer igual em toda rodada). */
-function sorteio(semente) {
-  let s = semente >>> 0;
-  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; };
-}
+const { sorteio } = require('./sorteio');
 
 test('dinheiro continua dinheiro, e a conta vira texto legível e fala', () => {
   for (const t of ['Custa R$ 10,00 e o outro R$ 25,90.', 'De $5 a $10 por dia', 'Pague $20 e receba $30 de volta', 'USD $100', 'O preço é $1.99', '$HOME e $PATH', 'use `$HOME` no shell']) {
@@ -167,6 +163,8 @@ test('o que cada pedido precisa: o "oi" responde já; uma conta, uma dor ou um c
   for (const t of ['quanto é 17 x 23?', 'dor de cabeça há 3 dias', 'por que o céu é azul?', 'posso tomar esse remédio?', 'corrige isso pra mim', '20% de 350', 'faz sentido?']) assert.equal(nivel(t), 'normal', t);
   for (const t of ['resolva a equação x^2 - 5x + 6 = 0', 'arrume o bug do meu script', 'monte um cronograma de estudos completo', 'x'.repeat(1300), 'olha:\n```\nconst a = 1\n```']) assert.equal(nivel(t), 'dificil', t.slice(0, 40));
   for (const t of ['crie um site de padaria', 'oi, por favor, faça um convite de aniversário', 'escreva um poema sobre o mar']) { assert.equal(R.avaliar(t).criar, true, t); assert.equal(R.valeMelhorarAntes(t), true); }
+  // v0.115.0: com uma foto, um áudio ou um vídeo junto, não: quem melhora não vê o arquivo, e a pessoa esperaria à toa
+  for (const t of ['escreva o texto que aparece nesta foto', 'crie um convite com esta foto']) assert.deepEqual([R.valeMelhorarAntes(t), R.valeMelhorarAntes(t, { anexos: true })], [true, false], t);
   for (const t of ['faz sentido?', 'faz quanto tempo?', 'como criar um site?', 'crie']) assert.equal(R.avaliar(t).criar, false, t);
   assert.equal(nivel('oi') === 'simples' && R.avaliar('oi', { anexos: true }).nivel, 'normal', 'com uma foto junto, pensa mais');
   assert.equal(R.avaliar('oi', { contexto: true }).nivel, 'normal');

@@ -1,7 +1,7 @@
 /* markdown-nucleo.js (v0.107.0) — o que a IA escreve, na tela. Antes morava no comum.js; agora é um arquivo só para as
  * páginas, a versão web e o Node (os testes, o terminal):
  *  - analisar (puro: texto -> blocos): títulos, listas de verdade (código, tabela, citação, conta e outra lista dentro de um
- *    item), tabelas, citações e avisos, código, e as contas (formula-nucleo.js). Do HTML, só as marcas sem perigo e sem
+ *    item), tabelas, citações e avisos, código (as cores: codigo-nucleo.js), e as contas (formula-nucleo.js). Do HTML, só as marcas sem perigo e sem
  *    atributos (<br>, <sub>, <b>...); qualquer outra fica escrita na tela, tal e qual;
  *  - montar (blocos -> elementos): sempre createElement e texto puro, nunca innerHTML; link só http/https, com o endereço de
  *    verdade à mostra; imagem de fora nunca carrega (vira link);
@@ -10,9 +10,9 @@
  *    sozinhas até o resto chegar (fecharPontas), em vez de piscar os sinais na tela;
  *  - paraTexto: a resposta em texto limpo, para colar no WhatsApp ou num trabalho; paraFala: para ouvir. */
 (function (raiz, fabrica) {
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(() => require('./formula-nucleo'));
-  else raiz.MarkdownNucleo = fabrica(() => raiz.FormulaNucleo || null); // lido a cada uso: a ordem dos <script> não importa
-})(globalThis, function (contas) {
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(() => require('./formula-nucleo'), () => require('./codigo-nucleo'));
+  else raiz.MarkdownNucleo = fabrica(() => raiz.FormulaNucleo || null, () => raiz.CodigoNucleo || null); // lidos a cada uso: a ordem dos <script> não importa
+})(globalThis, function (contas, cores) {
   'use strict';
 
   const MAX_MD = 200000; // além disso, o resto entra como texto simples
@@ -538,10 +538,11 @@
     }
   }
 
-  function montarLista(b, o) {
-    const { doc } = o;
+  function montarLista(b, fora) {
+    const { doc } = fora;
+    const o = { ...fora, lista: Math.min(3, (fora.lista || 0) + 1) }; // v0.115.0: a fundura, para a marca certa (escrita.css)
     const lista = doc.createElement(b.ordenada ? 'ol' : 'ul');
-    if (b.solta) lista.className = 'md-solta';
+    lista.className = `md-lista md-l${o.lista}${b.solta ? ' md-solta' : ''}`;
     if (b.ordenada && b.itens[0].numero !== 1) lista.start = b.itens[0].numero;
     let esperado = b.itens[0].numero;
     b.itens.forEach((it, k) => {
@@ -585,6 +586,20 @@
   }
   const baseDe = (base) => Math.max(2, Math.min(6, Number(base) || 2));
 
+  // v0.115.0: o código em cores. Cada <code> de um bloco -> a linguagem dele, e o pintor de quem já tem cor
+  const crus = new WeakMap();
+  const pintores = new WeakMap();
+  /** Deixa um <code> com o texto e as cores da linguagem `qual` ('' = sem cor). */
+  function pintar(code, qual, texto, doc) {
+    const C = qual ? cores() : null;
+    let p = pintores.get(code);
+    if (p && p.qual !== qual) { pintores.delete(code); code.textContent = ''; p = null; }
+    crus.set(code, qual);
+    if (!C) { if (code.textContent !== texto) code.textContent = texto; return; }
+    if (!p) { code.textContent = ''; p = C.criarPintor(code, doc, qual); pintores.set(code, p); }
+    p.pintar(texto);
+  }
+
   function montarBloco(b, o) {
     const { doc, niveis } = o;
     const el = (tag, classe) => { const e = doc.createElement(tag); if (classe) e.className = classe; return e; };
@@ -614,13 +629,16 @@
       const caixa = el('div', 'md-codigo');
       const topo = el('div', 'md-codigo-topo');
       const lingua = el('span', 'md-lingua');
-      lingua.textContent = b.lingua || 'texto';
+      const C = cores();
+      lingua.textContent = C ? C.nomeDe(b.lingua) : b.lingua || 'Texto';
       const copiar = el('button', 'md-copiar');
       copiar.type = 'button';
       copiar.textContent = 'Copiar';
       const pre = el('pre');
       const code = el('code');
-      code.textContent = b.texto;
+      code.textContent = b.texto; // ainda sem cor: quem pinta é o montar ou, enquanto a resposta chega, o desenhista
+      crus.set(code, C ? C.lingua(b.lingua) : '');
+      if (o.codigos) o.codigos.push(code);
       if (o.copiar) copiar.addEventListener('click', () => o.copiar(code.textContent, copiar)); // o que está na tela: o código pode ter crescido
       topo.append(lingua, copiar);
       pre.append(code);
@@ -655,7 +673,9 @@
   function montar(blocos, doc, { base = 2, copiar = null } = {}) {
     const frag = doc.createDocumentFragment();
     const niveis = mapaDosTitulos(niveisUsados(blocos), baseDe(base));
-    for (const b of blocos) frag.append(montarBloco(b, { doc, niveis, copiar }));
+    const codigos = [];
+    for (const b of blocos) frag.append(montarBloco(b, { doc, niveis, copiar, codigos }));
+    for (const c of codigos) pintar(c, crus.get(c), c.textContent, doc);
     return frag;
   }
 
@@ -788,6 +808,8 @@
 
   /** Aproveita o que já está na tela: troca só o que mudou (o texto que cresceu ganha letras no fim). Devolve o que fica. */
   function costurar(velho, novo) {
+    // um código com cor continua de onde parou: só a última linha é pintada de novo
+    if (crus.has(velho) && crus.has(novo) && (pintores.has(velho) || crus.get(novo))) { pintar(velho, crus.get(novo), novo.textContent, velho.ownerDocument); return velho; }
     if (velho.isEqualNode(novo)) return velho;
     if (velho.nodeName !== novo.nodeName) return novo;
     if (velho.nodeType === 3) {
@@ -834,7 +856,8 @@
       // um título de um nível novo mudou o tamanho dos que já estão na tela: desenha tudo de novo (é raro)
       if (fixo && [...usados].some((n) => !igual(mapa.get(n), niveis.get(n)))) { zerar(); desenhar(bruto, fim); return; }
       mapa = niveis;
-      const nos = blocos.map((b) => { const n = montarBloco(b, { doc, niveis, copiar }); if (enfeitar) enfeitar(n); return n; });
+      const codigos = [];
+      const nos = blocos.map((b) => { const n = montarBloco(b, { doc, niveis, copiar, codigos }); if (enfeitar) enfeitar(n); return n; });
       const ficam = nos.map((n, k) => {
         if (k >= abertos.length) { el.append(n); return n; }
         const fica = costurar(abertos[k], n);
@@ -842,6 +865,7 @@
         return fica;
       });
       for (let k = nos.length; k < abertos.length; k++) abertos[k].remove();
+      for (const c of codigos) if (el.contains(c)) pintar(c, crus.get(c), c.textContent, doc); // os que entraram agora
       const terminados = Math.max(0, blocos.length - ABERTOS);
       if (terminados) {
         niveisUsados(blocos.slice(0, terminados), usados);

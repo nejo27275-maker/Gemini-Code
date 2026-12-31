@@ -39,7 +39,8 @@
         <item name="android:alertDialogTheme">@style/JanelaCamera</item>
     </style>
     <style name="JanelaCamera" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">@color/camera_azul</item>
+        <item name="android:colorAccent">#7CCBFA</item>
+        <item name="android:windowBackground">@drawable/camera_janela</item>
     </style>
     <style name="BotaoCamera">
         <item name="android:layout_width">52dp</item>

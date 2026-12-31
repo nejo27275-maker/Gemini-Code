@@ -66,11 +66,12 @@ svg { display: block; }
 .busca-conversas { width: 100%; border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 7px 10px; font-size: 14px; }
 .lista-conversas { flex: 1 1 auto; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; margin: 0 -4px; padding: 0 4px; }
 .grupo-conversas { margin: 10px 4px 4px; font-size: 12px; font-weight: 600; color: var(--texto-2); }
-.item-conversa { display: flex; align-items: center; border-radius: 10px; }
+.item-conversa { position: relative; display: flex; align-items: center; border-radius: 10px; }
 .item-conversa:hover, .item-conversa.atual { background: var(--superficie); }
-.item-conversa.atual { box-shadow: var(--sombra), inset 3px 0 0 var(--acento); font-weight: 600; }
+.item-conversa.atual { box-shadow: var(--sombra); font-weight: 600; }
+.item-conversa.atual::before { content: ""; position: absolute; left: 0; top: 50%; width: 4px; height: 20px; border-radius: 0 4px 4px 0; background: var(--marca); transform: translateY(-50%); } /* v0.115.0: a marca acompanhava o canto redondo e saía torta */
 .abrir-conversa {
-  flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: transparent; padding: 7px 8px; font-size: 14px;
+  flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: transparent; padding: 7px 8px 7px 12px; font-size: 14px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 10px;
 }
 .abrir-conversa .com-aliado { font-size: 11px; color: var(--texto-2); margin-left: 6px; }
@@ -79,8 +80,8 @@ svg { display: block; }
 .lista-conversas:empty { flex: 0 0 auto; }
 .lateral-rodape { margin-top: auto; }
 .conversas-vazio { margin: 4px 8px; font-size: 13px; color: var(--texto-2); }
-.lateral-rodape { border-top: 1px solid var(--borda); padding-top: 6px; display: grid; gap: 0; }
-.lateral-rodape .link-lateral { padding: 6px 10px; }
+.lateral-funcoes { border-top: 1px solid var(--borda); padding-top: 6px; display: grid; gap: 0; }
+.lateral-funcoes + .lateral-funcoes { margin-top: -2px; }
 /* v0.105.1: funções recolhidas por padrão para manter a lista de conversas à vista */
 .lateral-funcoes { flex: 0 0 auto; }
 .lateral-funcoes-titulo {
@@ -92,7 +93,20 @@ svg { display: block; }
 .lateral-funcoes-titulo:hover { background: var(--superficie); }
 .lateral-funcoes-titulo svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 0.18s ease; }
 .lateral-funcoes[open] .lateral-funcoes-titulo svg { transform: rotate(180deg); }
-.lateral-funcoes-links { display: grid; gap: 0; max-height: min(48dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+/* v0.115.0: em duas colunas também no computador, cada uma com o seu ladrilho (como na tela de começo). A altura deixa
+   sempre lugar para umas três conversas em cima: numa tela alta cabem todas de uma vez; numa baixa, a lista rola */
+.lateral-funcoes-links { grid-template-columns: repeat(2, minmax(0, 1fr)); display: grid; gap: 0 4px; max-height: clamp(150px, 100dvh - 376px, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.lateral-ajustes { display: grid; gap: 2px; max-height: clamp(150px, 100dvh - 376px, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
+.lateral-ajustes .escolha-tema { max-width: none; margin: 2px 2px 6px; }
+.lateral-ajustes .escolha-tema label > span { font-size: 12.5px; }
+.lateral-funcoes .link-lateral { min-width: 0; gap: 7px; padding: 4px; font-size: 13px; line-height: 1.25; }
+.lateral-funcoes .link-lateral span { overflow-wrap: anywhere; } /* v0.110.0: o nome inteiro, em duas linhas se precisar */
+.lateral-funcoes .link-lateral svg { flex: 0 0 auto; width: 28px; height: 28px; padding: 5px; border-radius: 9px; background: var(--superficie); box-shadow: 0 0 0 1px var(--borda); }
+.lateral-funcoes .link-lateral:hover svg { background: var(--acento) var(--marca); box-shadow: none; color: var(--acento-texto); }
+/* um ajuste que liga e desliga: o nome e a chavinha */
+.lateral-ajustes .link-lateral[aria-pressed] span { flex: 1 1 auto; }
+.lateral-ajustes .link-lateral[aria-pressed]::after { content: ""; flex: 0 0 auto; width: 40px; height: 24px; border-radius: 12px; background: radial-gradient(circle at 12px 50%, var(--superficie) 8.5px, transparent 9px) var(--borda-campo); }
+.lateral-ajustes .link-lateral[aria-pressed="true"]::after { background: radial-gradient(circle at 28px 50%, var(--acento-texto) 8.5px, transparent 9px) var(--acento); }
 @media (prefers-reduced-motion: reduce) { .lateral-funcoes-titulo svg { transition: none; } }
 .link-lateral { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; font-size: 14px; }
 .link-lateral svg { color: var(--acento); }
@@ -124,13 +138,10 @@ button.link-lateral:hover { background: var(--superficie); }
   .app[data-lateral="fechada"] .lateral { display: flex; }
   .so-celular { display: grid; }
   .menu-conversa { opacity: 1; }
-  /* v0.107.0: os modos em duas colunas: metade da altura, e a lista de conversas fica com o espaço (v0.109.0: só a
-     lista; o título "Funções" continua numa linha inteira, em cima dela) */
-  .lateral-funcoes-links { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
-  .lateral-rodape .link-lateral { min-width: 0; min-height: 44px; padding: 5px 8px; line-height: 1.25; }
-  .lateral-rodape .link-lateral svg { flex: 0 0 auto; }
-  .lateral-rodape .link-lateral span { overflow-wrap: anywhere; } /* v0.110.0: o nome inteiro, em duas linhas se precisar */
+  .lateral-funcoes .link-lateral { gap: 8px; font-size: 14.5px; }
+  .lateral-funcoes .link-lateral svg { width: 34px; height: 34px; padding: 7px; border-radius: 10px; }
 }
+@media (max-width: 340px) { .lateral-funcoes .link-lateral { gap: 6px; font-size: 13.5px; } .lateral-funcoes .link-lateral svg { width: 30px; height: 30px; padding: 6px; } }
 @media (prefers-reduced-motion: reduce) { .lateral { transition: none; } }
 
 /* ---- topo ---- */
@@ -183,10 +194,13 @@ button.link-lateral:hover { background: var(--superficie); }
 .corpo { min-width: 0; padding-top: 3px; }
 .ferramentas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .ferramenta {
-  font-size: 12px; color: var(--texto-2); background: var(--superficie); border: 1px solid var(--borda);
-  border-radius: 999px; padding: 2px 10px; font-family: var(--mono);
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 11px 3px 8px; border: 1px solid var(--borda); border-radius: 999px;
+  background: var(--superficie); color: var(--texto-2); font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere;
 }
-.ferramenta::before { content: "⚙ "; }
+.ferramenta svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--acento); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* a última, enquanto a resposta não termina: é ela que está trabalhando */
+@media (prefers-reduced-motion: no-preference) { .msg-agente[aria-busy="true"] .ferramenta:last-child svg { animation: respirando 1.6s ease-in-out infinite; } }
+@keyframes respirando { 50% { opacity: 0.35; } }
 /* v0.113.0: cada ação com o desenho dela, tudo numa linha: no celular, só o desenho e o tempo no fim */
 .acoes-msg { margin: 6px 0 0 -8px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .acao {
@@ -247,6 +261,11 @@ button.link-lateral:hover { background: var(--superficie); }
   border-radius: 14px; padding: 12px 14px; box-shadow: var(--sombra);
 }
 .cartao-titulo { margin: 0 0 6px; font-weight: 600; font-size: 14px; }
+.cartao-titulo:has(> .ladrilho) { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 15px; }
+.cartao-titulo > .ladrilho { width: 32px; height: 32px; border-radius: 10px; background: var(--superficie); color: var(--aviso-texto); }
+.cartao-titulo > .ladrilho svg { width: 18px; height: 18px; }
+@media (max-width: 600px) { .cartao-botoes > .botao { flex: 1 1 auto; } }
+.cartao-prosa.cartao-prosa { font: inherit; font-size: 14.5px; line-height: 1.5; }
 .cartao-texto {
   margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); color: var(--texto);
   background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; max-height: 40vh; overflow: auto;
@@ -413,10 +432,14 @@ button.link-lateral:hover { background: var(--superficie); }
 }
 /* v0.115.0: o que chegou de outro app, com o que pedir a um toque */
 .recebido {
-  max-width: var(--largura); margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 8px 10px 14px;
+  max-width: var(--largura); margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 8px 12px 12px;
   border-radius: 16px; font-size: 13px; background: var(--superficie); border: 1px solid var(--borda); color: var(--texto); box-shadow: var(--sombra);
 }
+.recebido > .ladrilho { width: 32px; height: 32px; border-radius: 10px; }
+.recebido > .ladrilho svg { width: 18px; height: 18px; }
 .recebido-texto { flex: 1 1 0; min-width: 0; margin: 0; }
+/* com algo para olhar na caixa, a tela de começo guarda as sugestões dela: o que pedir está na faixa */
+.principal:has(.recebido:not([hidden])) .vazio > :is(p, .sugestoes, .atalhos-titulo, .atalhos) { display: none; }
 .recebido-ideias { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .recebido[hidden], .escrita-faixa[hidden], .fila[hidden], .conta-letras[hidden], .depois[hidden] { display: none; }
 .escrita-texto { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; line-height: 1.6; }
@@ -492,7 +515,7 @@ button.link-lateral:hover { background: var(--superficie); }
 .anexos-aviso { flex: 1 0 100%; align-self: center; font-size: 13px; color: var(--aviso-texto); }
 .app[data-arrastando="true"] .conversa { outline: 2px dashed var(--acento); outline-offset: -8px; }
 
-.midias { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; }
+.midias { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
 .msg-voce .midias { justify-content: flex-end; margin: 0 0 6px; }
 .midia {
   margin: 0; max-width: min(100%, 420px); border: 1px solid var(--borda); border-radius: 14px; overflow: hidden;
@@ -629,6 +652,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   /* o modo e o tamanho ficam com o que o nome pede ("Na medida" inteiro em 320 px), e a IA com o resto */
   .escolhas-topo > .aliado-caixa { flex: 0 1 104px; }
   .escolhas-topo > #modo-caixa { flex-basis: 84px; }
+  .escolhas-topo > #modo-caixa:has(option:not([value=""]):checked) { flex-basis: 94px; } /* "Medicina" inteiro */
   .escolhas-topo > .ia-caixa { flex: 1 1 0; }
   .escolhas-topo .sel-aliado { padding-left: 8px; font-size: 14px; }
   .escolhas-topo .sel-aliado { padding-right: 18px !important; background-position: right 11px top 50%, right 6px top 50%; }
@@ -680,6 +704,14 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .caixa .corrigir { order: 1; margin-left: auto; }
   .caixa textarea, .caixa .mic-chat, .caixa .depois, .caixa .enviar { order: 2; }
 }
+/* v0.115.0: várias linhas (chat.js, ajustarAltura): o texto na largura toda e, embaixo dele, o que fazer com ele. A ordem na
+   tela continua a do teclado */
+.caixa[data-cheia] { flex-wrap: wrap; justify-content: flex-end; gap: 2px 6px; padding: 6px 8px 8px; }
+.caixa[data-cheia] .anexar { margin-left: 0; }
+.caixa[data-cheia] .figurinhas { margin-right: auto; }
+.caixa[data-cheia] textarea { flex: 1 1 100%; padding: 6px 8px 8px; }
+.caixa[data-cheia] .corrigir { order: 0; margin: 0 auto 0 0; }
+.caixa[data-cheia] :is(textarea, .corrigir, .mic-chat, .depois, .enviar) { order: 2; }
 /* só o desenho, com o nome para quem ouve a tela */
 @media (max-width: 374px) { .corrigir { width: 40px; padding: 0; } .corrigir .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 @media (max-width: 560px) {

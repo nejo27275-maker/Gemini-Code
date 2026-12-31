@@ -46,19 +46,21 @@ final class Recebido {
     private final String texto;
     private final List<Uri> onde;
     private final int fora;
+    private final boolean daqui; // da nossa câmera, e não de outro app
     private int lendo = -1; // só na fila, como os três de baixo
     private InputStream entrada;
     private long lidos;
 
-    private Recebido(Context contexto, String texto, List<Uri> onde, int fora) {
+    private Recebido(Context contexto, String texto, List<Uri> onde, int fora, boolean daqui) {
         this.contexto = contexto.getApplicationContext();
         this.texto = texto;
         this.onde = onde;
         this.fora = fora;
+        this.daqui = daqui;
     }
 
     /** O que veio neste pedido, ou null se não veio nada. */
-    static Recebido de(Context c, Intent i) {
+    static Recebido de(Context c, Intent i, boolean daqui) {
         String acao = i.getAction();
         // (os extras são de fora: um tipo errado, ou uma classe que este app não tem, lança um erro)
         try {
@@ -81,7 +83,7 @@ final class Recebido {
                     else fora++;
                 }
             } else return null;
-            return texto.isEmpty() && onde.isEmpty() && fora == 0 ? null : new Recebido(c, texto, onde, fora);
+            return texto.isEmpty() && onde.isEmpty() && fora == 0 ? null : new Recebido(c, texto, onde, fora, daqui);
         } catch (RuntimeException e) {
             return null;
         }
@@ -134,7 +136,7 @@ final class Recebido {
                     l.put(Ponte.json("nome", Arquivos.nomeLimpo(nome == null ? "" : nome, t), "tipo", t));
                 }
                 responder(p, Ponte.json("tem", true, "texto", texto.length() > MAX_TEXTO ? texto.substring(0, MAX_TEXTO) : texto,
-                    "cortado", texto.length() > MAX_TEXTO, "fora", fora, "arquivos", l));
+                    "cortado", texto.length() > MAX_TEXTO, "fora", fora, "daqui", daqui, "arquivos", l));
             }
         });
     }

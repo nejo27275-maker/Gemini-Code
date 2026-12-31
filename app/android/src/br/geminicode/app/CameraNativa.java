@@ -3,10 +3,6 @@ package br.geminicode.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -36,13 +32,16 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Size;
+import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -80,13 +79,14 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private static final int PEDIDO_MICROFONE = 853;
     private static final String PREFERENCIAS = "gemini_camera";
     private static final String FOTOS_DO_TERMUX = "fotos_pedidas_pelo_termux";
-    private static final String CANAL_CAMERA = "gemini-camera-alertas";
     private static final int FOTO = 0;
     private static final int VIDEO = 1;
     private static final int VIGIAR = 2;
     private static final int QUADROS = 30;
     private static final int MAX_RECONEXOES = 5;
     private static final long PRAZO_DA_IMAGEM_MS = 8000;
+    private static final long PRAZO_DA_FOTO_MS = 10000;
+    private static final long CURTO_MS = 2000; // até aqui, sem nenhum quadro, a pessoa é que parou depressa demais
 
     // a tela
     private Quadro quadro;
@@ -109,7 +109,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private View trocar;
     private ImageView luz;
     private View mexeu;
-    private final Handler tela = new Handler();
+    private final Handler tela = new Handler(Looper.getMainLooper());
     private final Runnable esconderFaixa = () -> faixa.setVisibility(View.GONE);
     private final Runnable apagarContorno = () -> mexeu.setVisibility(View.GONE);
     private boolean modoUmaFoto;
@@ -126,6 +126,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private volatile boolean consentiuNestaSessao;
     private volatile boolean pausada = true;
     private volatile int cameraFacing = CameraCharacteristics.LENS_FACING_BACK;
+    private volatile String cameraId; // a que a pessoa escolheu ao virar (null: a principal do lado)
     private volatile int modo = FOTO;
     private volatile boolean comSom;
     private volatile boolean luzLigada;
@@ -149,8 +150,16 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private long gravandoDesde;
     private boolean gravandoSom;
     private boolean cameraAbrindo;
-    private boolean fotografando;
+    private int fotografando; // o número da foto que está saindo; 0: nenhuma
+    private int fotos;
     private int tentativasReconexao;
+    private volatile boolean esperandoVolta; // não há câmera (a USB saiu, ou outro app pegou): quando ela voltar, liga sozinha
+    private final CameraManager.AvailabilityCallback chegada = new CameraManager.AvailabilityCallback() {
+        @Override
+        public void onCameraAvailable(String id) {
+            if (esperandoVolta) naTela(CameraNativa.this::ligar);
+        }
+    };
     private long ultimoMovimento = -60000;
     private long ultimaNotificacao = -60000;
     private final FrameMotionDetector detectorMovimento = new FrameMotionDetector();
@@ -171,6 +180,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             // girar a tela recria a atividade: o "sim" desta sessão continua valendo, e a câmera volta sozinha
             consentiuNestaSessao = guardado.getBoolean("consentiu");
             cameraFacing = guardado.getInt("lado", cameraFacing);
+            cameraId = guardado.getString("qual");
             modo = guardado.getInt("modo");
             comSom = guardado.getBoolean("som");
             avisos = guardado.getBoolean("avisos");
@@ -188,6 +198,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         super.onSaveInstanceState(b);
         b.putBoolean("consentiu", consentiuNestaSessao);
         b.putInt("lado", cameraFacing);
+        b.putString("qual", cameraId);
         b.putInt("modo", modo);
         b.putBoolean("som", comSom);
         b.putBoolean("avisos", avisos);
@@ -259,6 +270,20 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         findViewById(R.id.cam_fechar).setOnClickListener(v -> finish());
         disparo.setOnClickListener(v -> disparar());
         trocar.setOnClickListener(v -> alternarCamera());
+        // dois toques na imagem também viram a câmera, como nos outros apps de câmera
+        GestureDetector toques = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                alternarCamera();
+                return true;
+            }
+        });
+        preview.setOnTouchListener((v, e) -> toques.onTouchEvent(e));
         luz.setOnClickListener(v -> alternarLuz());
         opcao.setOnClickListener(v -> alternarOpcao());
         ultima.setOnClickListener(v -> abrirNaGaleria());
@@ -329,7 +354,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void ligar() {
-        if (!consentiuNestaSessao || CameraMonitorService.ativo) return;
+        esperandoVolta = false;
+        if (!consentiuNestaSessao || pausada || CameraMonitorService.ativo) return;
         mostrarCapa(getString(R.string.cam_abrindo), "", 0, null);
         tentar();
     }
@@ -410,10 +436,12 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                 List<Lente> todas = Lente.todas((CameraManager) getSystemService(Context.CAMERA_SERVICE));
                 if (todas.size() < 2) return;
                 int agora = 0;
-                for (int i = 0; i < todas.size(); i++) if (lente != null && todas.get(i).lado == lente.lado) agora = i;
-                cameraFacing = todas.get((agora + 1) % todas.size()).lado;
+                for (int i = 0; i < todas.size(); i++) if (lente != null && todas.get(i).id.equals(lente.id)) agora = i;
+                Lente outra = todas.get((agora + 1) % todas.size());
+                cameraFacing = outra.lado;
+                cameraId = outra.id;
             } catch (CameraAccessException | RuntimeException e) {
-                mostrar("Não deu para trocar de câmera: " + mensagem(e));
+                mostrar("Não deu para virar a câmera: " + mensagem(e));
                 return;
             }
             luzLigada = false;
@@ -475,6 +503,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         if (preview == null) return;
         pausada = false;
         iniciarThread();
+        ((CameraManager) getSystemService(Context.CAMERA_SERVICE)).registerAvailabilityCallback(chegada, fundo);
         if (CameraMonitorService.ativo) capaDoMonitor();
         else if (negada && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) capaNegada();
         else if (!consentiuNestaSessao) capaDesligada();
@@ -484,6 +513,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     @Override
     protected void onPause() {
         pausada = true;
+        esperandoVolta = false;
+        ((CameraManager) getSystemService(Context.CAMERA_SERVICE)).unregisterAvailabilityCallback(chegada);
         naCamera(this::fecharCamera);
         pararThread();
         super.onPause();
@@ -525,8 +556,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         try {
             CameraManager gerente = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
             List<Lente> todas = Lente.todas(gerente);
-            lente = Lente.escolher(todas, cameraFacing);
+            lente = Lente.escolher(todas, cameraId, cameraFacing);
             if (lente == null) {
+                esperandoVolta = true;
                 naTela(() -> mostrarCapa(getString(R.string.cam_sem_titulo), getString(R.string.cam_sem_texto), R.string.tentar, this::ligar));
                 return;
             }
@@ -573,6 +605,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         Handler f = fundo;
         if (f == null || pausada) return;
         if (tentativasReconexao >= MAX_RECONEXOES) {
+            esperandoVolta = porque.equals(motivo(CameraDevice.StateCallback.ERROR_CAMERA_IN_USE)); // outro app está com ela
             naTela(() -> mostrarCapa(getString(R.string.cam_erro_titulo), porque, R.string.tentar, this::ligar));
             return;
         }
@@ -654,7 +687,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                         return;
                     }
                     sessao = pronta;
-                    fotografando = false;
+                    fotografando = 0;
                     repetir();
                     if (video != null) comecouAGravar();
                     else {
@@ -706,6 +739,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         if (!esperandoImagem) return;
         esperandoImagem = false;
         ligada = true;
+        naCamera(() -> tentativasReconexao = 0); // uma queda mais tarde tem as cinco chances de novo
         luz.setVisibility(lente != null && lente.temLuz ? View.VISIBLE : View.INVISIBLE);
         if (capa.getVisibility() == View.VISIBLE) capa.animate().alpha(0).setDuration(180).withEndAction(() -> capa.setVisibility(View.GONE));
         mostrarModo();
@@ -780,7 +814,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     // -----------------------------------------------------------------------------------------------------------------
 
     private void capturarFoto() {
-        if (camera == null || sessao == null || leitorFoto == null || fotografando) return;
+        if (camera == null || sessao == null || leitorFoto == null || fotografando != 0) return;
         try {
             CaptureRequest.Builder p = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             p.addTarget(leitorFoto.getSurface());
@@ -788,7 +822,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             p.set(CaptureRequest.JPEG_ORIENTATION, orientacao());
             p.set(CaptureRequest.JPEG_QUALITY, (byte) 92);
             if (lente.temLuz && luzLigada) p.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH);
-            fotografando = true;
+            final int esta = fotografando = ++fotos;
             sessao.capture(p.build(), new CameraCaptureSession.CaptureCallback() {
                 @Override
                 public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long quando, long quadros) {
@@ -798,14 +832,26 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
 
                 @Override
                 public void onCaptureFailed(CameraCaptureSession s, CaptureRequest r, CaptureFailure falha) {
-                    fotografando = false;
-                    mostrar("A foto não saiu. Tente de novo.");
+                    fotoNaoSaiu(esta);
+                }
+
+                @Override
+                public void onCaptureBufferLost(CameraCaptureSession s, CaptureRequest r, Surface destino, long numero) {
+                    fotoNaoSaiu(esta);
                 }
             }, fundo);
+            fundo.postDelayed(() -> fotoNaoSaiu(esta), PRAZO_DA_FOTO_MS);
         } catch (CameraAccessException | RuntimeException e) {
-            fotografando = false;
+            fotografando = 0;
             mostrar("A foto não saiu: " + mensagem(e));
         }
+    }
+
+    /** A foto falhou, ou não chegou a tempo: diz isso e o botão volta a servir. */
+    private void fotoNaoSaiu(int qual) {
+        if (fotografando != qual) return;
+        fotografando = 0;
+        mostrar("A foto não saiu. Tente de novo.");
     }
 
     private void clarao() {
@@ -816,7 +862,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void salvarFoto(ImageReader leitor) {
-        fotografando = false;
+        fotografando = 0;
         NaGaleria nova = null;
         try (Image imagem = leitor.acquireNextImage()) {
             if (imagem == null) return;
@@ -900,7 +946,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                 g.setAudioSamplingRate(44100);
             }
             g.setOrientationHint(orientacao());
-            g.setOnErrorListener((r, que, extra) -> naCamera(this::pararGravacao));
+            g.setOnErrorListener((r, que, extra) -> naCamera(() -> {
+                if (gravador == r) pararGravacao("O gravador de vídeo do aparelho parou, e o vídeo não foi guardado. Tente de novo.");
+            }));
             g.prepare();
             iniciarSessao(g.getSurface());
         } catch (IOException | RuntimeException e) {
@@ -937,17 +985,27 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void pararGravacao() {
+        pararGravacao(null);
+    }
+
+    /** Para de gravar. `queda`: o que dizer se, ao fechar, não sobrar um vídeo que preste (o gravador do aparelho parou sozinho). */
+    private void pararGravacao(String queda) {
         if (gravador == null) return;
-        encerrarVideo(null);
+        encerrarVideo(null, queda);
         if (camera != null && !pausada) iniciarSessao(null);
     }
 
-    /** Fecha o gravador: o vídeo que presta vai para a galeria; o que falhou (`erro`, ou nenhum quadro) some. */
     private void encerrarVideo(String erro) {
+        encerrarVideo(erro, null);
+    }
+
+    /** Fecha o gravador: o vídeo que presta vai para a galeria; o que falhou (`erro`, ou nenhum quadro) some. */
+    private void encerrarVideo(String erro, String queda) {
         MediaRecorder g = gravador;
         NaGaleria d = destino;
         ParcelFileDescriptor f = aberto;
         long desde = gravandoDesde;
+        long durou = SystemClock.elapsedRealtime() - desde; // antes de fechar o arquivo, que num aparelho lento demora
         gravador = null;
         destino = null;
         aberto = null;
@@ -979,14 +1037,16 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         if (bom) {
             try {
                 d.publicar();
-                guardou(d, "Vídeo de " + CameraContas.tempo(SystemClock.elapsedRealtime() - desde) + " guardado");
+                guardou(d, "Vídeo de " + CameraContas.tempo(durou) + " guardado");
             } catch (RuntimeException e) {
                 bom = false;
             }
         }
         if (!bom) {
             if (d != null) d.descartar();
-            mostrar(erro == null ? "O vídeo ficou curto demais e não foi guardado." : erro);
+            boolean curto = desde > 0 && durou < CURTO_MS;
+            mostrar(erro != null ? erro : queda != null ? queda : curto ? "O vídeo ficou curto demais e não foi guardado."
+                : "O aparelho não conseguiu gravar este vídeo, e ele não foi guardado. Tente de novo.");
         }
         naTela(() -> {
             etiqueta.setTag(null);
@@ -1025,17 +1085,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private void notificarMovimento() {
         long agora = SystemClock.elapsedRealtime();
         if (!avisos || agora - ultimaNotificacao < 30000L) return;
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-        NotificationManager gerente = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (gerente == null) return;
         ultimaNotificacao = agora;
-        if (Build.VERSION.SDK_INT >= 26) gerente.createNotificationChannel(new NotificationChannel(CANAL_CAMERA, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));
-        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CANAL_CAMERA) : new Notification.Builder(this);
-        gerente.notify(8501, n.setSmallIcon(R.drawable.ic_camera)
-            .setContentTitle("Algo se mexeu")
-            .setContentText("A Gemini Câmera viu às " + ultimaVez + ". Nada foi gravado nem enviado.")
-            .setContentIntent(PendingIntent.getActivity(this, 8501, new Intent(this, CameraNativa.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setAutoCancel(true).build());
+        CameraMonitorService.avisarMovimento(this, "Nada foi gravado nem enviado.");
     }
 
     private void capaDoMonitor() {
@@ -1073,6 +1124,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
 
     private void iniciarMonitoramento(boolean comIa) {
         Intent servico = new Intent(this, CameraMonitorService.class).putExtra(CameraMonitorService.EXTRA_IA, comIa).putExtra(CameraMonitorService.EXTRA_LADO, cameraFacing);
+        CameraMonitorService.qual = cameraId;
         naCamera(() -> {
             fecharCamera(); // a mesma câmera não serve a dois
             naTela(() -> {

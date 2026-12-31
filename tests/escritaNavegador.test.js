@@ -62,6 +62,8 @@ const TEXTOS = [
   'A conta: $$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$ e o preço é R$ 10,00 (ou $5).\n\n## Outro título\n\n- [x] feito\n- [ ] falta\n\n---\n\nH<sub>2</sub>O, <b>forte</b> e linha<br>nova.',
   '<script>window.__invadiu = 1</script><img src=x onerror="window.__invadiu = 1"> <a href="javascript:window.__invadiu=1">x</a> <b style="color:red" onclick="window.__invadiu=1">y</b>\n\n[z](javascript:window.__invadiu=1) ![f](https://exemplo.com/f.png)\n\n<iframe src="https://exemplo.com"></iframe> <svg onload=alert(1)>',
   'Uma lista longa:\n\n* primeiro item com **negrito que\ncontinua** na outra linha\n* segundo\n\n  parágrafo do segundo\n* terceiro\n\nTexto depois.\n\n### Três\n\n# Um\n\ntexto\n\n```\naberto sem fim\nlinha 2',
+  // v0.115.0: o código em cores (o que atravessa a linha, um <script> dentro do HTML, dois códigos seguidos, um que não fecha)
+  'Dois códigos:\n\n```python\ndef soma(a, b):\n    """Soma\n    dois números"""\n    return a + b  # fim\n```\n\n```html\n<p class="a" onclick="window.__invadiu=1">x</p>\n<script>window.__invadiu = 1; // "aspas"</script>\n<!-- um\ndois -->\n```\n\nE mais um, que não fechou:\n\n```javascript\nconst t = `duas\nlinhas ${1 + 1}`; /* e\num comentário */ let x = \'sem fim',
 ];
 
 test('navegador real: aos pedaços, a tela fica igual à resposta desenhada de uma vez; o texto da IA nunca vira marca, estilo nem evento', { skip: pular, timeout: 120000 }, async (t) => {
@@ -99,7 +101,28 @@ test('navegador real: aos pedaços, a tela fica igual à resposta desenhada de u
     });
     return { problemas: problemas.slice(0, 10), comparadas, invadiu: window.__invadiu || 0 };
   })()`);
-  assert.deepEqual(r, { problemas: [], comparadas: 48, invadiu: 0 });
+  assert.deepEqual(r, { problemas: [], comparadas: 12 * TEXTOS.length, invadiu: 0 });
+
+  // v0.115.0: o código que cresce: as linhas prontas são os mesmos elementos (nada pisca, o que a pessoa selecionou fica), e
+  // "Copiar" leva o que está na tela, mesmo quando o nome da linguagem chegou pela metade
+  const c = await js(`(() => {
+    const M = window.MarkdownNucleo;
+    const el = document.createElement('div');
+    let copiado = null;
+    const d = M.criarDesenhista(el, document, { copiar: (texto) => { copiado = texto; } });
+    const cerca = '\\x60\\x60\\x60';
+    d.atualizar('Veja:\\n\\n' + cerca + 'java\\nconst a = 1;');
+    d.atualizar('Veja:\\n\\n' + cerca + 'javascript\\nconst a = 1;\\nlet b');
+    const primeira = el.querySelector('pre code').firstChild;
+    d.atualizar('Veja:\\n\\n' + cerca + 'javascript\\nconst a = 1;\\nlet b = "x";\\n// f');
+    const texto = 'Veja:\\n\\n' + cerca + 'javascript\\nconst a = 1;\\nlet b = "x";\\n// fim\\n' + cerca + '\\n\\nPronto.';
+    d.atualizar(texto);
+    d.terminar(texto);
+    el.querySelector('.md-copiar').click();
+    const code = el.querySelector('pre code');
+    return { mesma: primeira === code.firstChild && primeira.className, copiado, lingua: el.querySelector('.md-lingua').textContent, cores: [...code.querySelectorAll('span')].map((e) => e.className + '=' + e.textContent), quantos: el.querySelectorAll('pre').length };
+  })()`);
+  assert.deepEqual(c, { mesma: 'cod-k', copiado: 'const a = 1;\nlet b = "x";\n// fim', lingua: 'JavaScript', cores: ['cod-k=const', 'cod-n=1', 'cod-k=let', 'cod-t="x"', 'cod-c=// fim'], quantos: 1 });
 });
 
 test('navegador real: corrigir a escrita (troca, mostra, desfaz), o que mudou no meio fica, e o rascunho volta depois de recarregar', { skip: pular, timeout: 120000 }, async (t) => {

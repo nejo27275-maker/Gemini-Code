@@ -77,6 +77,10 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
   await ses.abrir(s1.endereco('/chat'));
   await ses.esperar('navigator.serviceWorker.ready.then((r) => Boolean(r.active) && r.active.state === "activated")', 30000);
   assert.ok(await ses.js('caches.keys().then((k) => k.length === 1)'), 'um cache só, o desta versão');
+  // v0.115.0: o que a pessoa estava escrevendo quando o Termux fechou
+  const RASCUNHO = 'uma mensagem que ainda não mandei';
+  await ses.js(`(() => { const t = document.getElementById('texto'); t.value = ${JSON.stringify(RASCUNHO)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await ses.esperar(`Object.values(localStorage).some((v) => v.includes(${JSON.stringify(RASCUNHO)}))`);
 
   // 2) o Termux foi fechado: cada página abre do cache e diz o que fazer
   await parar(s1);
@@ -109,6 +113,9 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
     assert.deepEqual(achados, [], `${onde} com a faixa:\n  - ${achados.join('\n  - ')}`);
   };
   for (const pagina of A.PAGINAS) await conferirPagina(pagina, 'servidor');
+  await ses.abrir(`${origem}/chat`);
+  await ses.esperar(`document.getElementById('texto').value === ${JSON.stringify(RASCUNHO)}`, 5000);
+  await ses.js("(() => { const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()");
 
   // v0.86.0: com o site fora do ar, a aba Efeitos faz o som (a página e o Web Worker /efeitos-nucleo.js vêm do cache)
   nav.tirarErros();

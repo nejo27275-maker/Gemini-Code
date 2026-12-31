@@ -4,7 +4,7 @@
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
 self.importScripts('/receber-sw.js'); // v0.115.0: o que outro app manda pelo "Compartilhar" (self.GeminiReceber)
-const CACHE = 'gemini-code-0.114.0';
+const CACHE = 'gemini-code-0.115.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)
@@ -23,7 +23,7 @@ const ARQUIVOS = ['/comandos-chat.js', '/chat', '/chat.js', '/chat.css', '/', '/
   '/descricao-nucleo.js', '/efeitos-nucleo.js', '/estudo', '/estudo.js', '/estudo.css', '/estudo-nucleo.js', '/modos-nucleo.js', '/aovivo', '/aovivo.js', '/aovivo.css', '/aovivo-nucleo.js', '/editor', '/editor.js', '/editor.css', '/editor-nucleo.js', '/aparelho', '/aparelho.js', '/arquivos', '/arquivos.js', '/arquivos.css',
   '/aliados', '/aliados.js', '/aliados.css', '/oficina', '/oficina.js', '/oficina.css', '/oficina-midia.js', '/cofre-nucleo.js',
   '/bichinho', '/bichinho.js', '/bichinho.css', '/bichinho-nucleo.js', '/tuim.css',
-  '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css', '/sistema.css',
+  '/markdown-nucleo.js', '/formula-nucleo.js', '/codigo-nucleo.js', '/resposta-nucleo.js', '/escrita.css', '/sistema.css', '/tema.js',
   '/dia', '/dia.js', '/dia.css', '/central', '/central.js', '/central.css', '/chaves', '/chaves.js', '/chaves.css',
   '/cameras', '/cameras.js', '/cameras.css',
   '/funcoes', '/funcoes.js', '/funcoes.css', '/funcoes-nucleo.js', '/desenhos-nucleo.js',

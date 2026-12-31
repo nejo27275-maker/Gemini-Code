@@ -1209,13 +1209,15 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(html.split(meta).length - 1, 1, nome);
     assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
-    assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
+    // v0.112.0: o primeiro script de toda página é o web-inicio.js: o tema que a pessoa escolheu, se é a primeira visita e, se um
+    // arquivo não chegar, abrir de novo. Ele roda antes do primeiro desenho e nenhum outro segura a página; v0.115.0: vem depois
+    // das folhas de estilo, para o navegador já ter pedido todas quando ele parar a leitura
+    assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<script id="gc-inicio" src="\/web-inicio\.js"><\/script>\n<\/head>/, nome);
+    assert.equal(html.split('/web-inicio.js').length + html.split('/tema.js').length, 3, `${nome}: uma vez só, e já com o tema dentro`);
     const scripts = scriptsDe(html);
-    // v0.112.0: o primeiro script de toda página é o web-inicio.js (se um arquivo não chega, ela abre de novo). Na que já traz
-    // a tela de quem chega ele roda antes do primeiro desenho (diz se é a primeira visita); nenhum outro segura a página
     const comInicio = ['index.html', 'chat.html', 'voz.html', 'estudo.html', 'musica.html', 'treino.html', 'bichinho.html', 'biblia.html', 'dia.html', 'automacoes.html', 'chaves.html'].includes(nome);
     assert.equal(/ data-visita[ >]/.test(html), comInicio, `${nome}: a tela de quem chega`);
-    assert.equal((html.match(/<script\b[^>]*>/) || [''])[0], `<script id="gc-inicio" ${comInicio ? '' : 'defer '}src="/web-inicio.js">`, nome);
+    assert.match((html.match(/<script\b[^>]*>/) || [''])[0], /^<script id="gc-inicio" /, nome);
     assert.equal(scripts.length, html.split('<script').length - 2, `${nome}: nenhum outro script segura a página`);
     const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];
     // v0.112.0: no chat e no modo voz, o que só se usa depois de tocar em alguma coisa vem depois da página
@@ -1250,7 +1252,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   const chat = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'site', 'publico', 'chat.html'), 'utf8');
   assert.throws(() => wc.paginaWeb('chat.html', chat.replace('<meta charset="utf-8">\n', '')), /chat\.html mudou/);
   assert.throws(() => wc.paginaWeb('chat.html', chat.replace('<script src="/comum.js"></script>', '')), /não carrega o comum\.js uma vez/);
-  assert.throws(() => wc.paginaWeb('chat.html', chat.replace('</head>', '<script src="/x.js"></script>\n</head>')), /carrega um script antes do comum\.js/);
+  assert.throws(() => wc.paginaWeb('chat.html', chat.replace('<script src="/comum.js">', '<script src="/x.js"></script>\n<script src="/comum.js">')), /carrega um script antes do comum\.js/);
+  assert.throws(() => wc.paginaWeb('chat.html', chat.replace('</head>', '<script src="/x.js"></script>\n</head>')), /chat\.html mudou/, 'no alto da página só cabe o tema.js');
   assert.deepEqual(wc.arquivosDaPagina('<script src="/a.js?v=1"></script><link rel="icon" href="/b.png#x"><link href="https://x.example/c.css"><script src="//evil.example/d.js"></script><a href="/e.html">'), ['a.js', 'b.png']);
 });
 
@@ -1590,7 +1593,9 @@ function navegadorDeTeste() {
       skipWaiting: async () => { feitos.pulou++; },
       clients: { claim: async () => { feitos.tomou++; }, get: async (id) => (abertas.has(id) ? { id } : undefined) },
     };
-    vm.runInContext(codigo, vm.createContext({ self, caches, fetch: rede, Response, URL, crypto: require('crypto').webcrypto, Uint8Array, Date, setTimeout, clearTimeout }), { filename: 'sw.js' });
+    const contexto = vm.createContext({ self, caches, fetch: rede, Response, URL, crypto: require('crypto').webcrypto, Uint8Array, Date, setTimeout, clearTimeout });
+    self.importScripts = (...enderecos) => { for (const u of enderecos) vm.runInContext(nav.site[u.slice(1)], contexto, { filename: u }); }; // o que ele carrega (receber-sw.js), do próprio site
+    vm.runInContext(codigo, contexto, { filename: 'sw.js' });
     const evento = async (tipo, extra = {}, aoResponder = () => {}) => {
       const esperas = [];
       let resposta = null;

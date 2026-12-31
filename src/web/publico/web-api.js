@@ -1219,9 +1219,11 @@
       if (sinal && sinal.aborted) { fim('n'); return; }
       if (sinal) sinal.addEventListener('abort', aoParar, { once: true });
       perguntasAbertas.set(id, fim);
-      enviar({ tipo: 'pergunta', id, texto, ...(midias.length ? { midias } : {}) }); // v0.101.0: as fotos usadas
+      enviar({ tipo: 'pergunta', id, texto, prosa: true, ...(midias.length ? { midias } : {}) }); // v0.101.0: as fotos usadas
     });
   }
+  /** Uma pergunta que só tem sim ou não: termina como as do terminal, uma vez só (a ferramenta pode já ter escrito). */
+  const simOuNao = (q, max) => `${limpo(q, max).replace(/\s*\(s\/n\)$/, '')} (s/n)`;
   /** /api/confirmar: a resposta do cartão (Permitir, Não permitir ou o texto de "Outra resposta"). Já fechada: 404. */
   function rotaConfirmar(corpo) {
     const id = typeof corpo.id === 'string' ? corpo.id : '';
@@ -1346,7 +1348,7 @@
         `${I.resumoDaImagem(plano)}.${demora}`,
         ...(fotos.length ? [`${nomesDasFotos} ${varias ? 'vão junto do pedido e ficam como estão' : 'vai junto do pedido e fica como está'} (a imagem nova aparece na conversa).`] : []),
         ...(plano.avisos.length ? [`Aviso: ${plano.avisos.join(' ')}`] : []),
-        'Usa a cota da sua chave do Gemini (criar imagem só funciona no plano pago). Responda "sempre" para não perguntar de novo nesta página até esse preço.',
+        'Usa a cota da sua chave do Gemini (criar imagem só funciona no plano pago). "Permitir sempre" vale até esse preço, enquanto esta página ficar aberta. (s/n/sempre)',
       ].join('\n');
       const midias = fotos.map((f) => ({ id: f.id, nome: f.nome, midia: 'imagem', tamanho: f.tamanho }));
       const r = String(await perguntar(enviar, texto, sinal, midias)).trim().toLowerCase();
@@ -1945,7 +1947,7 @@
     let perguntou = false;
     let texto;
     try {
-      texto = await aliado.rodar(fc.name, fc.args, { perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, `${limpo(q, 700)} Responda "s" para sim.`, sinal)); } });
+      texto = await aliado.rodar(fc.name, fc.args, { perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, simOuNao(q, 700), sinal)); } });
     } catch (e) {
       if (e && e.trancado) throw e;
       texto = `Erro: ${limpo((e && e.message) || e, 300)}`;
@@ -1978,7 +1980,7 @@
     if (fc.name === 'audio') enviar({ tipo: 'estado', estado: 'pensando', texto: 'Gravando a fala com a voz do Gemini…' });
     try {
       const r = await window.GeminiWebServicos.rodarFerramentaDoSite(fc.name, objeto(fc.args) ? fc.args : {}, {
-        sinal, modo, avisar: (t) => enviar({ tipo: 'estado', estado: 'pensando', texto: limpo(t, 200) }), perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, `${limpo(q, 600)} Responda "s" para sim.`, sinal)); },
+        sinal, modo, avisar: (t) => enviar({ tipo: 'estado', estado: 'pensando', texto: limpo(t, 200) }), perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, simOuNao(q, 600), sinal)); },
       });
       // v0.106.0: o modelo 3D devolve também os arquivos (a prévia e o modelo)
       if (objeto(r)) { texto = r.texto; arquivos = Array.isArray(r.arquivos) ? r.arquivos : null; } else texto = r;
@@ -2901,6 +2903,7 @@
       if (rota.startsWith('/api/aprender/')) return await rotaAprender(rota.slice('/api/aprender/'.length), c, signal);
       if (rota === '/api/corrigir') return await rotaCorrigir(c, signal); // v0.105.0: "Corrigir a escrita"
       if (rota === '/api/aovivo/token') return json(200, await B.tokenAoVivo()); // v0.105.0: a voz ao vivo
+      if (rota === '/api/aovivo/estado') return json(200, { chave: Boolean((await B.cofre.estado()).guardada) }); // v0.115.0: antes de pedir o microfone
       if (rota === '/api/confirmar') return rotaConfirmar(c);
       if (rota === '/api/resposta') { // v0.107.0: o tamanho das respostas (curta, na medida ou completa)
         if (!R.TAMANHOS.includes(c.tamanho)) return json(400, { erro: 'tamanho desconhecido' });

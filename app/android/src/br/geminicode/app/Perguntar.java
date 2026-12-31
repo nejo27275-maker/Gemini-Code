@@ -52,6 +52,11 @@ public final class Perguntar extends Activity implements Conversa.Ouvinte, Leito
     }
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Escolhas.comTema(base)); // o tema que a pessoa escolheu nas páginas
+    }
+
+    @Override
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
         setContentView(R.layout.perguntar);

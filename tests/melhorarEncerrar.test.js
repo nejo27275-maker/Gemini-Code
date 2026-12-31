@@ -159,10 +159,10 @@ test('o agente: a resposta com a marca encerra (a marca fica no histórico, nunc
 // ---------------------------------------------------------------------------
 // O site
 // ---------------------------------------------------------------------------
-function pedir(porta, caminho, corpo, token) {
+function pedir(porta, caminho, corpo, token, headers = {}) {
   return new Promise((resolve, reject) => {
-    const dados = Buffer.from(JSON.stringify(corpo || {}));
-    const req = http.request({ host: '127.0.0.1', port: porta, path: caminho, method: 'POST', headers: { host: `127.0.0.1:${porta}`, 'content-type': 'application/json', 'content-length': dados.length, authorization: `Bearer ${token}` } }, (res) => {
+    const dados = Buffer.isBuffer(corpo) ? corpo : Buffer.from(JSON.stringify(corpo || {}));
+    const req = http.request({ host: '127.0.0.1', port: porta, path: caminho, method: 'POST', headers: { host: `127.0.0.1:${porta}`, 'content-type': 'application/json', 'content-length': dados.length, authorization: `Bearer ${token}`, ...headers } }, (res) => {
       let c = ''; res.on('data', (d) => { c += d; }); res.on('end', () => resolve({ status: res.statusCode, bruto: c }));
     });
     req.on('error', reject);
@@ -176,13 +176,15 @@ async function subir(t, opcoes) {
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   const porta = s.servidor.address().port;
-  return async (caminho, corpo) => {
+  const api = async (caminho, corpo) => {
     const r = await pedir(porta, caminho, corpo, token);
     let j = {};
     try { j = JSON.parse(r.bruto); } catch { /* ndjson */ }
     const eventos = r.bruto.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     return { status: r.status, j, eventos };
   };
+  api.enviar = async (nome, tipo, bytes) => JSON.parse((await pedir(porta, '/api/enviar', bytes, token, { 'content-type': tipo, 'x-nome': encodeURIComponent(nome) })).bruto);
+  return api;
 }
 
 test('site: o pedido melhorado vai junto (o original na fala, o melhorado à parte); sem o pedido da página, nada', async (t) => {
@@ -198,7 +200,9 @@ test('site: o pedido melhorado vai junto (o original na fala, o melhorado à par
     if (texto.includes('sem gemini')) return { texto, melhorado: '', motivo: 'sem a chave do Gemini', indisponivel: true };
     return { texto: M.juntar(texto, 'Crie um site completo para a padaria.'), melhorado: 'Crie um site completo para a padaria.' };
   };
-  const api = await subir(t, { conversar, melhorarPedido, melhorarPadrao: () => true });
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-melhorar-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  const api = await subir(t, { conversar, melhorarPedido, melhorarPadrao: () => true, pasta });
   let r = await api('/api/conversa', { texto: 'faz um site da padaria', melhorar: true });
   assert.deepEqual(r.eventos.filter((e) => ['estado', 'melhorado'].includes(e.tipo)).map((e) => (e.tipo === 'estado' ? e.estado : `melhorado:${e.texto}`)),
     ['pensando', 'melhorando', 'melhorado:Crie um site completo para a padaria.', 'pensando']);
@@ -219,6 +223,12 @@ test('site: o pedido melhorado vai junto (o original na fala, o melhorado à par
   assert.equal(r.eventos.find((e) => e.tipo === 'melhorado'), undefined);
   // v0.107.0: só um pedido de criar passa antes pela outra IA; uma pergunta vai direto (era um pedido a mais por pergunta)
   const antes = melhoras.length;
+  // v0.115.0: com um arquivo junto, também vai direto (a outra IA não vê a foto)
+  const foto = await api.enviar('convite.png', 'image/png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  assert.ok(foto.id, JSON.stringify(foto));
+  r = await api('/api/conversa', { texto: 'crie um convite com esta foto', melhorar: true, anexos: [foto.id] });
+  assert.deepEqual(r.eventos.filter((e) => ['estado', 'melhorado'].includes(e.tipo)).map((e) => e.estado || 'melhorado'), ['pensando']);
+  assert.ok(recebidos.at(-1).startsWith('crie um convite com esta foto\n\n'), recebidos.at(-1));
   for (const texto of ['qual é a capital da França?', 'explique como funciona um motor a combustão', 'oi, tudo bem?']) {
     r = await api('/api/conversa', { texto, melhorar: true });
     assert.deepEqual(r.eventos.filter((e) => ['estado', 'melhorado'].includes(e.tipo)).map((e) => e.estado || 'melhorado'), ['pensando'], texto);

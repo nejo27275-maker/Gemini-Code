@@ -49,20 +49,23 @@ import java.util.List;
  * (no máximo um por minuto), UMA foto pequena vai para Pictures/GeminiCode com o nome gemini-code-evento-HORA.jpg e o
  * app pede ao Termux (RUN_COMMAND, a mesma permissão dos atalhos) para rodar "gemini-code camera evento-android" com
  * esse nome. O gemini-code copia a foto, manda ao modelo multimodal configurado, registra o evento no histórico das
- * câmeras e avisa. O app apaga a foto dois minutos depois (e todas as pendentes ao parar). O app continua sem acesso à
- * rede: quem fala com a IA é o gemini-code no Termux.
+ * câmeras e avisa. O app apaga a foto dois minutos depois (e todas as pendentes ao parar). Esta classe não fala
+ * com a internet: quem fala com a IA é o gemini-code no Termux.
  */
 public final class CameraMonitorService extends Service {
     public static final String ACTION_STOP = "br.geminicode.app.CAMERA_MONITOR_STOP";
     public static final String EXTRA_IA = "br.geminicode.app.CAMERA_MONITOR_IA";
     /** v0.115.0: qual câmera (CameraCharacteristics.LENS_FACING_*): a que a pessoa estava vendo na tela. */
     public static final String EXTRA_LADO = "br.geminicode.app.CAMERA_MONITOR_LADO";
+    /** A câmera em que a pessoa estava na tela (null: a principal do lado). Vem do próprio app, e não do pedido: o serviço não lê texto de fora. */
+    static volatile String qual;
     public static volatile boolean comIa = false;
     private static final long INTERVALO_IA_MS = 60000L;
     private static final long APAGAR_FOTO_MS = 120000L;
     private long ultimoEnvioIa = 0L;
     private final List<String> fotosPendentes = new ArrayList<>();
     private static final String CHANNEL = "gemini-camera-background";
+    private static final String CANAL_DE_ALERTAS = "gemini-camera-alertas";
     private static final int NOTIFICATION_ID = 8520;
     private static final int MOTION_NOTIFICATION_ID = 8521;
     public static volatile boolean ativo = false;
@@ -137,7 +140,7 @@ public final class CameraMonitorService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         return builder.setSmallIcon(R.drawable.ic_camera)
-            .setContentIntent(abrirTela())
+            .setContentIntent(abrirTela(this))
             .setContentTitle("Gemini Code · Monitoramento ativo")
             .setContentText(comIa
                 ? "Movimento: uma foto vai ao Gemini Code no Termux para a IA e é apagada em seguida."
@@ -148,8 +151,8 @@ public final class CameraMonitorService extends Service {
     }
 
     /** O toque no aviso abre a tela da câmera, onde dá para ver e parar. */
-    private PendingIntent abrirTela() {
-        return PendingIntent.getActivity(this, 8522, new Intent(this, CameraNativa.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    private static PendingIntent abrirTela(Context c) {
+        return PendingIntent.getActivity(c, 8522, new Intent(c, CameraNativa.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void abrirCamera() {
@@ -157,7 +160,7 @@ public final class CameraMonitorService extends Service {
         cameraAbrindo = true;
         try {
             CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-            Lente lente = Lente.escolher(Lente.todas(manager), lado);
+            Lente lente = Lente.escolher(Lente.todas(manager), qual, lado);
             if (lente == null) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "nenhuma câmera");
             Size tamanho = Lente.menorCom(lente.mapa.getOutputSizes(ImageFormat.YUV_420_888), 320 * 240);
             reader = ImageReader.newInstance(tamanho.getWidth(), tamanho.getHeight(), ImageFormat.YUV_420_888, 2);
@@ -344,16 +347,24 @@ public final class CameraMonitorService extends Service {
         long agora = System.currentTimeMillis();
         if (agora - ultimoAlerta < 30000L) return;
         ultimoAlerta = agora;
+        avisarMovimento(this, comIa ? "Uma foto foi para a IA descrever; o resultado chega em outro aviso." : "A conta foi feita aqui no aparelho: nada foi gravado nem enviado.");
+    }
+
+    /** "Algo se mexeu", desta vigia ou da tela da câmera: num canal que toca, porque o do aviso fixo é silencioso. */
+    static void avisarMovimento(Context c, String texto) {
         if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(new NotificationChannel(
+            CANAL_DE_ALERTAS, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+            ? new Notification.Builder(c, CANAL_DE_ALERTAS) : new Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL);
         manager.notify(MOTION_NOTIFICATION_ID, builder.setSmallIcon(R.drawable.ic_camera)
             .setContentTitle("Algo se mexeu às " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()))
-            .setContentText(comIa ? "Uma foto foi para a IA descrever; o resultado chega em outro aviso." : "A conta foi feita aqui no aparelho: nada foi gravado nem enviado.")
-            .setContentIntent(abrirTela())
+            .setContentText(texto)
+            .setStyle(new Notification.BigTextStyle().bigText(texto))
+            .setContentIntent(abrirTela(c))
             .setAutoCancel(true).build());
     }
 

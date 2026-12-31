@@ -243,6 +243,18 @@ const SCRIPT_RETRATO = `(() => {
   for (const n of antes.values()) { vezes.set(n, (vezes.get(n) || 0) + 1); if (numeroOk(n) && n > ultimo) ultimo = n; }
   const seletor = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], '
     + '[role=checkbox], [role=tab], [role=menuitem], [role=option], [onclick], [contenteditable=""], [contenteditable=true]';
+  // v0.115.0: um campo se chama como a etiqueta que a pessoa lê ("E-mail"), e não como o código o chama ("frm_eml_2"): o
+  // <label> (sem o que há dentro do próprio campo, como as opções de uma lista) ou o texto para onde o aria-labelledby aponta
+  const daEtiqueta = (el) => {
+    const ditos = (el.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean).slice(0, 5).map((id) => document.getElementById(id)).filter(Boolean);
+    const campo = el.matches('textarea, select, input:not([type=submit]):not([type=button]):not([type=reset]):not([type=image])'); // o botão já diz o que é
+    const donos = ditos.length ? ditos : campo ? [...(el.labels || [])].slice(0, 3) : [];
+    return donos.map((dono) => {
+      const copia = dono.cloneNode(true);
+      for (const x of copia.querySelectorAll('input, select, textarea, button, script, style, svg')) x.remove();
+      return copia.textContent;
+    }).join(' ').trim();
+  };
   const itens = [];
   for (const el of document.querySelectorAll(seletor)) {
     if (itens.length >= MAX) break;
@@ -255,7 +267,7 @@ const SCRIPT_RETRATO = `(() => {
     const tipoInput = (el.getAttribute('type') || 'text').toLowerCase();
     const tipo = tag === 'a' ? 'link' : tag === 'input' ? (['checkbox', 'radio'].includes(tipoInput) ? tipoInput : 'campo ' + tipoInput)
       : tag === 'textarea' ? 'campo texto' : tag === 'select' ? 'lista' : (el.getAttribute('role') || 'botão');
-    const rotulo = (el.getAttribute('aria-label') || el.innerText || (tipoInput !== 'password' ? el.value : '') || el.placeholder
+    const rotulo = (el.getAttribute('aria-label') || daEtiqueta(el) || el.innerText || (tipoInput !== 'password' ? el.value : '') || el.placeholder
       || el.title || el.getAttribute('name') || el.getAttribute('alt') || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
     let extra = '';
     if (tag === 'a') extra = ' -> ' + String(el.getAttribute('href')).slice(0, 120);

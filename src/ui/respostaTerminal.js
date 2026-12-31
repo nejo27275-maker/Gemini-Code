@@ -11,6 +11,7 @@
 
 const M = require('../site/publico/markdown-nucleo');
 const F = require('../site/publico/formula-nucleo');
+const C = require('../site/publico/codigo-nucleo');
 
 const ESC = String.fromCharCode(27);
 const SEM_ESTILO = `${ESC}[0m`;
@@ -26,6 +27,14 @@ const MARCAS = ['•', '◦', '▪'];
 const ABERTOS = 2; // os últimos blocos, que o texto seguinte ainda pode mudar
 const ESTILOS = Object.freeze(Object.assign(Object.create(null), {
   negrito: NEGRITO, italico: ITALICO, riscado: RISCADO, sublinhado: SUBLINHADO, marca: NEGRITO, tecla: NEGRITO,
+}));
+
+// v0.115.0: as cores do código, só as básicas (cada tema de terminal já as deixa legíveis no fundo dele)
+const VERMELHO = '31';
+const VERDE = '32';
+const AMARELO = '33';
+const CORES_DO_CODIGO = Object.freeze(Object.assign(Object.create(null), {
+  c: FRACO, t: VERDE, n: AMARELO, k: CODIGO, f: NEGRITO, i: CODIGO, a: CODIGO, v: AMARELO, mais: VERDE, menos: VERMELHO,
 }));
 
 const SEM_LARGURA = /[\p{Mn}\p{Me}\u200b-\u200d\u2060]|[\ufe00-\ufe0f]/u;
@@ -106,6 +115,15 @@ function tabela(b, largura) {
   });
 }
 
+/** O que ainda está chegando é um código (também dentro de um item ou de uma citação)? */
+function temCodigoAberto(b) {
+  if (!b) return false;
+  if (b.tipo === 'codigo') return Boolean(b.aberto);
+  if (b.tipo === 'citacao') return temCodigoAberto(b.blocos[b.blocos.length - 1]);
+  const it = b.tipo === 'lista' ? b.itens[b.itens.length - 1] : null;
+  return Boolean(it) && temCodigoAberto(it.blocos[it.blocos.length - 1]);
+}
+
 function linhasDoBloco(b, largura, nivel) {
   if (b.tipo === 'paragrafo') return linhasDe(pedacos(b.inline));
   if (b.tipo === 'titulo') return linhasDe(pedacos(b.inline, b.nivel <= 2 ? `${NEGRITO};${SUBLINHADO}` : NEGRITO));
@@ -113,7 +131,7 @@ function linhasDoBloco(b, largura, nivel) {
   if (b.tipo === 'formula') return `${F.paraTexto(b.tex)}${b.depois || ''}`.split('\n').map((l) => linha([['', l]], { antes: [['', '  ']], recuo: '    ' }));
   if (b.tipo === 'codigo') {
     const risco = (t) => linha([[FRACO, t]], { inteira: true });
-    return [risco(`── ${b.lingua || 'código'} ──`), ...b.texto.split('\n').map((l) => linha([['', l]], { inteira: true })), ...(b.aberto ? [] : [risco('──')])];
+    return [risco(`── ${b.lingua || 'código'} ──`), ...C.linhas(b.texto, b.lingua).map((l) => linha(l.map(([cor, t]) => [CORES_DO_CODIGO[cor] || '', t]), { inteira: true })), ...(b.aberto ? [] : [risco('──')])];
   }
   if (b.tipo === 'citacao') {
     const dentro = linhasDosBlocos(b.blocos, largura - 2, nivel);
@@ -215,11 +233,12 @@ function criar({ largura = 80, coluna = 0 } = {}) {
     }
     return out;
   }
-  /** Enquanto chega, a última palavra espera: ela ainda pode crescer e ir para a outra linha. */
+  /** Enquanto chega, a última palavra espera: ela ainda pode crescer e ir para a outra linha. Num código, a última linha
+   * espera inteira: o resto dela pode mudar a cor do começo (uma aspa que abre, um nome que ganha parênteses). */
   function semUltimaPalavra(ps, blocos) {
     const u = blocos[blocos.length - 1];
     const t = textoDe(ps);
-    const corte = u && u.tipo === 'codigo' && !u.aberto ? t.length : t.search(/\s*\S*$/);
+    const corte = temCodigoAberto(u) ? t.lastIndexOf('\n') + 1 : u && u.tipo === 'codigo' ? t.length : t.search(/\s*\S*$/);
     let falta = corte;
     const out = [];
     for (const [e, x] of ps) { if (falta <= 0) break; out.push([e, x.slice(0, falta)]); falta -= x.length; }

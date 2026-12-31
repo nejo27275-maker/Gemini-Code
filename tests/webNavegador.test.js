@@ -1029,6 +1029,8 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   const pergunta = await textoDoCartao();
   assert.ok(pergunta.startsWith(`Criar uma imagem com IA: "${DESCRICAO}"\nNano Banana 3, 2K, 1:1 — cerca de US$ 0,05 no plano pago.\n`), pergunta);
   assert.match(pergunta, /criar imagem só funciona no plano pago/);
+  // v0.115.0: três botões, sem o "(s/n/sempre)" do terminal nem um campo de escrever; a ferramenta pelo nome de gente
+  assert.deepEqual(await js(nav, '(() => { const c = [...document.querySelectorAll(".msg-pergunta .cartao")].at(-1); return [[...c.querySelectorAll(".cartao-botoes button")].map((b) => b.textContent), c.querySelectorAll("input").length, /s\\/n/.test(c.textContent), c.querySelector(".cartao-texto").classList.contains("cartao-prosa")]; })()'), [['Permitir', 'Não permitir', 'Permitir sempre'], 0, false, true]);
   assert.equal((await deImagem(antes)).length, 0, 'nenhuma imagem pedida antes de a pessoa permitir');
   let ps = await streams(nav, antes);
   assert.equal(ps.length, 1);
@@ -1038,6 +1040,7 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   assert.equal((await respostas(nav)).at(-1), 'Vou criar a imagem.', 'o que a IA escreveu antes fica acima do cartão');
   await tocar('Permitir');
   await esperar(nav, PRONTO, 60000);
+  assert.deepEqual(await js(nav, '(() => { const f = [...document.querySelectorAll(".msg-agente .ferramenta")].at(-1); return [f.textContent, f.title, f.querySelectorAll("svg").length]; })()'), ['Criar imagem', 'criar_imagem', 1]);
 
   // a foto: um pedido só, ao Nano Banana 3, com a chave no cabeçalho (nunca na URL), 2K e 1:1, só com a descrição
   const im = await deImagem(antes);
@@ -1096,14 +1099,15 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   assert.equal((await respostas(nav)).at(-1), 'Tudo bem, não criei.');
   assert.equal((await naTela()).length, 1);
 
-  // 4) "sempre" (pela "Outra resposta"), e o Nano Banana 3 sem a cota do dia: o Nano Banana 2.1 (o mesmo tamanho, a mesma
+  // 4) "Permitir sempre", e o Nano Banana 3 sem a cota do dia: o Nano Banana 2.1 (o mesmo tamanho, a mesma
   // proporção e o mesmo preço) faz, e o aviso vem só depois da foto
   antes = (await pedidos(nav)).length;
   await filaDeImagens({ status: 429, corpo: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_paid_tier_requests, limit: 250, model: gemini-nano-banana-3', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel', quotaValue: '250' }] }] } } });
   await fila(nav, { sse: [chamada('c3', { descricao: 'um farol ao pôr do sol', formato: 'quadrado' })] }, { sse: ['Fiz o farol.'] });
   await mandar('e um farol ao pôr do sol');
   await esperar(nav, CARTAO_ABERTO, 30000);
-  await js(nav, '(() => { const f = [...document.querySelectorAll(".msg-pergunta .cartao-outra")].at(-1); f.querySelector("input").value = "sempre"; f.requestSubmit(); })()');
+  await tocar('Permitir sempre');
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-pergunta .cartao-estado")].at(-1).textContent'), 'Você permitiu, e não pergunto isto de novo.');
   await esperar(nav, PRONTO, 60000);
   assert.deepEqual((await deImagem(antes)).map((p) => [p.url.match(/models\/([^:]+):/)[1], p.corpo.generationConfig.imageConfig]), [
     ['gemini-nano-banana-3', { aspectRatio: '1:1', imageSize: '2K' }],
@@ -1357,6 +1361,8 @@ test('Gemini Code Web no navegador (v0.99.0): o modo voz (/voz) — a esfera con
   await mandar('cria uma imagem de um farol na tempestade');
   await esperar(nav, '!document.getElementById("pergunta").hidden', 30000);
   assert.ok((await texto(nav, 'pergunta-texto')).startsWith('Criar uma imagem com IA: "um farol na tempestade"\nNano Banana 3, 2K'));
+  // v0.115.0: na página da voz também: o "Permitir sempre" aparece, o campo de escrever não
+  assert.deepEqual(await js(nav, '[document.getElementById("btn-sempre").hidden, document.getElementById("form-outra").hidden, /s\\/n/.test(document.getElementById("pergunta").textContent)]'), [false, true, false]);
   assert.equal((await pedidos(nav)).slice(antes).filter((p) => /banana/.test(p.url)).length, 0, 'nenhuma imagem antes de a pessoa permitir');
   await clicar(nav, 'btn-sim');
   await falou('o farol está aí.');
@@ -1871,7 +1877,7 @@ test('Gemini Code Web no navegador (v0.101.0): mudar com IA a foto da pessoa (e 
   await esperar(nav, CARTAO_ABERTO, 30000);
   assert.match(await textoDoCartao(), new RegExp(`^Criar uma imagem com IA a partir de "${nomeDaNova[1].replace(/\./g, '\\.')}": "a mesma imagem, com o sol laranja"\\nNano Banana 3, 2K, 1:1 — `), 'com formato, a proporção pedida');
   await esperar(nav, '(() => { const i = [...document.querySelectorAll(".msg-pergunta")].at(-1).querySelector("figure.midia-imagem img"); return i && i.complete && i.naturalWidth > 0; })()', 20000);
-  await js(nav, '(() => { const f = [...document.querySelectorAll(".msg-pergunta .cartao-outra")].at(-1); f.querySelector("input").value = "sempre"; f.requestSubmit(); })()');
+  await tocar('Permitir sempre');
   await esperar(nav, PRONTO, 60000);
   const im2 = await deImagem(antes);
   assert.equal(im2.length, 1);
@@ -2519,28 +2525,8 @@ test('versão web: a escrita e a resposta (v0.107.0) — a conexão abre ao escr
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
-// v0.105.0: a voz ao vivo com um microfone e um WebSocket de mentira (o do Google não é alcançável aqui)
-const AO_VIVO_FALSO = `
-window.__ws = [];
-navigator.mediaDevices.getUserMedia = async (o) => {
-  const ctx = new AudioContext();
-  const osc = ctx.createOscillator();
-  const destino = ctx.createMediaStreamDestination();
-  osc.connect(destino); osc.start();
-  if (o && o.video) { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#3a7'; g.fillRect(0, 0, 64, 48); }, 50); return c.captureStream(10); }
-  return destino.stream;
-};
-window.WebSocket = class {
-  constructor(url) { this.url = url; this.readyState = 0; this.enviados = []; window.__ws.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
-  send(t) {
-    const m = JSON.parse(t);
-    this.enviados.push(m);
-    if (m.setup) setTimeout(() => this.onmessage && this.onmessage({ data: JSON.stringify({ setupComplete: {} }) }), 10);
-  }
-  falar(o) { this.onmessage && this.onmessage({ data: new Blob([JSON.stringify(o)]) }); }
-  close() { this.readyState = 3; }
-};
-`;
+// v0.105.0: a voz ao vivo com um microfone e um Google de mentira (o de verdade não é alcançável aqui); mais em aoVivoNavegador.test.js
+const AO_VIVO_FALSO = require('./fixtures/aoVivoFalso');
 
 test('versão web (v0.110.0): avisar ao terminar — só com o toque e a permissão, só com o chat fora da vista, e sem nada da conversa no aviso; o título da aba diz que está pronta', { skip: pular, timeout: 120000 }, async (t) => {
   const base = await servir(t);

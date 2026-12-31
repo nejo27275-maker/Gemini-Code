@@ -127,8 +127,8 @@ test('bichinho: a página /bichinho, o script, o estilo, o núcleo e o ícone sa
     assert.match(r.headers['content-security-policy'], /default-src 'none'/);
   }
   const html = (await pedir(porta, '/bichinho', { metodo: 'GET' })).corpo;
-  // v0.107.0: os núcleos que escrevem a resposta (o Markdown e as contas) vêm logo depois do comum.js
-  assert.deepEqual([...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]), ['comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'resposta-nucleo.js', 'bichinho-nucleo.js', 'bichinho.js']);
+  // v0.107.0: os núcleos que escrevem a resposta (o Markdown e as contas) vêm logo depois do comum.js; v0.115.0: antes de tudo, o tema
+  assert.deepEqual([...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]), ['tema.js', 'comum.js', 'desenhos-nucleo.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'resposta-nucleo.js', 'bichinho-nucleo.js', 'bichinho.js']);
   assert.doesNotMatch(html, /<script>|\son[a-z]+="|\sstyle="/, 'nenhum script na página, atributo de evento ou estilo no atributo');
   for (const arq of ['bichinho.js', 'bichinho-nucleo.js']) {
     const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', arq), 'utf8');

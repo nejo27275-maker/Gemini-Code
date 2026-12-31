@@ -857,7 +857,7 @@
       const { origem } = ias.chaveCom(id, cfgIas);
       const modelo = ias.modeloConfigurado(id, cfgIas);
       return {
-        id, nome: ia.nome, rotulo: ias.rotulo(ia), ...(ia.varias ? { varias: true } : {}), chave: origem, modelo,
+        id, nome: ia.nome, rotulo: ias.rotulo(ia), curto: ias.rotuloCurto(ia), ...(ia.varias ? { varias: true } : {}), chave: origem, modelo,
         escolhido: Object.hasOwn(escolhidos, id) && Boolean(modelo) && modelo !== ia.modeloPadrao,
         emUso: emUso === id, nuvem: false, prefixo: ia.prefixos[0] || '', ondePegar: ia.ondePegar,
       };

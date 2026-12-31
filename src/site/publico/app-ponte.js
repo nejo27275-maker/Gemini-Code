@@ -393,7 +393,7 @@
       const c = emHex(getComputedStyle(e).backgroundColor);
       if (c) return c;
     }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#121212' : '#ffffff'; // a página sem cor de fundo
+    return window.GeminiTema && window.GeminiTema.escuro() ? '#121212' : '#ffffff'; // a página sem cor de fundo
   }
   let coresDadas = '';
   function darCores() {
@@ -404,7 +404,10 @@
     mandar({ acao: 'cor', ...cores });
   }
   window.addEventListener('load', () => { darCores(); setTimeout(darCores, 1200); }); // a página monta parte dela depois
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(darCores, 60));
+  // v0.115.0: o tema que a pessoa escolheu na página (tema.js) vale nas telas do app também (Escolhas.java)
+  const darTema = () => { if (window.GeminiTema) mandar({ acao: 'tema', tema: window.GeminiTema.ler() }); };
+  darTema();
+  window.addEventListener('gc-tema', () => { darTema(); setTimeout(darCores, 60); });
 
   // o que as páginas usam do app (o item "App e widget" do menu, o pedido do microfone)
   document.documentElement.classList.add('no-app');
@@ -420,7 +423,7 @@
     /**
      * v0.115.0: o que outro app mandou ("Compartilhar" › Gemini Code, ou um texto selecionado), uma vez só. Quem diz o que
      * é de fora e o que não coube é o app (Recebido.java); a página só mostra (chat.js, receberDeFora).
-     * @returns {Promise<{ texto: string, arquivos: File[], fora: number, cortado: boolean } | null>}
+     * @returns {Promise<{ texto: string, arquivos: File[], fora: number, cortado: boolean, daqui: boolean } | null>}
      */
     async recebido() {
       const r = await pedir('recebido', {}, 60000).catch((e) => { if (e.codigo === 'desconhecido') return {}; throw e; }); // um app mais antigo que o gemini-code do Termux
@@ -438,7 +441,7 @@
           arquivos.push(new File(partes, String(a.nome || 'arquivo'), { type: String(a.tipo || '') }));
         } catch { fora++; } // o outro app apagou, ou tirou a licença
       }
-      return { texto: String(r.texto || ''), arquivos, fora, cortado: r.cortado === true };
+      return { texto: String(r.texto || ''), arquivos, fora, cortado: r.cortado === true, daqui: r.daqui === true };
     },
     ajustes: () => mandar({ acao: 'ajustes' }),
     porWidget: () => mandar({ acao: 'por-widget' }),

@@ -402,12 +402,13 @@ function criarSessao(nav) {
   };
   const animacoes = () => js(`(${animacoesSemFim.toString()})()`);
   /** v0.114.0: a página como ela está agora, no celular e no computador, nos dois temas (termina no computador, no claro). */
-  const emTodas = async () => {
+  /** Em cada tela e tema (`quais`: outras telas; `mais`: o que mais olhar em cada uma, uma lista de problemas). */
+  const emTodas = async (quais = [[TELAS.celular, 'light'], [TELAS.celular, 'dark'], [TELAS.computador, 'dark'], [TELAS.computador, 'light']], mais = async () => []) => {
     const achados = [];
-    for (const [tela, tema] of [[TELAS.celular, 'light'], [TELAS.celular, 'dark'], [TELAS.computador, 'dark'], [TELAS.computador, 'light']]) {
+    for (const [tela, tema] of quais) {
       await emular(tela, tema);
       await dormir(150);
-      achados.push(...(await problemas()).map((p) => `${tela.nome}, ${tema}: ${p}`));
+      achados.push(...[...await problemas(), ...await mais(tela)].map((p) => `${tela.nome}, ${tema}: ${p}`));
     }
     return achados;
   };
@@ -421,4 +422,7 @@ const TELAS = Object.freeze({
 });
 const PAGINAS = Object.freeze(['/', '/chat', '/chaves', '/dia', '/plugins', '/aprendizado', '/design', '/xadrez', '/biblia', '/treino', '/musica', '/estudo', '/bichinho', '/automacoes', '/funcoes', '/central']);
 
-module.exports = { aprendizDeExemplo, auditar, comecarTab, passoTab, animacoesSemFim, criarSessao, dormir, TELAS, PAGINAS };
+/** O servidor de testes da versão web só entrega os arquivos: a Central conta que o dela não está aqui (com ele, centralNavegador). */
+const menosODaCentral = (problema) => !(problema.includes('status of 405') && problema.includes('/api/gc-backend/session'));
+
+module.exports = { menosODaCentral, aprendizDeExemplo, auditar, comecarTab, passoTab, animacoesSemFim, criarSessao, dormir, TELAS, PAGINAS };

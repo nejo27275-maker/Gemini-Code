@@ -576,7 +576,7 @@
       recebida = true;
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') { parcial += ev.texto; mostrarResposta(parcial, true); if (fala) fala.empurrar(ev.texto); }
-        else if (ev.tipo === 'ferramenta') { if (fala) fala.soltar(); if (!parando) estado('pensando', `Usando: ${ev.nome}`); }
+        else if (ev.tipo === 'ferramenta') { if (fala) fala.soltar(); if (!parando) estado('pensando', `Usando: ${window.DesenhosNucleo.daFerramenta(ev.nome).nome}`); }
         else if (ev.tipo === 'alerta') { elAlerta.textContent = ev.texto; elAlerta.hidden = false; elPainel.hidden = false; }
         else if (ev.tipo === 'pergunta') { if (!parando) await perguntar(ev); }
         else if (ev.tipo === 'pergunta-expirou') fecharPergunta();
@@ -644,7 +644,11 @@
       pararDeOuvir();
       pararFala();
       perguntaAtual = { id: ev.id, resolve };
-      elPerguntaTexto.textContent = ev.texto;
+      const pergunta = G.lerPergunta(ev.texto);
+      elPerguntaTexto.textContent = pergunta.texto;
+      elPerguntaTexto.classList.toggle('prosa', ev.prosa === true); // uma frase; um comando fica na letra de máquina
+      $('btn-sempre').hidden = !pergunta.sempre;
+      $('form-outra').hidden = !pergunta.campo;
       elPergunta.hidden = false;
       estado('alerta');
       $('btn-sim').focus();
@@ -879,6 +883,7 @@
     elAlerta.hidden = true;
   });
   $('btn-sim').addEventListener('click', () => responder('s'));
+  $('btn-sempre').addEventListener('click', () => responder('sempre'));
   $('btn-nao').addEventListener('click', () => responder('n'));
   $('form-outra').addEventListener('submit', (ev) => { ev.preventDefault(); responder($('outra').value.trim() || 'n'); });
 

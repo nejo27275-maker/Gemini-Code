@@ -25,7 +25,7 @@ const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 /** Um navegador novo (sem nada guardado) com a versão web aberta em `caminho`. */
-async function abrirWeb(t, tela = 'celular') {
+async function abrirWeb(t, tela = 'celular', antesDeTudo = '') {
   const s = wc.criarServidor();
   const servidor = s.servidor || s;
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
@@ -36,6 +36,7 @@ async function abrirWeb(t, tela = 'celular') {
   t.after(() => nav.fechar());
   const ses = A.criarSessao(nav);
   await ses.emular(A.TELAS[tela], 'light');
+  if (antesDeTudo) await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: antesDeTudo });
   // nada desta prova pode sair para o Google
   await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__saiu = []; const f = window.fetch; window.fetch = (u, o) => { const e = String((u && u.url) || u); if (!e.startsWith("/") && !e.startsWith(location.origin)) window.__saiu.push(e); return f(u, o); };' });
   const ir = async (caminho) => {
@@ -169,6 +170,77 @@ test('chat: com poucas conversas as Funções já vêm abertas na gaveta; quem f
   await ses.esperar('document.getElementById("btn-conversas").getAttribute("aria-expanded") === "true"');
   assert.equal(await aberta(), false, 'a escolha da pessoa vale');
   assert.deepEqual(await ses.problemas(), []);
+});
+
+/** Na gaveta: o nome que quebra no meio de uma palavra ou não cabe, e quanto sobra para a lista de conversas. */
+function gaveta() {
+  const linhas = (e) => { const g = document.createRange(); g.selectNodeContents([...e.childNodes].find((n) => n.nodeType === 3 && n.data.trim())); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; };
+  const nomes = [...document.querySelectorAll('.lateral-funcoes .link-lateral span:not(.ladrilho), .escolha-tema label > span')].filter((e) => e.checkVisibility());
+  return {
+    quebrados: nomes.filter((e) => linhas(e) > e.textContent.trim().split(/\s+/).length || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()),
+    nomes: nomes.length, lista: Math.round(document.getElementById('lista-conversas').getBoundingClientRect().height),
+    largura: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  };
+}
+
+test('a gaveta (v0.115.0): Funções e Ajustes, um aberto por vez; nenhum nome quebra nem é cortado em nove larguras; e as conversas continuam à vista num celular baixo', { skip: pular, timeout: 120000 }, async (t) => {
+  const { js, ir, ses } = await abrirWeb(t);
+  await ir('/chat');
+  const abertos = () => js('["menu-funcoes", "menu-ajustes"].map((id) => document.getElementById(id).open)');
+  for (const l of [320, 360, 390, 412, 768, 901, 1024, 1280, 1440]) {
+    await ses.emular({ nome: String(l), width: l, height: 800, mobile: l < 600 }, 'light');
+    await ir('/chat');
+    if (l <= 900) { await clicar(js, '#btn-conversas'); await ses.esperar('document.getElementById("btn-conversas").getAttribute("aria-expanded") === "true"'); }
+    for (const menu of ['menu-funcoes', 'menu-ajustes']) {
+      if (!(await js(`document.getElementById("${menu}").open`))) await clicar(js, `#${menu} summary`);
+      assert.deepEqual(await abertos(), menu === 'menu-funcoes' ? [true, false] : [false, true], `${l}: abrir um fecha o outro`);
+      const g = await naPagina(js, gaveta);
+      assert.deepEqual([g.quebrados, g.largura], [[], false], `${menu} com ${l} px`);
+      assert.ok(g.nomes >= (menu === 'menu-funcoes' ? 18 : 5), `${menu} com ${l} px: ${g.nomes} nomes na tela`);
+    }
+  }
+  // um celular baixo, com conversas guardadas: a lista não some atrás dos menus
+  await js(`(async () => {
+    const lista = [];
+    for (let i = 0; i < 12; i++) {
+      const c = { versao: 1, id: 'c_teste00_abcd12' + String(i).padStart(2, '0'), titulo: 'Uma conversa guardada, a de número ' + i, aliado: null, criadaEm: '2026-12-30T12:00:00.000Z', atualizadaEm: '2026-12-30T12:00:00.000Z', fixada: false, turnos: [], historico: [{ role: 'user', parts: [{ text: 'oi' }] }, { role: 'model', parts: [{ text: 'Olá!' }] }] };
+      await GeminiWebBase.dados.guardar('conversa:' + c.id, c);
+      lista.push(GeminiConversas.entradaDe(c));
+    }
+    await GeminiWebBase.dados.guardar('conversas', lista);
+  })()`);
+  await ses.emular({ nome: 'baixo', width: 363, height: 640, mobile: true }, 'dark');
+  await ir('/chat');
+  await clicar(js, '#btn-conversas');
+  await ses.esperar('document.getElementById("btn-conversas").getAttribute("aria-expanded") === "true" && document.querySelectorAll("#lista-conversas .item-conversa").length === 12');
+  assert.deepEqual(await abertos(), [false, false], 'com muitas conversas, a gaveta abre só com elas');
+  for (const menu of ['menu-funcoes', 'menu-ajustes']) {
+    await clicar(js, `#${menu} summary`);
+    const { lista } = await naPagina(js, gaveta);
+    assert.ok(lista >= 100, `${menu}: sobram ${lista} px para as conversas`);
+  }
+  assert.deepEqual(await ses.problemas(), []);
+});
+
+// v0.115.0: quem abria a gaveta antes de a lista chegar via as Funções abertas em cima das conversas ("não há nenhuma")
+test('a gaveta aberta antes de a lista de conversas chegar espera por ela para abrir as Funções', { skip: pular, timeout: 90000 }, async (t) => {
+  // a lista só responde quando a prova manda, com quantas conversas ela disser
+  const LENTA = `(() => { let api; window.__lista = null; Object.defineProperty(window, 'GeminiWebApi', { configurable: true, get: () => api, set: (v) => { api = { ...v, pedir: async (caminho, ...resto) => {
+    if (caminho !== '/api/conversas/lista') return v.pedir(caminho, ...resto);
+    const quantas = await new Promise((ok) => { window.__lista = ok; });
+    const conversas = Array.from({ length: quantas }, (_, i) => ({ id: 'c_teste00_abcd12' + String(i).padStart(2, '0'), titulo: 'Conversa ' + i, aliado: null, atualizadaEm: '2026-12-30T12:00:00.000Z', fixada: false }));
+    return new Response(JSON.stringify({ conversas, atual: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+  } }; } }); })();`;
+  const { js, ir, ses } = await abrirWeb(t, 'celular', LENTA);
+  for (const [quantas, abre] of [[12, false], [2, true], [0, true]]) {
+    await ir('/chat');
+    await ses.esperar('typeof window.__lista === "function"');
+    await clicar(js, '#btn-conversas');
+    assert.equal(await js('document.getElementById("menu-funcoes").open'), false, 'ainda sem a lista, nada se abre sozinho');
+    // a gaveta aberta pede a lista de novo: responde a última
+    await js(`window.__lista(${quantas})`);
+    await ses.esperar(`document.querySelectorAll("#lista-conversas .item-conversa").length === ${quantas} && document.getElementById("menu-funcoes").open === ${abre}`);
+  }
 });
 
 /** Onde está cada parte da capa e das colunas. */

@@ -21,7 +21,7 @@
     <string name="cam_negada_texto">Sem a permissão do Android, este app não vê nada. Você pode liberar só enquanto usa.</string>
     <string name="cam_permissoes">Abrir as permissões</string>
     <string name="cam_sem_titulo">Não achei nenhuma câmera</string>
-    <string name="cam_sem_texto">Se for uma câmera USB, ligue-a no aparelho e tente de novo.</string>
+    <string name="cam_sem_texto">Se for uma câmera USB, ligue-a no aparelho: a imagem aparece sozinha.</string>
     <string name="cam_erro_titulo">A câmera não abriu</string>
     <string name="cam_sem_imagem">Ela ligou, mas a imagem não chegou. Feche os outros apps que usam a câmera e tente de novo.</string>
     <string name="cam_vigia_titulo">Vigiando em segundo plano</string>
@@ -34,7 +34,7 @@
     <string name="cam_gravar">Gravar vídeo</string>
     <string name="cam_parar_video">Parar de gravar</string>
     <string name="cam_continuar_vigia">Vigiar em segundo plano</string>
-    <string name="cam_trocar">Trocar de câmera</string>
+    <string name="cam_trocar">Virar a câmera</string>
     <string name="cam_ligar_luz">Ligar a luz</string>
     <string name="cam_apagar_luz">Apagar a luz</string>
     <string name="cam_ultima">Ver a última na galeria</string>
@@ -111,6 +111,7 @@
     <string name="aj_widget">Widget na tela inicial</string>
     <string name="aj_widget_texto">Pergunte escrevendo ou falando: a resposta aparece no próprio widget, e a pergunta seguinte continua a conversa. Ela também fica na lista de conversas do chat.</string>
     <string name="por_widget">Pôr o widget na tela inicial</string>
+    <string name="por_outro_widget">Pôr mais um widget</string>
     <string name="widget_posto">O widget já está na sua tela inicial.</string>
     <string name="widget_na_mao">A sua tela inicial não deixa o app pôr o widget sozinho. Segure um espaço vazio da tela inicial, toque em Widgets, procure Gemini Code e arraste para a tela.</string>
     <string name="aj_onde">Onde a IA roda</string>

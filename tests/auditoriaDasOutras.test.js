@@ -63,8 +63,7 @@ async function auditarFila(t, { fila, abrirPrimeiro = null }) {
         for (const [tela, tema] of COMBINACOES) {
           await ses.emular(tela, tema);
           await ses.abrir(url);
-          // o `gemini-code webapp` só entrega os arquivos: a Central conta que o servidor dela não está aqui (com ele, centralNavegador)
-          for (const p of (await ses.problemas()).filter((x) => !(x.includes('status of 405') && x.includes('/api/gc-backend/session')))) problemas.push(`${nome} (${tela.nome}, ${tema === 'light' ? 'claro' : 'escuro'}): ${p}`);
+          for (const p of (await ses.problemas()).filter(A.menosODaCentral)) problemas.push(`${nome} (${tela.nome}, ${tema === 'light' ? 'claro' : 'escuro'}): ${p}`);
           if ((tela === A.TELAS.celular && tema === 'dark') || tela === A.TELAS.pequeno) for (const p of await desdobrar(ses)) problemas.push(`${nome} (${tela.nome}, ${tema === 'light' ? 'claro' : 'escuro'}), ${p}`);
         }
         await ses.emular(A.TELAS.computador, 'light', { menosMovimento: true });

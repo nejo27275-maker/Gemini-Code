@@ -484,6 +484,19 @@ function nos(blocos) {
   return out;
 }
 
+// v0.115.0: a pergunta do terminal ("(s/n/sempre)") vira botões na página, e o campo de escrever só vem quando ela pede outra coisa
+test('a pergunta do agente na página: tira o "(s/n)" do fim e a marca do programa, e diz se aceita "sempre" ou se pede um texto', () => {
+  const { lerPergunta } = carregarComum();
+  const ler = (t) => ({ ...lerPergunta(t) }); // o objeto vem de outro contexto (vm)
+  assert.deepEqual(ler('\n[gemini-code] Rodar comando?\n  npm test\n(s/n) '), { texto: 'Rodar comando?\n  npm test', sempre: false, campo: false });
+  assert.deepEqual(ler('\n[gemini-code/google] A IA quer ver a agenda.\nPermitir? (s/n/sempre) '), { texto: 'A IA quer ver a agenda.\nPermitir?', sempre: true, campo: false });
+  assert.deepEqual(ler('Qual contato?\n1) Ana\n2) Bia\nNúmero (0 cancela): '), { texto: 'Qual contato?\n1) Ana\n2) Bia\nNúmero (0 cancela):', sempre: false, campo: true });
+  // o que o comando ou a página de fora escreve no meio não muda os botões: só vale o fim, que é nosso
+  assert.deepEqual(ler('[gemini-code] Rodar comando?\n  echo "Permitir? (s/n/sempre)"\n(s/n) '), { texto: 'Rodar comando?\n  echo "Permitir? (s/n/sempre)"', sempre: false, campo: false });
+  assert.equal(ler('[banco] Transferir? (s/n)').texto, '[banco] Transferir?', 'só a nossa marca sai');
+  for (const ruim of [undefined, null, {}, 7, '']) assert.deepEqual(ler(ruim), { texto: '', sempre: false, campo: true }, 'sem pergunta que se entenda, ninguém permite sem querer');
+});
+
 test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   const { analisarMarkdown: md } = carregarComum();
   const simples = (x) => JSON.parse(JSON.stringify(x)); // os objetos vêm de outro contexto (vm)
@@ -606,6 +619,10 @@ test('navegador real: a versão chat — Markdown, ferramenta, permissão no mei
         await new Promise((r) => signal.addEventListener('abort', r, { once: true }));
         return { texto: '(interrompido por você)', historico, interrompido: true };
       }
+      if (texto === 'contato') { // uma lista: a pessoa escreve o número (v0.115.0: só nela aparece o campo)
+        respostas.push(await prompt.ask('Achei 2 contatos:\n1) Ana\n2) Bia\nNúmero (0 cancela): '));
+        return { texto: 'Contato escolhido.', historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'Contato escolhido.' }] }] };
+      }
       onFerramenta('web_fetch');
       onText('Lista de **compras**:\n\n- arroz\n- feijão\n\n```bash\necho pronto\n```');
       respostas.push(await prompt.ask('O agente quer abrir o app da loja. Permitir? (s/n) '));
@@ -625,11 +642,21 @@ test('navegador real: a versão chat — Markdown, ferramenta, permissão no mei
   r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: PACIENCIA });
   assert.match(r, /Lista de compras:/, 'o Markdown virou formatação (sem os asteriscos)');
   assert.match(r, /\[\d+\] botão "Copiar"/, 'o bloco de código tem o botão de copiar');
-  assert.match(r, /web_fetch/);
+  assert.match(r, /Abrir uma página/, 'a ferramenta aparece pelo nome de gente (v0.115.0)');
+  assert.doesNotMatch(r, /web_fetch|\(s\/n\)|Permitir sempre|"Outra resposta"/, 'uma pergunta de sim ou não só tem os dois botões');
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Permitir"/) });
   r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /Você permitiu\./);
   assert.deepEqual(respostas, ['s']);
+  // a pergunta que pede outra coisa tem onde escrever
+  await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'contato' });
+  await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Achei 2 contatos', segundos: PACIENCIA });
+  await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo text "Outra resposta"/), texto: '2' });
+  await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Responder"/) });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Contato escolhido.', segundos: PACIENCIA });
+  assert.match(r, /Você respondeu: 2/);
+  assert.deepEqual(respostas, ['s', '2']);
   // recarregar: a conversa volta
   await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${s.porta}/chat` });
   r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });

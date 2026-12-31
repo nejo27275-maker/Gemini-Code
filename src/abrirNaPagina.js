@@ -36,10 +36,13 @@ function oferecer({ url, rotulo, detalhe = '' } = {}) {
   return mostrado;
 }
 
+/** Alguém está mostrando a conversa numa página (e não no terminal)? */
+function ouvindo() { return ouvintes.size > 0; }
+
 /** O ouvinte devolve true quando vai mostrar o botão. @returns {() => void} para de ouvir */
 function observar(fn) {
   ouvintes.add(fn);
   return () => { ouvintes.delete(fn); };
 }
 
-module.exports = { oferecer, observar, aceito, ESQUEMAS };
+module.exports = { oferecer, ouvindo, observar, aceito, ESQUEMAS };

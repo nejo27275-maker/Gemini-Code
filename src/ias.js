@@ -169,7 +169,7 @@ const IAS = tabela({
   wandb: compativel({ varias: true, nome: 'W&B Inference', empresa: 'Weights & Biases (modelos abertos)', base: 'https://api.inference.wandb.ai/v1', ambiente: 'WANDB_API_KEY', ondePegar: 'wandb.ai, em "User settings"', preferidos: ABERTOS }),
   scaleway: compativel({ varias: true, nome: 'Scaleway', empresa: 'Scaleway (modelos abertos, na Europa)', base: 'https://api.scaleway.ai/v1', ambiente: 'SCW_SECRET_KEY', ondePegar: 'console.scaleway.com, em "API keys"', preferidos: ABERTOS }),
   ovhcloud: compativel({ varias: true, nome: 'OVHcloud', empresa: 'OVHcloud AI Endpoints (modelos abertos, na Europa)', base: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1', ambiente: 'OVH_AI_ENDPOINTS_ACCESS_TOKEN', ondePegar: 'OVHcloud, em "AI Endpoints"', preferidos: ABERTOS }),
-  'ollama-nuvem': compativel({ varias: true, nome: 'Ollama (nuvem)', empresa: 'Ollama (os modelos abertos na nuvem deles)', base: 'https://ollama.com/v1', ambiente: 'OLLAMA_API_KEY', ondePegar: 'ollama.com, em "Settings", "Keys"', preferidos: ABERTOS }),
+  'ollama-nuvem': compativel({ varias: true, nome: 'Ollama (nuvem)', empresa: 'Ollama (nuvem) com os modelos abertos deles', base: 'https://ollama.com/v1', ambiente: 'OLLAMA_API_KEY', ondePegar: 'ollama.com, em "Settings", "Keys"', preferidos: ABERTOS }),
   poe: compativel({ varias: true, nome: 'Poe', empresa: 'Poe (vários modelos com uma chave só)', base: 'https://api.poe.com/v1', ambiente: 'POE_API_KEY', ondePegar: 'poe.com/api_key' }),
 });
 
@@ -239,7 +239,15 @@ function info(id) { return existe(id) ? IAS[id] : null; }
 function rotulo(ia) {
   if (!ia) return '';
   if (ia.empresa === ia.nome) return ia.nome;
-  return ia.empresa.startsWith(`${ia.nome} `) ? ia.empresa : `${ia.nome} (${ia.empresa})`;
+  if (ia.empresa.startsWith(`${ia.nome} `)) return ia.empresa;
+  const [empresa, detalhe] = ia.empresa.split(/ \(|\)$/); // "Weights & Biases (modelos abertos)": sem um parêntese dentro do outro
+  return `${ia.nome} (${empresa}${detalhe ? `, ${detalhe}` : ''})`;
+}
+/** v0.115.0: numa lista estreita, só o nome e a empresa: "Jamba (AI21)", "OpenRouter". */
+function rotuloCurto(ia) {
+  if (!ia) return '';
+  const [empresa] = ia.empresa.split(' (');
+  return empresa.startsWith(ia.nome) || ia.nome.startsWith(empresa) ? ia.nome : `${ia.nome} (${empresa})`;
 }
 
 // só os testes trocam o endereço (por um servidor local), e só pelo código: nem o config nem uma variável de ambiente
@@ -742,7 +750,7 @@ function chavesParaMascarar(cfg = loadConfig()) {
 }
 
 module.exports = {
-  IAS, IDS, USO_DOS_IDS, APELIDOS, CHAVE_OK, MODELO_OK, existe, info, rotulo, idDe, baseDe, chaveDe, chaveCom, modeloConfigurado, pareceChave, problemaNaChave,
+  IAS, IDS, USO_DOS_IDS, APELIDOS, CHAVE_OK, MODELO_OK, existe, info, rotulo, rotuloCurto, idDe, baseDe, chaveDe, chaveCom, modeloConfigurado, pareceChave, problemaNaChave,
   normalizarChave, guardarChave, apagarChave, guardarModelo, iaEmUso, nuvem, dependeDoGemini, listarModelos, modelosDeResposta, catalogoPublico, detalheDoModelo,
   enderecosDe, formatoDoModelo, cabecalhoDaChave, presetDe, veImagens, conferirChave,
   testarChave, escolherDaLista, resolverModelo, resumo, chavesParaMascarar, esquecerListas,

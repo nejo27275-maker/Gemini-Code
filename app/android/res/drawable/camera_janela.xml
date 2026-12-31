@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a janela de pergunta da câmera, nas cores dela (a do sistema é cinza) -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetBottom="16dp"
+    android:insetLeft="16dp"
+    android:insetRight="16dp"
+    android:insetTop="16dp">
+    <shape android:shape="rectangle">
+        <solid android:color="@color/camera_tecla" />
+        <corners android:radius="24dp" />
+    </shape>
+</inset>

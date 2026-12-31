@@ -134,6 +134,8 @@ gemini-code voice listen        # ouve até você parar de falar e responde fala
 gemini-code voice vozes pt      # as vozes deste computador; "voice usar NOME" escolhe
 ```
 
+- **Pela página, com a câmera ou a tela:** a **Voz ao vivo** do site (☰ › Voz ao vivo) é outra: a voz é a do próprio Gemini, e ela vê o que você mostra. Com
+  mais de uma webcam, **Virar** passa para a próxima.
 - **Falar** usa a voz que o sistema já tem; ele escolhe a melhor em português do Brasil. Um Windows em inglês pode não
   ter nenhuma: Configurações › Hora e idioma › Fala › Adicionar vozes › Português (Brasil).
 - **Ouvir:** ele percebe sozinho quando você começou e parou de falar, também com um ventilador ligado.

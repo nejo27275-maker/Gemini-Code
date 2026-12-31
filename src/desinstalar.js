@@ -15,7 +15,7 @@ const path = require('path');
 const { execFile, spawn } = require('child_process');
 
 const { caminhoReal, dentroDe, mesmoCaminho } = require('./caminhos');
-const { apagarArquivo, trocarArquivo } = require('./trocarArquivo');
+const { apagarArquivo, apagarPastaInteira, trocarArquivo } = require('./trocarArquivo');
 
 const L = (nivel, texto) => ({ nivel, texto });
 const USO = [
@@ -136,7 +136,7 @@ function apagarPasta(pasta, casa) {
   try {
     // no Windows, os arquivos do .git são só de leitura
     if (process.platform === 'win32') for (const e of fs.readdirSync(nova, { recursive: true, withFileTypes: true })) if (e.isFile()) { try { fs.chmodSync(path.join(e.parentPath, e.name), 0o666); } catch { /* o rm diz */ } }
-    fs.rmSync(nova, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    apagarPastaInteira(nova);
   } catch (e) { throw new Error(`parte dela ficou em ${nova}: apague à mão (${e.code || e.message}).`, { cause: e }); }
 }
 
@@ -262,7 +262,7 @@ async function executar(args, { ask, mostrar, ...deps }) {
   let falhas = 0;
   const fazer = async (texto, fn) => { try { await fn(); mostrar([L('ok', `Tirei ${texto}.`)]); } catch (e) { falhas++; mostrar([L('aviso', `Não consegui tirar ${texto}: ${e.message}`)]); } };
   for (const x of itens) await fazer(x.texto, x.tirar);
-  if (tudo && dados) await fazer(`${SEUS} (${curto(HOME_DIR, casa)})`, async () => { process.chdir(casa); fs.rmSync(HOME_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  if (tudo && dados) await fazer(`${SEUS} (${curto(HOME_DIR, casa)})`, async () => { process.chdir(casa); apagarPastaInteira(HOME_DIR); });
   mostrar([
     L(falhas ? 'aviso' : 'ok', falhas ? 'Terminei, menos o que está dito acima.' : `Pronto: o Gemini Code saiu deste ${onde}.`),
     ...(dados && !tudo ? [L('dim', `As suas conversas e chaves continuam em ${curto(HOME_DIR, casa)}: se instalar de novo, tudo volta. Para apagar: ${aMao(plataforma)}`)] : []),

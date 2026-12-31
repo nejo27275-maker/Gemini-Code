@@ -34,7 +34,7 @@
           pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio ou vídeo', '/chat'),
           pedido('Pesquisar na internet', 'A resposta de hoje, com as fontes embaixo: preço, notícia, tempo, versão de um programa', 'Pesquise '),
           pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/', { caminhoWeb: '/voz' }),
-          pagina('Voz ao vivo', 'Como numa ligação: a IA ouve, responde falando e vê a câmera ou a tela', '/aovivo', { soWeb: true }),
+          pagina('Voz ao vivo', 'Como numa ligação: a IA ouve, responde falando e vê a câmera ou a tela', '/aovivo'),
           pagina('Modo medicina', 'Explica doenças, exames e o corpo, sem diagnosticar', '/chat?modo=medicina', { soWeb: true }),
           pagina('Modo cyber', 'Proteger contas, celular e computador', '/chat?modo=cyber', { soWeb: true }),
           pagina('Modo ciência', 'Curiosidades com os números, uma comparação do dia a dia e se dá para evitar', '/chat?modo=ciencia', { soWeb: true }),

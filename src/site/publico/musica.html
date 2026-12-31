@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/musica.css">
 <link rel="stylesheet" href="/sistema.css">
+<script src="/tema.js"></script>
 </head>
 <body>
 <div id="app" class="app">
@@ -56,9 +57,11 @@
           <label class="campo">Andamento (bpm)<input id="m-bpm" type="number" min="40" max="220" step="1" inputmode="numeric"></label>
           <label class="campo">Compassos<input id="m-compassos" type="number" min="1" max="64" step="1" inputmode="numeric"></label>
           <label class="campo">Tempos por compasso<select id="m-compasso"></select></label>
-          <label class="campo">Tom<select id="m-tom"></select></label>
-          <label class="campo">Escala<select id="m-escala"></select></label>
           <label class="campo">Balanço<select id="m-balanco"></select></label>
+          <div class="campos-par">
+            <label class="campo">Tom<select id="m-tom"></select></label>
+            <label class="campo">Escala<select id="m-escala"></select></label>
+          </div>
         </div>
         <div class="botoes">
           <button id="btn-compor" class="botao" type="button" title="Uma música no estilo escolhido, com introdução, refrão e final">Compor…</button>

@@ -76,8 +76,15 @@ Como ter o APK:
   o apksigner, sem Gradle e sem baixar nada. Assinando sempre com a mesma chave (`GEMINI_APK_CHAVE`,
   `GEMINI_APK_APELIDO` e `GEMINI_APK_SENHA` no ambiente), o APK novo entra por cima sem perder as conversas.
 
-**Onde foi testado:** num Android 13 emulado, com um Gemini de mentira: instalar, colar a chave, conversar, os widgets,
-os temas claro e escuro, sem internet e com a chave recusada. Num celular de verdade, ainda não.
+**Compartilhar (v0.115.0):** em outro app, Compartilhar › **Gemini Code** (ou um texto selecionado › Gemini Code) traz o texto, a foto, o áudio ou o
+vídeo para a caixa de mensagem; e uma resposta, uma imagem ou um áudio daqui vai para o app que você escolher. Nada vai para a IA sozinho.
+
+**O tema (v0.115.0):** claro, automático ou escuro, em ☰ › Ajustes; as telas do app acompanham. O widget segue o do Android.
+
+**A câmera (v0.115.0):** foto, vídeo, virar entre a da frente e a de trás, vigiar e "Perguntar à IA": [CAMERA_ANDROID.md](CAMERA_ANDROID.md).
+
+**Onde foi testado:** num Android 13 emulado, com um Gemini de mentira: instalar, colar a chave, conversar, os widgets, os temas claro e escuro, compartilhar
+e receber, a câmera (com uma webcam de mentira), sem internet e com a chave recusada. Num celular de verdade, ainda não.
 
 **O que não dá por dentro do app:** o login do Google (Meu dia), que o Google bloqueia em apps assim, e compartilhar a
 tela na voz ao vivo. Use a versão web no Chrome ou o gemini-code do Termux.
@@ -98,7 +105,7 @@ Para compilar um projeto que já esteja dentro de um repositório GitHub, use o 
 
 **Limite atual:** isso ainda é uma compilação iniciada pelo GitHub Actions; a versão web ainda não envia projetos ao GitHub nem dispara esse workflow automaticamente.
 
-**Importante:** o APK principal em `app/android/` é o lançador do Gemini Code e depende do Termux para executar o agente. O projeto gerado por `criar apk` é um aplicativo Android nativo independente, que pode ser personalizado para outros usos.
+**Importante:** o APK principal em `app/android/` é o Gemini Code; ele conversa sem o Termux, que só faz falta para as ferramentas do aparelho e o terminal. O projeto gerado por `criar apk` é um aplicativo Android nativo independente, que pode ser personalizado para outros usos.
 
 ## 5. iPhone e iPad
 
