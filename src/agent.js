@@ -347,6 +347,10 @@ const PARADO = Symbol('parado');
 /** Conferindo o que mudou (src/conferencia.js), sem resposta da IA: nada a desfazer. */
 const SEM_REVISAO = Object.freeze({ functionCalls: () => [], text: () => '', rawParts: () => [] });
 
+/** Um pedaço da fala da pessoa trocado por outro, no histórico devolvido (um documento comprido que já foi lido inteiro). */
+const trocarNaFala = (historico, de, por) => historico.map((m) => (m.role === 'user' && m.parts.some((p) => p && typeof p.text === 'string' && p.text.includes(de))
+  ? { ...m, parts: m.parts.map((p) => (p && typeof p.text === 'string' ? { ...p, text: p.text.split(de).join(por) } : p)) } : m));
+
 /** A resposta do modelo, ou PARADO assim que o signal disparar (a chamada que estava no ar é descartada). */
 function esperarOuParar(promessa, signal) {
   if (!signal) return promessa;
@@ -385,6 +389,8 @@ async function runOnce(userMessage, opts = {}) {
   // quem tem o texto da pessoa sem as notas e os contextos; `voz`: a resposta vai ser lida em voz alta.
   // `aprendido` (v0.107.0): { fixo, junto }, o que a IA já aprendeu com a pessoa (src/aprender.js): o jeito dela vai no
   // prompt do sistema, e o que serve a este pedido vai depois dele (os hooks não veem, e o histórico volta sem).
+  // `documentos` (v0.116.0): { texto, depois }, os documentos que a pessoa mandou com a mensagem (src/site/documentosDoSite.js):
+  // o texto vai depois da fala, e nada daqui o lê como se fosse o pedido dela; `depois` é o que fica no lugar na conversa.
   // `antesDeEscrever` (v0.73.0): chamado antes de cada aviso do agente na tela (a ferramenta, a continuação, os
   // hooks), para quem mostra o texto aos poucos soltar o que estava segurando (o filtro de palavrões segura a última
   // palavra até o próximo pedaço): sem isso, o fim da fala saía depois do aviso.
@@ -448,7 +454,9 @@ async function runOnce(userMessage, opts = {}) {
   envio.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook UserPromptSubmit] ${a}`)));
   if (envio.bloqueado) return { text: `Pedido bloqueado por hook do usuário (UserPromptSubmit): ${envio.mensagem}`, history: [...history] };
   const notas = typeof aprendido.junto === 'string' ? aprendido.junto : '';
-  const doPedido = envio.saidas.length ? `${userMessage}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : userMessage;
+  const documentos = opts.documentos && typeof opts.documentos.texto === 'string' ? opts.documentos : { texto: '', depois: '' };
+  const comDocumentos = `${userMessage}${documentos.texto}`;
+  const doPedido = envio.saidas.length ? `${comDocumentos}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : comDocumentos;
 
   const convo = podarHistorico([...history, { role: 'user', parts: partesComImagens(doPedido + notas, imagens) }]);
   // v0.112.0: as fontes que a busca na internet achar neste pedido (src/tools/pesquisaTools.js) vão com o resultado: quem
@@ -457,7 +465,8 @@ async function runOnce(userMessage, opts = {}) {
   const achado = pesquisa.novaColeta();
   // Imagens valem para ESTE pedido; no histórico devolvido viram um marcador curto.
   const fechar = (resultado) => {
-    const semFotos = imagens.length ? { ...resultado, history: tirarImagensDoHistorico(resultado.history) } : resultado;
+    let semFotos = imagens.length ? { ...resultado, history: tirarImagensDoHistorico(resultado.history) } : resultado;
+    if (documentos.texto && documentos.depois !== documentos.texto) semFotos = { ...semFotos, history: trocarNaFala(semFotos.history, documentos.texto, documentos.depois) };
     const pronto = notas ? { ...semFotos, history: require('./site/publico/aprender-nucleo').semNotas(semFotos.history) } : semFotos;
     return achado.fontes.length || achado.consultas.length ? { ...pronto, fontes: achado.fontes, consultas: achado.consultas } : pronto;
   };
@@ -554,7 +563,7 @@ async function runOnce(userMessage, opts = {}) {
 
   // v0.112.0: uma pergunta que uma fonte responde inteira ("quanto está o dólar?") já vai com o dado junto, depois da fala
   // (src/pesquisa/antes.js): a IA responde no primeiro pedido, em vez de gastar um só para pedir a busca
-  const adiantada = !dentroDeSubagente && !imagens.length && declarations.some((d) => d.name === pesquisa.NOME) ? pesquisa.adiantar(userMessage, cfg) : null;
+  const adiantada = !dentroDeSubagente && !imagens.length && !documentos.texto && declarations.some((d) => d.name === pesquisa.NOME) ? pesquisa.adiantar(userMessage, cfg) : null;
   if (adiantada) {
     achado.prazoMs = pesquisa.PRAZO_ADIANTADA_MS;
     const { result } = (await executarChamada({ name: pesquisa.NOME, args: adiantada })).functionResponse.response;

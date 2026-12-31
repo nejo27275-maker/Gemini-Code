@@ -397,7 +397,8 @@
   }
   let coresDadas = '';
   function darCores() {
-    if (document.querySelector('dialog[open]') || document.fullscreenElement) return; // o que está por cima escurece as pontas
+    // o que está por cima escurece as pontas; a câmera do chat (v0.116.0) é a tela toda, e as barras ficam da cor dela
+    if (document.querySelector('dialog[open]:not(.tirar-foto)') || document.fullscreenElement) return;
     const cores = { topo: corEm(1), base: corEm(window.innerHeight - 2) };
     if (JSON.stringify(cores) === coresDadas) return;
     coresDadas = JSON.stringify(cores);
@@ -408,6 +409,7 @@
   const darTema = () => { if (window.GeminiTema) mandar({ acao: 'tema', tema: window.GeminiTema.ler() }); };
   darTema();
   window.addEventListener('gc-tema', () => { darTema(); setTimeout(darCores, 60); });
+  window.addEventListener('gc-camera', () => setTimeout(darCores, 60)); // a câmera do chat abriu ou fechou (tirar-foto.js)
 
   // o que as páginas usam do app (o item "App e widget" do menu, o pedido do microfone)
   document.documentElement.classList.add('no-app');

@@ -10,6 +10,7 @@ de verdade na suíte (`tests/guia.test.js`): se um deles parar de funcionar, o t
 | Quero... | Parte |
 | --- | --- |
 | Conversar, programar, mexer em arquivos | [Chat](#chat-) |
+| Perguntar sobre um PDF, um Word ou uma planilha | [Documento](#documento-) |
 | Saber de algo de hoje, com as fontes | [Pesquisar na internet](#pesquisar-na-internet) |
 | Estudar para a prova | [Estudo](#estudo) |
 | Ensinar uma coisa para a IA lembrar | [Aprende com você](#aprende-com-você) |
@@ -28,7 +29,7 @@ de verdade na suíte (`tests/guia.test.js`): se um deles parar de funcionar, o t
 
 Conversa, explica, escreve e roda código, lê e muda arquivos. Pergunta antes do que não dá para desfazer.
 
-- **No site:** é a página que abre. Clipe = mandar foto, áudio ou vídeo. ☰ = as suas conversas.
+- **No site:** é a página que abre. Clipe = câmera, fotos e vídeos, documento ou áudio. ☰ = as suas conversas.
 - **Atalhos:** *Até terminar* trabalha sem parar para perguntar "continuo?"; *Ultra* pensa mais antes de responder.
 - **Tema claro, escuro ou automático:** ☰ › **Ajustes**. Vale em todas as páginas.
 
@@ -36,6 +37,20 @@ Conversa, explica, escreve e roda código, lê e muda arquivos. Pergunta antes d
 gemini-code chat
 gemini-code run "explique este erro: TypeError: x is not a function"
 ```
+
+## Documento 🔑
+
+Pergunte sobre um PDF, um Word, uma planilha, slides, um livro ou um texto: "qual é a multa deste contrato?". Do comprido, ela procura a parte certa. Num PDF escaneado, o
+Gemini vê as páginas.
+
+- **No site:** clipe › **Documento**, ou arraste para a página. Se o PDF tiver senha, ela é pedida ali e só serve para abrir.
+- **Num aliado:** ponha os documentos na base dele, e ele responde com o que está neles.
+
+```bash
+gemini-code run "resuma o contrato.pdf e liste os prazos"
+```
+
+Mais: [Documentos na conversa](DOCUMENTOS.md).
 
 ## Pesquisar na internet
 
@@ -110,7 +125,7 @@ Para ver: `gemini-code criar servir padaria --abrir`.
 Melhora, recorta no tamanho das redes, põe texto e faz holograma de pirâmide, sem IA e sem gastar crédito. Mudar o que
 está na foto (trocar o fundo, tirar um objeto) é com a IA 🔑, e ela pergunta antes.
 
-- **No site:** o clipe do chat, ou peça: "deixe esta foto no formato dos stories".
+- **No site:** clipe › **Câmera** tira a foto na hora (com o botão **Virar**); **Fotos e vídeos** manda uma pronta. Depois peça: "deixe esta foto no formato dos stories".
 
 ```bash teste foto
 gemini-code imagem ajustar foto.jpg --formato stories --melhorar --texto "Promoção"
@@ -159,7 +174,7 @@ Como numa ligação: você fala, ela responde na hora, e dá para falar por cima
 ## Compartilhar
 
 - **Mandar:** embaixo de cada resposta, imagem ou áudio, **Compartilhar** abre a folha do seu aparelho (WhatsApp, e-mail...). A conversa inteira vai pelo menu dela.
-- **Receber:** com o Gemini Code instalado, em qualquer app toque em **Compartilhar › Gemini Code**. O texto, a foto, o áudio ou o vídeo entra na caixa de
+- **Receber:** com o Gemini Code instalado, em qualquer app toque em **Compartilhar › Gemini Code**. O texto, a foto, o áudio, o vídeo ou o documento entra na caixa de
   mensagem, com ideias do que pedir ("Resumir", "É golpe?"). Nada vai para a IA até você mandar.
 - **No terminal do celular:** com o plugin **Telefone** ligado (ou o aliado secretaria), peça "compartilha o relatório.pdf".
 

@@ -84,6 +84,18 @@ test('a caixa tem o mesmo nome em quem guarda, em quem lê, em quem leva para o 
   assert.equal(Number(/static final int MAX_TEXTO = (\d+)/.exec(ler(JAVA, 'Recebido.java'))[1]), doTexto);
 });
 
+test('v0.116.0: o "Compartilhar" aceita os documentos que o chat lê, os mesmos no site instalado e no app do Android', () => {
+  const { COMPARTILHAVEIS } = require('../src/site/publico/documento-nucleo');
+  const todos = ['image/*', 'audio/*', 'video/*', ...COMPARTILHAVEIS].sort();
+  assert.ok(todos.includes('application/pdf') && todos.includes('text/*'));
+  const alvo = JSON.parse(require('../src/webCommands').arquivosDaWeb()['manifest.webmanifest']).share_target;
+  assert.deepEqual([...new Set(alvo.params.files.flatMap((f) => f.accept.filter((a) => a.includes('/'))))].sort(), todos);
+  // (no Android, "text/*" já diz a página HTML)
+  const receber = /android:name="\.Receber"[^]*?<\/activity-alias>/.exec(ler(JAVA, '..', '..', '..', '..', 'AndroidManifest.xml'))[0];
+  const filtros = receber.split('<intent-filter>').slice(1).map((f) => [/action\.(\w+)"/.exec(f)[1], [...f.matchAll(/mimeType="([^"]+)"/g)].map((m) => m[1]).sort()]);
+  assert.deepEqual(filtros, ['SEND', 'SEND_MULTIPLE'].map((a) => [a, todos.filter((t) => t !== 'text/html')]));
+});
+
 /** O app-ponte.js com um Android de mentira: `atender(pedido)` devolve a resposta, ou { erro, codigo }. */
 function ponteComApp(atender) {
   const pedidos = [];

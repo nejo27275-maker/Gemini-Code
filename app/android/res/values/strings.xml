@@ -57,6 +57,7 @@
     <string name="perguntar_ao_app">Perguntar ao Gemini Code</string>
     <string name="abrir">Abrir</string>
     <string name="escolher">Escolher ou tirar agora</string>
+    <string name="preparando">Preparando o que você escolheu…</string>
     <string name="salvo">Salvo em Downloads: %1$s</string>
     <string name="tentar">Tentar de novo</string>
     <string name="colar_chave">Colar a chave</string>

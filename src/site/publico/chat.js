@@ -731,7 +731,7 @@
     // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos"); com "tirar" (a versão
     // web), ela sai do texto que vai
     const textoNaTela = escolhaSegredo === 'guardar' || escolhaSegredo === 'tirar' ? S.tirarDoTexto(texto, achados) : texto;
-    const liVoce = msgVoce(pedidoAoConselho ? `${CN.PREFIXO}${textoNaTela}` : textoNaTela, prontos.map((a) => ({ nome: a.nome || a.arquivo.name, midia: a.midia, tamanho: a.tamanho || a.arquivo.size, url: a.url })));
+    const liVoce = msgVoce(pedidoAoConselho ? `${CN.PREFIXO}${textoNaTela}` : textoNaTela, prontos.map((a) => ({ nome: a.nome || a.arquivo.name, midia: a.midia, tamanho: a.tamanho || a.arquivo.size, ...(a.midia === 'documento' ? { id: a.id, sobre: a.sobre } : { url: a.url }) })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
     // v0.99.0: os balões desta resposta (uma pergunta de permissão no meio divide em dois) e a chave dela, que chega
     // quando a conversa é guardada: as reações seguem a resposta, como ela volta ao reabrir (um balão só)
@@ -2237,7 +2237,7 @@
     const busca = aba ? outras.join(' ') : resto;
     quem.abrir(aba, elQuem, /^(?:auto|config|\d{1,4})$/i.test(busca) ? '' : busca);
   }
-  const anexarDaqui = (resto) => { escreverNaCaixa(resto); elAnexar.click(); };
+  const comOTexto = (abrir) => (resto) => { escreverNaCaixa(resto); if (!elAnexar.disabled) abrir(); };
   /** O que o /aprender respondeu, na conversa: um texto ou o cartão do estudo. */
   function dizerDoAprender(o) {
     if (typeof o === 'string') { if (o) { aviso(o); anunciar(o); } return; }
@@ -2269,7 +2269,7 @@
     '/session': (r) => { if (/^new\b/i.test(r)) comecarNova(); else mostrarLista(); },
     '/estudo': (r) => { if (LIGADO[r.toLowerCase()] === false) { if (estudo) desligarEstudo(); } else ligarEstudo(LIGADO[r.toLowerCase()] ? '' : r); },
     '/conselho': (r) => { if (/^de novo$/i.test(r) && botaoDeNovo && botaoDeNovo.isConnected) { botaoDeNovo.click(); return; } escreverNaCaixa(/^de novo$/i.test(r) ? '' : r); elConselho.click(); },
-    '/imagem': anexarDaqui, '/foto': anexarDaqui,
+    '/imagem': comOTexto(() => MANDAR.fotos()), '/foto': comOTexto(() => MANDAR.camera()),
     '/aprender': (r) => { if (r) aprender.comando(r, dizerDoAprender); else abrirAprendizado(); },
     '/aliado': trocarDeAliado, '/aliados': trocarDeAliado,
     '/help': mostrarComandos, '/ajuda': mostrarComandos,
@@ -2310,7 +2310,8 @@
   function mandar(t) {
     if (ocupado) return false;
     if (rodarComando(t)) return false;
-    if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.'); return false; }
+    if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.', { espera: true }); return false; }
+    if (anexos.some((a) => a.estado === 'senha')) { anunciar('O PDF pede a senha.'); avisarNaBandeja('O PDF pede a senha: digite, ou tire o arquivo.', { espera: true }); return false; }
     if (!String(t || '').trim() && !anexos.some((a) => a.estado === 'pronto')) return false;
     if (String(t).trim().length > MAX_MENSAGEM) { anunciar(elConta.textContent); elTexto.focus(); return false; }
     fecharSugestoesComandos();
@@ -2319,6 +2320,7 @@
     guardarRascunho(true);
     correcao.fechar();
     elRecebido.hidden = true;
+    tirarAvisoDaBandeja();
     enviar(t);
     return true;
   }
@@ -2344,26 +2346,27 @@
   // v0.51.0: arquivos para mandar (a bandeja acima da caixa de mensagem)
   // ---------------------------------------------------------------------------
   const MAX_ANEXOS = 10;
-  const anexos = []; // { arquivo, tipo, midia, url, estado: fila|enviando|pronto|erro, id, envio, li }
+  const anexos = []; // { arquivo, tipo, midia, url, estado: fila|enviando|pronto|senha|erro, id, envio, li }
   let subindo = false;
   // v0.101.0: na versão web, o navegador prepara a foto e a IA vê; v0.102.0: e o áudio (a IA ouve) e o vídeo (a IA vê os
   // quadros e ouve o som; o vídeo original não sai do aparelho)
-  if (WEB) {
-    elArquivo.accept = 'image/*,audio/*,video/*';
-    elAnexar.setAttribute('aria-label', 'Mandar foto, áudio ou vídeo');
-    elAnexar.title = 'Mandar foto, áudio ou vídeo (ou arraste, ou cole na caixa de mensagem): a IA vê a foto e o vídeo e ouve o áudio';
-  }
+  // v0.116.0: e um documento (a IA lê o que está nele)
+  const Doc = window.DocumentoNucleo;
+  const ACEITA_TUDO = `image/*,video/*,audio/*,${Doc.ACEITA}`;
+  elArquivo.accept = ACEITA_TUDO;
   /** "1:05" (v0.102.0: a duração de um áudio ou vídeo na bandeja) */
   const duracaoLegivel = (s) => { const t = Math.max(1, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
-  function avisarNaBandeja(texto) {
-    let n = elAnexos.querySelector('.anexos-aviso');
-    if (!n) { n = criar('li', 'anexos-aviso'); elAnexos.prepend(n); }
+  function avisarNaBandeja(texto, { espera = false } = {}) {
+    let n = document.querySelector('.anexos-aviso');
+    if (!n) { n = criar('p', 'anexos-aviso'); elAnexos.before(n); } // (em cima dos arquivos: dentro da lista, ele os empurrava para fora da tela)
     n.textContent = texto;
-    elAnexos.hidden = false;
+    n.dataset.espera = espera ? 'sim' : '';
     clearTimeout(n._gcTimer);
-    n._gcTimer = setTimeout(() => { n.remove(); elAnexos.hidden = !anexos.length; }, Math.max(4000, texto.length * 90)); // o tempo de ler
+    n._gcTimer = setTimeout(() => n.remove(), Math.max(4000, texto.length * 90)); // o tempo de ler
   }
+  /** A mensagem foi; ou (`soDeEspera`) o que ele pedia para esperar chegou, e o que diz outra coisa continua o tempo de ler. */
+  function tirarAvisoDaBandeja(soDeEspera = false) { const n = document.querySelector('.anexos-aviso'); if (n && (!soDeEspera || n.dataset.espera)) n.remove(); }
 
   function desenharAnexo(a) {
     a.li.dataset.estado = a.estado;
@@ -2372,10 +2375,32 @@
     // áudio, a barra sem medida)
     const fazendo = WEB ? `Preparando…${a.progresso > 0 ? ` ${pct}%` : ''}` : `Enviando… ${pct}%`;
     a.estadoEl.textContent = a.estado === 'fila' ? 'Na fila…' : a.estado === 'enviando' ? fazendo
-      : a.estado === 'pronto' ? `${a.segundos ? `${duracaoLegivel(a.segundos)} · ` : ''}${a.semSom ? 'sem som · ' : ''}${G.tamanhoLegivel(a.tamanho || a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
+      : a.estado === 'pronto' && a.sobre ? `${a.sobre} · pronto` : a.estado === 'pronto' ? `${a.segundos ? `${duracaoLegivel(a.segundos)} · ` : ''}${a.semSom ? 'sem som · ' : ''}${G.tamanhoLegivel(a.tamanho || a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
     a.barra.hidden = a.estado !== 'enviando';
     if (WEB && !(a.progresso > 0)) a.barra.removeAttribute('value');
     else a.barra.value = a.progresso || 0;
+  }
+  /** v0.116.0: o PDF tem senha: um campo no próprio cartão. Ela só serve para abrir: não fica guardada nem vai para a IA. */
+  function pedirSenha(a) {
+    const form = criar('form', 'anexo-senha');
+    const campo = criar('input');
+    campo.type = 'password';
+    campo.autocomplete = 'off';
+    campo.placeholder = 'Senha do PDF';
+    campo.setAttribute('aria-label', `Senha de ${a.arquivo.name || 'este PDF'}`);
+    const abrir = criar('button', 'botao pequeno', 'Abrir');
+    form.append(campo, abrir);
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (!campo.value) { campo.focus(); return; }
+      a.senha = campo.value;
+      form.remove();
+      a.estado = 'fila';
+      desenharAnexo(a);
+      subirFila();
+    });
+    a.info.append(form);
+    campo.focus();
   }
 
   function tirarAnexo(a, { manterPrevia = false } = {}) {
@@ -2386,6 +2411,7 @@
     if (!manterPrevia && a.url) { URL.revokeObjectURL(a.url); urls.delete(a.url); }
     elAnexos.hidden = !anexos.length;
     seOQueChegouSaiu();
+    if (a.midia === 'documento' && !elRecebido.hidden && elRecebido.dataset.sobre === 'documentos') sugerirPedidos();
   }
 
   function adicionarArquivos(lista) {
@@ -2394,11 +2420,11 @@
       // v0.101.0: na versão web, o navegador decide pelos bytes (o Safari abre HEIC; um arquivo sem tipo também tenta);
       // v0.102.0: o áudio e o vídeo também vão (o "servidor" do navegador diz o que o arquivo é e o prepara)
       const { tipo, midia: midiaDoTipo } = G.tipoDoArquivo(arquivo);
-      const midia = WEB ? (midiaDoTipo || 'imagem') : midiaDoTipo;
+      const midia = midiaDoTipo || (WEB ? 'imagem' : '');
       const a = { arquivo, tipo, midia, estado: 'fila', id: null, envio: null, progresso: 0 };
       if (!WEB && /^image\/hei[cf]$/.test(tipo)) { a.estado = 'erro'; a.erro = 'foto HEIC ainda não dá: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível"'; }
-      else if (!midia) { a.estado = 'erro'; a.erro = 'mande foto, vídeo ou áudio'; }
-      else if (!arquivo.size) { a.estado = 'erro'; a.erro = 'arquivo vazio'; }
+      else if (!midia) { a.estado = 'erro'; a.erro = 'não conheço este tipo: mande foto, vídeo, áudio, PDF, Word, planilha ou texto'; }
+      else if (!arquivo.size) { a.estado = 'erro'; a.erro = 'está vazio ou saiu do lugar: escolha de novo'; } // (o navegador diz 0 para o que sumiu)
       else if (arquivo.size > G.MAX_ENVIO) { a.estado = 'erro'; a.erro = `passa de ${G.tamanhoLegivel(G.MAX_ENVIO)}`; }
       a.li = criar('li', 'anexo');
       const previa = criar('div', 'anexo-previa');
@@ -2409,6 +2435,9 @@
         if (midia === 'video') { el.muted = true; el.playsInline = true; el.preload = 'metadata'; G.mostrarQuadro(el); } else el.alt = '';
         el.src = a.url;
         previa.append(el);
+      } else if (a.estado !== 'erro' && midia === 'documento') {
+        previa.classList.add('de-documento');
+        previa.append(D.svg('documento', document));
       } else {
         previa.append(criar('span', 'anexo-icone', midia === 'audio' ? '♪' : '!'));
         if (a.estado !== 'erro') { a.url = URL.createObjectURL(arquivo); urls.add(a.url); }
@@ -2417,6 +2446,7 @@
       const nome = criar('span', 'anexo-nome', arquivo.name || 'arquivo');
       nome.title = arquivo.name || '';
       a.nomeEl = nome;
+      a.info = info;
       a.previa = previa;
       a.estadoEl = criar('span', 'anexo-estado');
       a.barra = criar('progress', 'anexo-barra');
@@ -2439,30 +2469,39 @@
   async function subirFila() {
     if (subindo || !token) return;
     subindo = true;
+    let novos = false; // chegou um documento novo
+    const avisos = new Set(); // o que a pessoa precisa saber dos documentos desta leva (o de um não apaga o do outro)
     try {
       for (;;) {
         const a = anexos.find((x) => x.estado === 'fila');
         if (!a) break;
         a.estado = 'enviando';
         desenharAnexo(a);
-        a.envio = G.enviarArquivo(token, a.arquivo, a.tipo, { aoProgresso: (f) => { a.progresso = f; desenharAnexo(a); } });
+        a.envio = G.enviarArquivo(token, a.arquivo, a.tipo, { senha: a.senha, aoProgresso: (f) => { a.progresso = f; desenharAnexo(a); } });
+        a.senha = '';
         try {
           const r = await a.envio.promessa;
           a.id = r.id;
+          tirarAvisoDaBandeja(true);
           // v0.101.0: na versão web, a foto que fica é a que o navegador preparou (outro nome, outro tamanho): a prévia
           // passa a ser ela, a mesma que a IA vê
-          if (WEB) await usarAPreparada(a, r);
+          if (WEB || r.midia === 'documento') await usarAPreparada(a, r);
+          if (a.midia === 'documento' && a.aviso) { avisos.add(a.aviso); avisarNaBandeja([...avisos].join(' ')); }
           a.estado = 'pronto';
           anunciar(`${a.nome || a.arquivo.name} pronto para mandar${a.aviso ? ` (${a.aviso})` : ''}.`);
         } catch (e) {
           if (e.cancelado) continue;
-          a.estado = 'erro';
-          a.erro = e.message;
+          a.estado = e.senha ? 'senha' : 'erro';
+          a.erro = e.senha === 'errada' ? 'A senha não abriu.' : e.senha ? 'Tem senha:' : e.message;
         }
         a.envio = null;
-        if (anexos.includes(a)) desenharAnexo(a);
+        if (!anexos.includes(a)) continue;
+        desenharAnexo(a);
+        if (a.estado === 'senha') pedirSenha(a);
+        else if (a.midia === 'documento' && a.estado === 'pronto') novos = true;
       }
     } finally { subindo = false; }
+    if (novos) sugerirPedidos(); // (com a fila toda pronta: o pedido já fala de quantos são)
   }
 
   /**
@@ -2477,6 +2516,12 @@
       a.nomeEl.title = r.nome;
     }
     if (typeof r.tamanho === 'number' && r.tamanho > 0) a.tamanho = r.tamanho;
+    if (r.midia === 'documento') { // v0.116.0: o que ele é ("PDF, 12 páginas") e o que a pessoa precisa saber
+      a.midia = r.midia;
+      a.sobre = typeof r.sobre === 'string' ? r.sobre.slice(0, 80) : '';
+      a.aviso = typeof r.aviso === 'string' ? r.aviso.slice(0, 200) : '';
+      return;
+    }
     if (r.midia === 'imagem' || r.midia === 'audio' || r.midia === 'video') a.midia = r.midia;
     if (typeof r.segundos === 'number' && Number.isFinite(r.segundos) && r.segundos > 0) a.segundos = r.segundos;
     if (a.midia === 'audio') a.previa.replaceChildren(criar('span', 'anexo-icone', '♪'));
@@ -2502,7 +2547,69 @@
     } catch { /* fica a prévia do arquivo */ }
   }
 
-  elAnexar.addEventListener('click', () => elArquivo.click());
+  // v0.116.0: o clipe pergunta o que mandar: só com fotos e vídeos na escolha, o celular abre a galeria (e não a lista de arquivos)
+  const elMenuAnexar = $('menu-anexar');
+  const oQueMandar = [...elMenuAnexar.querySelectorAll('button')];
+  function escolherArquivo(aceita) { elArquivo.accept = aceita; elArquivo.click(); }
+  function alternarMenuAnexar(aberto, { foco = false } = {}) {
+    elMenuAnexar.hidden = !aberto;
+    elAnexar.setAttribute('aria-expanded', String(aberto));
+    if (aberto) { oQueMandar[0].focus(); trazerCamera().catch(() => { /* o toque em "Câmera" tenta de novo e diz */ }); } else if (foco) elAnexar.focus();
+  }
+  let trazendoCamera = null;
+  /** A tela da câmera (tirar-foto.js e a folha dela) só vem para quem abre o menu. */
+  function trazerCamera() {
+    const trazer = (tag, props) => new Promise((ok, falha) => {
+      const el = Object.assign(document.createElement(tag), props, { onload: ok, onerror: () => { el.remove(); falha(new Error('não carregou')); } });
+      document.head.append(el);
+    });
+    if (!trazendoCamera) {
+      trazendoCamera = Promise.all([trazer('link', { rel: 'stylesheet', href: '/tirar-foto.css' }), trazer('script', { src: '/tirar-foto.js' })])
+        .then(() => window.GeminiTirarFoto).catch((e) => { trazendoCamera = null; throw e; });
+    }
+    return trazendoCamera;
+  }
+  async function abrirCamera() {
+    if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} arquivos por mensagem.`); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { // este navegador não abre a câmera na página: a do aparelho
+      elArquivo.setAttribute('capture', 'environment');
+      escolherArquivo('image/*');
+      elArquivo.removeAttribute('capture');
+      return;
+    }
+    let camera;
+    try { camera = await trazerCamera(); } catch { avisarNaBandeja('A câmera não carregou: confira a internet e tente de novo.'); return; }
+    let tirou = 0;
+    camera.abrir({
+      cabem: () => MAX_ANEXOS - anexos.length,
+      aoUsar: (foto) => { tirou++; adicionarArquivos([foto]); },
+      escolher: () => escolherArquivo('image/*,video/*'),
+      aoFechar: () => {
+        if (!tirou) { elAnexar.focus(); return; }
+        elTexto.focus();
+        if (!elTexto.value.trim() && elRecebido.hidden) mostrarIdeias(deVarios(IDEIAS_DA_FOTO, tirou), 'foto', tirou > 1 ? 'O que você quer saber destas fotos?' : 'O que você quer saber desta foto?');
+      },
+    });
+  }
+  const MANDAR = Object.freeze({ camera: abrirCamera, fotos: () => escolherArquivo('image/*,video/*'), documento: () => escolherArquivo(Doc.ACEITA), audio: () => escolherArquivo('audio/*') });
+  elAnexar.addEventListener('click', () => alternarMenuAnexar(elMenuAnexar.hidden));
+  elMenuAnexar.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    alternarMenuAnexar(false, { foco: true });
+    MANDAR[b.dataset.oQue]();
+  });
+  elMenuAnexar.addEventListener('keydown', (ev) => {
+    const i = oQueMandar.indexOf(document.activeElement);
+    const n = oQueMandar.length;
+    const vai = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[ev.key];
+    if (vai !== undefined) { ev.preventDefault(); oQueMandar[(vai + n) % n].focus(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); alternarMenuAnexar(false, { foco: true }); }
+  });
+  // tocar fora, sair com o Tab ou o "voltar" do Android fecha
+  document.addEventListener('app-voltar', (ev) => { if (!elMenuAnexar.hidden) { ev.preventDefault(); alternarMenuAnexar(false, { foco: true }); } });
+  document.addEventListener('pointerdown', (ev) => { if (!elMenuAnexar.hidden && !elMenuAnexar.contains(ev.target) && !elAnexar.contains(ev.target)) alternarMenuAnexar(false); });
+  elMenuAnexar.addEventListener('focusout', (ev) => { if (ev.relatedTarget && !elMenuAnexar.contains(ev.relatedTarget) && ev.relatedTarget !== elAnexar) alternarMenuAnexar(false); });
   elArquivo.addEventListener('change', () => { adicionarArquivos(elArquivo.files); elArquivo.value = ''; });
   // colar uma foto (Ctrl+V) na caixa de mensagem
   elTexto.addEventListener('paste', (ev) => {
@@ -2538,6 +2645,11 @@
     audio: [['Transcrever', 'Transcreva este áudio, com a pontuação certa.'], ['Resumir', 'Resuma o que dizem neste áudio.'], ['Responder', 'Escreva uma resposta para o que dizem neste áudio.']],
     video: [['Resumir', 'Resuma o que acontece neste vídeo.'], ['Transcrever', 'Transcreva o que dizem neste vídeo.']],
   });
+  /** v0.116.0: a foto que a pessoa acabou de tirar no chat. */
+  const IDEIAS_DA_FOTO = Object.freeze([IDEIAS_DO_RECEBIDO.imagem[0], ['Ler o texto', 'Escreva o texto que aparece nesta foto.'], ['Resolver', 'Resolva o exercício desta foto e explique cada passo.'],
+    ['Traduzir', 'Traduza para o português o texto que aparece nesta foto.'], IDEIAS_DO_RECEBIDO.imagem[2]]);
+  /** Com mais de uma foto (ou vídeo, ou áudio), o pedido fala de todas. */
+  const deVarios = (ideias, quantos) => (quantos > 1 ? ideias.map(([nome, frase]) => [nome, frase.replace(/\b([nd]?)est([ae]) (foto|vídeo|áudio)/g, (_, de, g, oQue) => `${de}est${g === 'a' ? 'as' : 'es'} ${oQue}s`)]) : ideias);
   const elRecebido = $('recebido');
   const deFora = []; // as frases dos textos que chegaram enquanto esta página está aberta
   /** Esta mensagem leva um texto que veio de outro app? Uma frase dele basta: mexer no resto não o torna da pessoa. */
@@ -2597,9 +2709,10 @@
     } catch { avisarNaBandeja('Não consegui abrir o que veio do outro app. Compartilhe de novo.'); } finally { recebendo = false; }
   }
   /** A faixa com o que pedir: tocar só escreve o pedido no começo da caixa (outra ideia entra no lugar dele). */
-  function mostrarRecebido(tipo, { fora, cortado, daqui = false }) {
+  function mostrarIdeias(lista, desenho, texto, sobre = '') {
     let pedido = '';
-    const ideias = IDEIAS_DO_RECEBIDO[tipo].map(([nome, frase]) => {
+    elRecebido.dataset.sobre = sobre;
+    const ideias = lista.map(([nome, frase]) => {
       const b = criar('button', 'sugestao', nome);
       b.type = 'button';
       b.addEventListener('click', () => {
@@ -2615,11 +2728,23 @@
     $('recebido-ideias').replaceChildren(...ideias);
     const antes = elRecebido.querySelector('.ladrilho');
     if (antes) antes.remove();
-    elRecebido.prepend(D.ladrilho(!daqui ? 'receber' : tipo === 'voz' ? 'microfone' : 'camera', document));
+    elRecebido.prepend(D.ladrilho(desenho, document));
     elRecebido.hidden = false;
+    $('recebido-texto').textContent = texto;
+  }
+  /** v0.116.0: os documentos que a pessoa escolheu estão prontos, e ela ainda não escreveu nada. */
+  function sugerirPedidos() {
+    if (elTexto.value.trim() || (!elRecebido.hidden && elRecebido.dataset.sobre !== 'documentos')) return;
+    const nomes = anexos.filter((a) => a.midia === 'documento' && a.estado === 'pronto').map((a) => a.nome);
+    if (nomes.length) mostrarIdeias(Doc.ideias(nomes), 'documento', `O que você quer fazer com ${nomes.length > 1 ? 'estes documentos' : 'este documento'}?`, 'documentos');
+    else elRecebido.hidden = true;
+  }
+  function mostrarRecebido(tipo, { arquivos, fora, cortado, daqui = false }) {
     const veio = tipo === 'voz' ? 'O que vocês disseram por voz está na caixa. O que você quer fazer com isso?' : `${tipo === 'video' ? 'O vídeo' : 'A foto'} da câmera está aqui. O que você quer saber?`;
-    $('recebido-texto').textContent = [daqui ? veio : 'Chegou de outro app: confira antes de mandar.', cortado ? 'O texto era grande demais: veio só o começo.' : '',
+    const texto = [daqui ? veio : 'Chegou de outro app: confira antes de mandar.', cortado ? 'O texto era grande demais: veio só o começo.' : '',
       fora ? (fora === 1 ? 'Um arquivo ficou de fora: não abriu ou não coube.' : `${fora} arquivos ficaram de fora: não abriram ou não couberam.`) : ''].filter(Boolean).join(' ');
+    const ideias = tipo === 'documento' ? Doc.ideias(arquivos.map((a) => a.name)) : deVarios(IDEIAS_DO_RECEBIDO[tipo], arquivos.length);
+    mostrarIdeias(ideias, !daqui ? 'receber' : tipo === 'voz' ? 'microfone' : tipo === 'video' ? 'video' : 'foto', texto);
   }
   $('btn-recebido-fechar').addEventListener('click', () => { elRecebido.hidden = true; elTexto.focus(); });
   /** Apagou tudo o que chegou: a faixa que falava disso vai junto. */
@@ -2648,10 +2773,18 @@
   let listaLida = false;
   /** v0.113.0: com poucas conversas sobra espaço na gaveta: as funções já vêm abertas embaixo (quem abriu ou fechou por conta
    *  própria fica com a escolha dele). v0.115.0: só com a lista lida; a gaveta aberta antes disso achava que não havia nenhuma. */
+  let abriuSozinhoEm = -Infinity;
   function arrumarFuncoes() {
-    if (listaLida && !mexeuNasFuncoes && !elBusca.value.trim()) elFuncoes.open = conversasVistas.length <= POUCAS_CONVERSAS;
+    if (!listaLida || mexeuNasFuncoes || elBusca.value.trim()) return;
+    const abrir = conversasVistas.length <= POUCAS_CONVERSAS;
+    if (abrir && !elFuncoes.open) abriuSozinhoEm = performance.now();
+    elFuncoes.open = abrir;
   }
-  elFuncoes.querySelector('summary').addEventListener('click', () => { mexeuNasFuncoes = true; });
+  elFuncoes.querySelector('summary').addEventListener('click', (ev) => {
+    // v0.116.0: quem tocou em "Funções" bem na hora em que elas se abriram sozinhas queria abrir: esse toque não fecha
+    if (!mexeuNasFuncoes && elFuncoes.open && ev.timeStamp - abriuSozinhoEm < 400) ev.preventDefault();
+    mexeuNasFuncoes = true;
+  });
   // v0.115.0: um aberto por vez, senão os dois juntos tomam o lugar da lista de conversas numa tela baixa
   for (const [um, outro] of [[elFuncoes, elAjustes], [elAjustes, elFuncoes]]) um.addEventListener('toggle', () => { if (um.open) outro.open = false; });
 

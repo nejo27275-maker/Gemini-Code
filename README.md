@@ -3,7 +3,7 @@
 Um agente que conversa, programa, estuda, cria e cuida do aparelho com você. Roda no navegador, no celular (Termux) e no
 computador (Windows, Mac e Linux), com a sua chave do Gemini, que é grátis.
 
-**Versão atual: 0.115.0** · [o que mudou](CHANGELOG.md) · [abrir o site](https://gemini-code-omega-liard.vercel.app)
+**Versão atual: 0.116.0** · [o que mudou](CHANGELOG.md) · [abrir o site](https://gemini-code-omega-liard.vercel.app)
 
 ![O chat no computador: as conversas do lado, a resposta com lista, fração, fórmula, tabela e código](docs/img/chat-pc.png)
 
@@ -49,6 +49,7 @@ Na primeira vez a página pede a chave: pegue a sua, de graça, em <https://aist
 | | |
 | --- | --- |
 | **Conversar e programar** | Chat com arquivos, código, comandos, busca na internet com as fontes e outras IAs (Claude, GPT, DeepSeek e mais) |
+| **Ler** | PDF, Word, planilha, slides e livro: pergunte sobre eles no chat, no terminal ou a um aliado |
 | **Estudar** | Cartões, quiz, plano até a prova e tutor do 6º ao 9º ano |
 | **Criar** | Site, app, slides, documento, foto, vídeo, música e modelo 3D |
 | **Falar** | Modo voz, voz ao vivo com câmera, a sua própria voz |

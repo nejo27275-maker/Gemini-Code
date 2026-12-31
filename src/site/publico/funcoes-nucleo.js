@@ -31,7 +31,8 @@
       id: 'conversar', nome: 'Conversar', icone: '💬',
       sub: [
         { nome: 'Chat', funcoes: [
-          pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio ou vídeo', '/chat'),
+          pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio, vídeo ou documento', '/chat'),
+          pedido('Ler um documento', 'PDF, Word, planilha, slides ou livro: resumir, explicar, achar prazos e valores', 'Resuma o documento que eu vou mandar no clipe: '), // v0.116.0
           pedido('Pesquisar na internet', 'A resposta de hoje, com as fontes embaixo: preço, notícia, tempo, versão de um programa', 'Pesquise '),
           pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/', { caminhoWeb: '/voz' }),
           pagina('Voz ao vivo', 'Como numa ligação: a IA ouve, responde falando e vê a câmera ou a tela', '/aovivo'),
@@ -188,7 +189,7 @@
     __proto__: null,
     Conversar: 'conversa', 'Pesquisar na internet': 'lupa', 'Modo voz': 'esfera', 'Voz ao vivo': 'aovivo', 'Modo medicina': 'medicina', 'Modo cyber': 'escudo', 'Modo ciência': 'ciencia', 'Conversas guardadas': 'guardadas',
     Bichinho: 'bichinho', Aliados: 'aliados',
-    'Criar imagem': 'imagem', 'Editar foto': 'editarfoto', 'Ajustar foto sem IA': 'ajustes', Holograma: 'holograma',
+    'Ler um documento': 'documento', 'Criar imagem': 'imagem', 'Editar foto': 'editarfoto', 'Ajustar foto sem IA': 'ajustes', Holograma: 'holograma',
     Quadro: 'quadro', Formas: 'formas', Texto: 'texto', Caneta: 'caneta', Lápis: 'lapis', Pincel: 'pincel', 'Marca-texto': 'marcador', Borracha: 'borracha', 'Imagem no quadro': 'porimagem',
     Compor: 'musica', 'Copiar instrumento': 'onda', 'Ver uma música': 'teclas', 'Efeitos sonoros': 'efeitos', 'Música pela conversa': 'pedirmusica', 'Instrumental com IA': 'instrumental',
     'Criar modelo 3D': 'cubo', 'Vídeo com IA': 'video', 'Vídeo com as suas fotos': 'filme', 'Editor de vídeo e áudio': 'tesoura', 'Editar vídeo': 'tesoura', 'Minha voz': 'microfone', 'Boneco que imita você': 'mascara',

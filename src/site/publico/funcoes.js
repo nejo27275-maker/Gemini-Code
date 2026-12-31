@@ -21,7 +21,16 @@
   const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const { categorias, itens } = F.montar(document, versao, (desenho) => D.ladrilho(desenho, document));
   for (const it of itens) it.busca = semAcento(`${it.c.nome} ${it.s.nome} ${it.f.nome} ${it.f.descricao}`);
-  elCats.replaceChildren(...categorias); // (na versão web, a primeira categoria já veio pronta: webCommands.js)
+  // na versão web, a primeira categoria já veio pronta (webCommands.js): ela fica como está, e só as outras são trocadas
+  const pronta = elCats.firstElementChild;
+  if (pronta && pronta.isEqualNode(categorias[0])) {
+    const partes = (det) => [...det.querySelectorAll('li, section')];
+    const daqui = partes(categorias[0]);
+    const naPagina = partes(pronta);
+    for (const it of itens) for (const k of ['li', 'sub']) if (daqui.includes(it[k])) it[k] = naPagina[daqui.indexOf(it[k])];
+    while (elCats.children.length > 1) elCats.lastElementChild.remove();
+    elCats.append(...categorias.slice(1));
+  } else elCats.replaceChildren(...categorias);
   elTudo.addEventListener('click', () => {
     const abrir = elTudo.getAttribute('aria-pressed') !== 'true';
     for (const det of elCats.querySelectorAll('details')) det.open = abrir;

@@ -46,7 +46,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   // v0.99.0: o modo voz (o /voz da versão web) e o modo até terminar também rodam aqui;
   // v0.101.0: a Bíblia (o arquivo que a pessoa escolhe) e o clipe das fotos também (v0.102.0: e dos áudios e vídeos)
   for (const id of ['btn-criar-site', 'btn-chave-web', 'btn-ajustes-web', 'btn-modo-voz', 'btn-ate', 'btn-biblia', 'btn-anexar']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
-  assert.equal(await js(nav, 'document.getElementById("arquivo").accept'), 'image/*,audio/*,video/*', 'na versão web o clipe escolhe fotos, áudios e vídeos');
+  assert.ok((await js(nav, 'document.getElementById("arquivo").accept')).startsWith('image/*,video/*,audio/*,.pdf,'), 'na versão web o clipe escolhe fotos, áudios, vídeos e (v0.116.0) documentos');
   assert.equal(await js(nav, 'document.getElementById("btn-modo-voz").getAttribute("href")'), '/voz');
   assert.equal(await js(nav, 'document.getElementById("btn-chave-web").getAttribute("href")'), '/web#chave');
 
@@ -1663,7 +1663,7 @@ test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe
   const [emCima, embaixo] = await cores(foto1, [[50, 30], [50, 250]]);
   assert.ok(vermelho(emCima), `em cima: ${emCima}`);
   assert.ok(azul(embaixo), `embaixo: ${embaixo}`);
-  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /A pessoa pode mandar fotos, áudios e vídeos pelo clipe/);
+  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /A pessoa pode mandar fotos, áudios, vídeos e documentos pelo clipe/);
   assert.deepEqual(await bandeja(), [], 'a bandeja esvazia');
   // na tela: a foto na sua fala (a prévia da bandeja), e a resposta
   assert.deepEqual(await js(nav, '[...document.querySelectorAll(".msg-voce figure.midia-imagem .midia-nome")].map((n) => n.textContent)'), ['IMG_0001.jpg']);
@@ -1761,7 +1761,8 @@ test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe
   const mandarArquivo = (bytes, nome) => js(nav, `GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array(${JSON.stringify([...bytes])})], ${JSON.stringify(nome)}), tipo: "image/jpeg" }).then(async (r) => [r.status, (await r.json()).erro])`);
   const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic\0\0\0\0mif1heic', 'latin1'), Buffer.alloc(120, 3)]);
   const ESTRAGADA = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0, 0x43]), Buffer.alloc(200, 0x5a)]);
-  assert.deepEqual(await mandarArquivo(Buffer.from('olá, isto é um texto e não uma foto'), 'nota.jpg'), [415, 'isso não é uma foto, um áudio nem um vídeo que eu conheça: mande uma foto (JPEG, PNG, WebP, GIF, BMP, HEIC ou AVIF), um áudio (MP3, M4A, OGG, WAV ou FLAC) ou um vídeo (MP4, WebM ou MOV)']);
+  assert.deepEqual(await mandarArquivo(Buffer.from('olá, isto é um texto e não uma foto'), 'nota.jpg'), [415, 'o conteúdo deste arquivo não é o que o nome diz: veja se ele abre aí e mande de novo']);
+  assert.match(await js(nav, 'GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array([1, 2, 0, 3, 0, 9])], "coisa.bin"), tipo: "" }).then(async (r) => `${r.status} ${(await r.json()).erro}`)'), /^415 não conheço este tipo de arquivo: mande uma foto \(.* ou um documento \(PDF/);
   assert.deepEqual(await mandarArquivo(HEIC, 'IMG_0002.HEIC'), [415, 'este navegador não abre fotos HEIC (o formato do iPhone): mande pelo Safari, ou no iPhone use Ajustes > Câmera > Formatos > "Mais Compatível"']);
   assert.deepEqual(await mandarArquivo(ESTRAGADA, 'estragada.jpg'), [415, 'o navegador não conseguiu abrir essa foto (ela pode estar estragada)']);
   assert.deepEqual(await mandarArquivo(Buffer.alloc(0), 'vazia.jpg'), [400, 'o arquivo está vazio']);
@@ -1990,8 +1991,7 @@ test('Gemini Code Web no navegador (v0.102.0): áudios no chat — o navegador a
   await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos por fala
   await ir(nav, `${base}/`);
   await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
-  assert.equal(await js(nav, 'document.getElementById("arquivo").accept'), 'image/*,audio/*,video/*');
-  assert.equal(await js(nav, 'document.getElementById("btn-anexar").getAttribute("aria-label")'), 'Mandar foto, áudio ou vídeo');
+  assert.equal(await js(nav, 'document.getElementById("btn-anexar").getAttribute("aria-label")'), 'Mandar foto, vídeo, áudio ou documento');
 
   const escolher = (...arquivos) => escolherArquivos(nav, '#arquivo', ...arquivos);
   const bandeja = () => js(nav, '[...document.querySelectorAll("#anexos .anexo")].map((li) => ({ estado: li.dataset.estado, nome: li.querySelector(".anexo-nome").textContent, texto: li.querySelector(".anexo-estado").textContent, icone: (li.querySelector(".anexo-icone") || {}).textContent || "" }))');
@@ -2023,7 +2023,7 @@ test('Gemini Code Web no navegador (v0.102.0): áudios no chat — o navegador a
   const voz = partes[1].inlineData;
   const bytesVoz = conferirOgg(voz, { segundos: 6, hz: 440 });
   assert.ok(bytesVoz.length < 40000, `Opus de 32 kbps: ${bytesVoz.length} bytes`);
-  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /fotos, áudios e vídeos pelo clipe: você vê cada foto e ouve cada áudio/);
+  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /fotos, áudios, vídeos e documentos pelo clipe: você vê cada foto e ouve cada áudio/);
   assert.deepEqual(await bandeja(), []);
   // na tela: o player na sua fala, com o mesmo som que a IA ouviu
   assert.deepEqual(await js(nav, '[...document.querySelectorAll(".msg-voce figure.midia-audio .midia-nome")].map((n) => n.textContent)'), ['voz.ogg']);
@@ -2459,6 +2459,55 @@ test('Gemini Code Web no navegador (v0.102.0): vídeos no chat — o navegador t
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   assert.equal(await js(nav, 'document.querySelector("#lista-conversas .item-conversa .abrir-conversa").title'), 'Vídeo enviado');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+/** Um WebM com lixo no lugar dos quadros entre `de` e `ate` segundos (a estrutura do arquivo fica inteira). Devolve quantos trocou. */
+function estragarTrecho(arquivo, saida, de, ate) {
+  const b = Buffer.from(fs.readFileSync(arquivo));
+  const vint = (p) => { let m = 0x80; let n = 1; while (n < 8 && !(b[p] & m)) { m >>= 1; n += 1; } let v = b[p] & (m - 1); for (let i = 1; i < n; i++) v = v * 256 + b[p + i]; return [v, n]; };
+  let inicio = 0;
+  let quantos = 0;
+  for (let p = 0; p < b.length;) {
+    let n = 1;
+    while (n < 4 && !(b[p] & (0x80 >> (n - 1)))) n += 1;
+    const id = b.subarray(p, p + n).toString('hex');
+    const [tamanho, k] = vint(p + n);
+    const dado = p + n + k;
+    if (id === '18538067' || id === '1f43b675') { p = dado; continue; } // Segment e Cluster: entra neles
+    if (id === 'e7') inicio = b.readUIntBE(dado, tamanho); // o tempo do Cluster
+    if (id === 'a3') { // SimpleBlock: a faixa, o tempo dele (2 bytes) e 1 byte de marcas antes do quadro
+      const [, faixa] = vint(dado);
+      const t = inicio + b.readInt16BE(dado + faixa);
+      if (t >= de * 1000 && t < ate * 1000) { b.fill(0xff, dado + faixa + 3, dado + tamanho); quantos += 1; }
+    }
+    p = dado + tamanho;
+  }
+  fs.writeFileSync(saida, b);
+  return quantos;
+}
+
+test('Gemini Code Web no navegador (v0.116.0): um vídeo com um pedaço estragado — os quadros bons de antes e de depois vão, sem esperar por um vídeo de que o navegador já desistiu; todo estragado, o motivo vem na hora', { skip: pular || semFfmpeg, timeout: 180000 }, async (t) => {
+  const ARQ = { bom: path.join(HOME, 'passeio-bom.webm'), pedaco: path.join(HOME, 'passeio.webm'), todo: path.join(HOME, 'perdido.webm') };
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=10:d=8', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '150k', '-g', '10', '-keyint_min', '10', ARQ.bom);
+  assert.equal(estragarTrecho(ARQ.bom, ARQ.pedaco, 3, 5), 20);
+  assert.equal(estragarTrecho(ARQ.bom, ARQ.todo, 0, 9), 80);
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const antes = Date.now();
+  await escolherArquivos(nav, '#arquivo', ARQ.todo, ARQ.pedaco);
+  await esperar(nav, '[...document.querySelectorAll("#anexos .anexo")].map((li) => li.dataset.estado).join() === "erro,pronto"', 9000);
+  assert.ok(Date.now() - antes < 9000, `${Date.now() - antes} ms: menos do que o prazo de um quadro só`);
+  assert.match(await js(nav, 'document.querySelector("#anexos .anexo-estado").textContent'), /^o navegador não conseguiu abrir esse vídeo/);
+  await js(nav, 'document.querySelector("#anexos .anexo-tirar").click()');
+  await fila(nav, { sse: ['Um passeio.'] });
+  await enviar(nav, 'O que é isto?');
+  const [pedido] = (await streams(nav)).slice(-1);
+  assert.deepEqual(pedido.corpo.contents.at(-1).parts.filter((p) => /^\[quadro em /.test(p.text || '')).map((p) => /^\[quadro em (.+)\]$/.exec(p.text)[1]),
+    ['0,5 s', '1,5 s', '2,5 s', '5,5 s', '6,5 s', '7,5 s'], 'o pedaço estragado (de 3 a 5 s) fica de fora, o resto vai');
 });
 
 test('versão web: a escrita e a resposta (v0.107.0) — a conexão abre ao escrever (sem chave nem texto), corrigir e desfazer, o tempo com os tokens, os botões de seguir e o tamanho (o mesmo dos Ajustes)', { skip: pular, timeout: 180000 }, async (t) => {

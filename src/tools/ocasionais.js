@@ -9,13 +9,14 @@
 'use strict';
 
 const { separarBusca } = require('../site/publico/conversas-nucleo');
+const { MARCA: MARCA_DOCUMENTO } = require('../site/publico/documento-nucleo');
 
 const OCASIONAIS = Object.freeze(['imagem', 'adb', 'browser', 'print_site', 'pedir_segredo', 'run_workflow']);
 const NOME = 'mais_ferramentas';
 
 // Na dúvida, liga: uma ferramenta a mais custa pouco; uma que falta custa um passo.
 const PELO_ASSUNTO = Object.freeze({
-  imagem: /(?:imagens?|\bfotos?\b|fotografi|desenh|ilustra|\blogo|logomarca|[íi]cones?\b|avatar|banner|cartaz|p[ôo]ster|wallpaper|papel de parede|figurinha|sticker|selfie|holograma|\.(?:png|jpe?g|webp|gif|bmp|heic)\b|\b(?:png|jpe?g|webp)\b)/iu,
+  imagem: /(?:image(?:m|ns)|\bfotos?\b|fotografi|desenh|ilustra|\blogo|logomarca|[íi]cones?\b|avatar|banner|cartaz|p[ôo]ster|wallpaper|papel de parede|figurinha|sticker|selfie|holograma|\.(?:png|jpe?g|webp|gif|bmp|heic)\b|\b(?:png|jpe?g|webp)\b)/iu,
   adb: /(?:\badb\b|android|celular|telefone|smartphone|tablet|aparelho|\btvs?\b|televis|chromecast|fire ?stick|aplicativo|\bapps?\b|\bapks?\b|whats ?app|logcat|na tela|controle remoto|abr(?:e|a|ir) (?:o|a) (?!arquivo|pasta|c[óo]digo|projeto))/iu,
   browser: /(?:https?:\/\/|www\.|\.com\b|\bsites?\b|p[áa]ginas?\b|navegador|browser|chrome|firefox|\burl\b|\blinks?\b|internet|\bweb\b|google|online|formul[áa]rio|localhost|pesquis)/iu,
   print_site: /(?:\bsites?\b|p[áa]ginas?\b|\bhtml\b|\.html?\b|\bcss\b|\bprints?\b|screenshot|captura|layout|landing|front-?end|react|\bvue\b|svelte|next\.?js|\bvite\b|responsiv|interface|visual|design|bot[ãa]o|bot[õo]es|\bmenu\b|\btelas?\b)/iu,
@@ -57,7 +58,7 @@ function ligadas(historico, { imagens = false } = {}) {
       if (!p || typeof p !== 'object') continue;
       if (p.inlineData) s.add('imagem');
       if (typeof p.text === 'string' && m.role === 'user') {
-        const t = separarBusca(p.text).fala.slice(0, MAX_TEXTO); // (o que a busca na internet trouxe não é assunto da pessoa)
+        const t = separarBusca(p.text).fala.split(MARCA_DOCUMENTO)[0].slice(0, MAX_TEXTO); // (o que a busca na internet trouxe, ou um documento, não é assunto da pessoa)
         for (const n of OCASIONAIS) if (!s.has(n) && PELO_ASSUNTO[n].test(t)) s.add(n);
       }
       const c = p.functionCall;
@@ -66,6 +67,7 @@ function ligadas(historico, { imagens = false } = {}) {
       // uma página que a IA acabou de criar: o print é como ela confere
       if (c && typeof c.args?.path === 'string' && /\.(?:html?|css|jsx|tsx|vue|svelte)$/i.test(c.args.path)) s.add('print_site');
       const r = p.functionResponse && p.functionResponse.response && p.functionResponse.response.result;
+      if (typeof r === 'string' && /a ferramenta imagem, ação "descrever"/.test(r)) s.add('imagem'); // um PDF escaneado (src/documentosNoDisco.js)
       if (typeof r === 'string' && /\[chaves\][^\n]{0,400}pedir_segredo/.test(r)) s.add('pedir_segredo'); // a nota do src/tools/index.js
     }
   }

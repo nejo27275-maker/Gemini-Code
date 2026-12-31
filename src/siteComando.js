@@ -240,6 +240,10 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       // v0.100.0: `modelo` — o modelo próprio dele, se tiver (o chat do site diz que a escolha da IA não vale para ele)
       return { nome: agente.name, conversar: site.conversarComAgente({ aliado: { store, agente } }), sugestoes: agente.starters, modelo: agente.model || '' };
     },
+    // v0.116.0: ele tem o read_file? (sem ele, as partes de um documento comprido vão de novo a cada pergunta)
+    leArquivos: (nome) => {
+      try { const agente = store.carregar(nome); return !agente || agente.tools === null || agente.tools.includes('read_file'); } catch { return true; }
+    },
     // v0.100.0: o modelo dele AGORA. Cada mensagem relê o aliado (personalAgents.prepararTurno), então um "aliados editar
     // NOME --modelo ..." com o site aberto vale na hora; removido ou estragado, null (a conversa segue com a versão aberta)
     modeloDe: (nome) => {

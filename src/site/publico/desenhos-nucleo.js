@@ -29,6 +29,7 @@
     aliados: `${c(9, 8.5, 3.5)}M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 5.4a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.1.8 3.5 2.9 3.5 5.4`,
     // criar
     imagem: `${q(3.5, 4.5, 17, 15, 3)}${c(9, 10, 1.6)}M4.5 17l4.6-4.2 3.4 3 3-2.8 4 3.6`,
+    foto: `M5.2 6.5h2.3L9 4.5h6l1.5 2h2.3A2.2 2.2 0 0 1 21 8.7v8.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.3V8.7a2.2 2.2 0 0 1 2.2-2.2z${c(12, 13, 3.6)}`,
     editarfoto: 'M20.5 11V7.5a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H11M4.5 16.6l4-3.6 2.6 2.3M13.8 20.6l.5-2.7 4.7-4.7 2.2 2.2-4.7 4.7z',
     ajustes: `M4 7h8M17 7h3M4 12h3M12 12h8M4 17h9M18 17h2${c(14.5, 7, 2)}${c(9.5, 12, 2)}${c(15.5, 17, 2)}`,
     holograma: 'M12 3.5 21 19H3zM12 3.5V13M3 19l9-6 9 6',
@@ -136,7 +137,7 @@
   const FERRAMENTAS = Object.freeze(Object.assign(Object.create(null), {
     read_file: ['documento', 'Ler arquivo'], write_file: ['lapis', 'Escrever arquivo'], edit_file: ['lapis', 'Editar arquivo'], edit_files: ['lapis', 'Editar arquivos'],
     list_dir: ['pastabaixar', 'Ver a pasta'], glob_files: ['lupachave', 'Procurar arquivos'], search_files: ['lupachave', 'Procurar nos arquivos'],
-    pesquisar: ['lupa', 'Pesquisar na internet'], web_fetch: ['site', 'Abrir uma página'], browser: ['site', 'Navegador'], print_site: ['camera', 'Print da página'],
+    ler_documento: ['documento', 'Ler o documento'], pesquisar: ['lupa', 'Pesquisar na internet'], web_fetch: ['site', 'Abrir uma página'], browser: ['site', 'Navegador'], print_site: ['camera', 'Print da página'],
     run_shell: ['terminal', 'Rodar um comando'], shell_status: ['terminal', 'Ver o comando'], run_checks: ['conferido', 'Testar o projeto'], run_workflow: ['fluxo', 'Rodar um fluxo'],
     todo_write: ['lista', 'Lista de tarefas'], delegate_task: ['aliados', 'Pedir a um ajudante'], read_skill: ['livro', 'Consultar um guia'], mais_ferramentas: ['grade', 'Mais ferramentas'],
     pedir_segredo: ['chave', 'Pedir uma chave'], adb: ['tv', 'Celular ou TV'], imagem: ['imagem', 'Imagem'], criar_imagem: ['imagem', 'Criar imagem'],

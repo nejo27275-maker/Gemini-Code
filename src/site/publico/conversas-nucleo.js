@@ -45,6 +45,8 @@
   // texto de terceiros, e não aparece como se ela tivesse escrito
   const MARCA_BUSCA = '\n\n[PESQUISA NA INTERNET: ';
   const FIM_BUSCA = '[fim da pesquisa]';
+  // v0.116.0: no site do aparelho, o documento que a pessoa mandou vai no mesmo texto, depois da fala (a MARCA do documento-nucleo.js)
+  const MARCA_DOCUMENTO = '\n\n[DOCUMENTO: ';
   /** @returns {{ fala: string, busca: string }} */
   function separarBusca(texto) {
     const t = comoTexto(texto);
@@ -60,7 +62,7 @@
     for (const m of historico) {
       if (m.role !== 'user' || m.parts.some((p) => p && p.functionResponse)) continue;
       // v0.74.0: só o que a pessoa escreveu (o pedido melhorado que foi junto para a IA fica de fora)
-      const t = Mel.separar(separarBusca(m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ')).fala).original;
+      const t = Mel.separar(separarBusca(m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ')).fala.split(MARCA_DOCUMENTO)[0]).original;
       if (t.trim() && !t.startsWith('[')) out.push(t);
     }
     return out;
@@ -333,7 +335,7 @@
   }
 
   // v0.101.0: o que a pessoa mandou junto, no Markdown de exportar ("(foto: nome.jpg)")
-  const ROTULO_DA_MIDIA = Object.freeze(Object.assign(Object.create(null), { imagem: 'foto', video: 'vídeo', audio: 'áudio' }));
+  const ROTULO_DA_MIDIA = Object.freeze(Object.assign(Object.create(null), { imagem: 'foto', video: 'vídeo', audio: 'áudio', documento: 'documento' }));
 
   /** A conversa em Markdown (para exportar): as falas, sem resultados de ferramentas nem contexto interno. */
   function paraMarkdown(conversa, mensagens) {

@@ -163,6 +163,16 @@ const abertas = (nav) => js(nav, '__cameras.filter((c) => c.fluxo && c.fluxo.get
 const naTela = (nav) => js(nav, '(() => { const p = document.getElementById("previa"); return [p.hidden, p.classList.contains("espelho"), p.classList.contains("virando")]; })()');
 /** Espera a câmera pedida abrir de vez (a da frente aparece como num espelho). */
 const vendo = (nav, lente) => esperar(nav, `(() => { const l = __cameras.filter((c) => c.fluxo && c.fluxo.getVideoTracks()[0].readyState === "live").map((c) => c.lente); const p = document.getElementById("previa"); return l.length === 1 && l[0] === ${JSON.stringify(lente)} && !p.hidden && !p.classList.contains("virando") && !document.getElementById("btn-camera").disabled; })()`);
+const QUADROS = 'window.__ws.at(-1).enviados.map((e) => e.realtimeInput && e.realtimeInput.video).filter(Boolean)';
+/** O último quadro que foi para a IA: o tamanho e que cor há na esquerda (a faixa vermelha da câmera falsa) e no meio. */
+const ultimoQuadro = (nav) => js(nav, `(async () => {
+  const i = new Image(); i.src = 'data:image/jpeg;base64,' + ${QUADROS}.at(-1).data; await i.decode();
+  const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+  const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+  const cor = (x) => { const [r, v, a] = g.getImageData(Math.round(i.width * x), Math.round(i.height * 0.2), 1, 1).data; return r > 170 && v < 70 ? 'vermelho' : v > r + 30 ? 'verde' : r > v + 20 && v > a ? 'marrom' : [r, v, a].join(); };
+  return [i.width, i.height, cor(0.04), cor(0.6)];
+})()`);
+const chegar = (nav, quantos) => js(nav, `(async () => { const antes = ${QUADROS}.length; const fim = Date.now() + 20000; while (${QUADROS}.length < antes + ${quantos} && Date.now() < fim) await new Promise((ok) => setTimeout(ok, 100)); return ${QUADROS}.length - antes >= ${quantos}; })()`);
 /** Um toque (ou dois) com o dedo no meio da imagem. */
 async function dedo(nav, vezes, espera = 60) {
   const p = await js(nav, '(() => { const b = document.getElementById("previa").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
@@ -177,18 +187,28 @@ test('a câmera: vira de um lado para o outro (a da frente como espelho), um seg
   const { nav } = await pagina(t);
   await ligar(nav);
   assert.equal(await js(nav, 'document.getElementById("btn-gravar").hidden && document.getElementById("btn-virar").hidden'), true);
+  await js(nav, `{ window.__oficinas = []; const W = window.Worker; window.Worker = class extends W { constructor(u) { super(u); this.eu = { u, aberta: true }; __oficinas.push(this.eu); } terminate() { this.eu.aberta = false; super.terminate(); } }; }`);
   await js(nav, 'window.__demoraDaCamera = 300; document.getElementById("btn-camera").click(); document.getElementById("btn-camera").click(); document.getElementById("btn-tela").click()');
+  assert.equal(await status(nav), 'Abrindo a câmera…');
   await esperar(nav, '!document.getElementById("btn-virar").hidden');
   await js(nav, 'new Promise((ok) => setTimeout(ok, 400))');
   assert.equal(await js(nav, '__cameras.length'), 1, 'enquanto a primeira abre, os outros toques esperam');
   assert.deepEqual(await js(nav, '[__cameras[0].facingMode, document.getElementById("previa").classList.contains("espelho"), document.getElementById("btn-gravar").hidden]'), ['environment', false, false]);
   assert.equal(await js(nav, 'document.getElementById("btn-virar").textContent.trim()'), 'Virar a câmera', 'o nome está escrito (o "a câmera", só para quem ouve a tela)');
+  // com a página ocupada o tempo todo (a esfera, o som), a IA continua vendo um quadro por segundo: ele é feito fora da página
+  const chegaram = await js(nav, `(async () => { const antes = ${QUADROS}.length; const fim = performance.now() + 4200; await new Promise((ok) => { (function gastar() { const t = performance.now(); while (performance.now() - t < 15); if (t < fim) requestAnimationFrame(gastar); else ok(); })(); }); return [${QUADROS}.length - antes, ${QUADROS}.every((q) => q.mimeType === 'image/jpeg' && q.data.startsWith('/9j/'))]; })()`);
+  assert.ok(chegaram[0] >= 3 && chegaram[1], JSON.stringify(chegaram));
+  assert.deepEqual(await js(nav, '__oficinas'), [{ u: '/aovivo-quadro.js', aberta: true }]);
+  assert.deepEqual(await ultimoQuadro(nav), [360, 640, 'vermelho', 'verde']);
   // enquanto vira, a imagem continua na cena, e o botão espera
   await clicar(nav, 'btn-virar');
+  assert.equal(await status(nav), 'Virando a câmera…');
   assert.deepEqual([await naTela(nav), await js(nav, 'document.getElementById("btn-virar").disabled'), await abertas(nav)], [[false, false, true], true, []], 'a primeira fecha antes: o celular só abre uma por vez');
   await vendo(nav, 'frente');
   assert.deepEqual([await naTela(nav), await status(nav)], [[false, true, false], 'Agora a IA vê a câmera da frente.']);
   assert.deepEqual(await js(nav, '__cameras[1].facingMode'), { exact: 'user' });
+  assert.equal(await chegar(nav, 1), true);
+  assert.deepEqual(await ultimoQuadro(nav), [360, 640, 'vermelho', 'marrom'], 'a da frente é um espelho só na tela: a IA recebe do lado certo');
   // a de trás não abre (outro app usando): volta para a que estava, e diz
   await js(nav, 'window.__demoraDaCamera = 0; window.__quebradas = ["tras"]; document.getElementById("btn-virar").click()');
   await esperar(nav, '/continua a mesma/.test(document.getElementById("status").textContent)');
@@ -204,12 +224,23 @@ test('a câmera: vira de um lado para o outro (a da frente como espelho), um seg
   await clicar(nav, 'btn-parar');
   await esperar(nav, '/^gemini-code-live-/.test(window.__baixado || "")');
   assert.deepEqual(await abertas(nav), []);
+  assert.deepEqual(await js(nav, '[__oficinas.length, __oficinas.some((o) => o.aberta)]'), [3, false], 'cada câmera teve quem fizesse os quadros dela, e ele saiu junto');
   assert.equal(await js(nav, 'document.getElementById("previa").hidden && !document.getElementById("ligacao").classList.contains("com-video")'), true);
   // a pessoa negou: diz, e a conversa continua
   await ligar(nav);
   await js(nav, 'window.__negar = "camera"; document.getElementById("btn-camera").click()');
   await esperar(nav, '/Não deu para usar a câmera/.test(document.getElementById("status").textContent)');
   assert.equal(await vez(nav), 'Pode falar');
+  // um navegador sem o VideoFrame, e um em que nada sai de fora da página: a IA vê a mesma coisa
+  const deOutroJeito = async (falta) => {
+    await js(nav, `window.__negar = ''; ${falta}; document.getElementById('btn-camera').click()`);
+    assert.equal(await chegar(nav, 2), true, falta);
+    assert.deepEqual(await ultimoQuadro(nav), [360, 640, 'vermelho', 'marrom'], falta);
+  };
+  await deOutroJeito('window.VideoFrame = undefined');
+  assert.equal(await js(nav, '__oficinas.length'), 5, 'a primeira que não deu fechou, e a segunda continua');
+  await clicar(nav, 'btn-camera');
+  await deOutroJeito('window.Worker = class { postMessage() { setTimeout(() => this.onerror(new Event("error")), 10); } terminate() {} }');
   await semErros(nav);
 });
 

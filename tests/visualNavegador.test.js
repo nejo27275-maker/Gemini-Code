@@ -162,6 +162,7 @@ test('chat: com poucas conversas as Funções já vêm abertas na gaveta; quem f
   await clicar(js, '#btn-conversas');
   await ses.esperar('document.getElementById("btn-conversas").getAttribute("aria-expanded") === "true"');
   await ses.esperar('document.getElementById("menu-funcoes").open'); // quando a lista de conversas chega
+  await new Promise((r) => { setTimeout(r, 450); }); // (quem fecha viu que elas abriram: um toque já a caminho não fecha)
   await clicar(js, '#menu-funcoes summary');
   assert.equal(await aberta(), false);
   await ses.tecla('Escape');
@@ -193,7 +194,9 @@ test('a gaveta (v0.115.0): Funções e Ajustes, um aberto por vez; nenhum nome q
     await ir('/chat');
     if (l <= 900) { await clicar(js, '#btn-conversas'); await ses.esperar('document.getElementById("btn-conversas").getAttribute("aria-expanded") === "true"'); }
     for (const menu of ['menu-funcoes', 'menu-ajustes']) {
-      if (!(await js(`document.getElementById("${menu}").open`))) await clicar(js, `#${menu} summary`);
+      // na gaveta do celular, sem conversas guardadas, as Funções se abrem sozinhas quando a lista chega; o resto, com o toque
+      if (menu === 'menu-funcoes' && l <= 900) await ses.esperar('document.getElementById("menu-funcoes").open');
+      else await clicar(js, `#${menu} summary`);
       assert.deepEqual(await abertos(), menu === 'menu-funcoes' ? [true, false] : [false, true], `${l}: abrir um fecha o outro`);
       const g = await naPagina(js, gaveta);
       assert.deepEqual([g.quebrados, g.largura], [[], false], `${menu} com ${l} px`);
@@ -243,6 +246,19 @@ test('a gaveta aberta antes de a lista de conversas chegar espera por ela para a
     await js(`window.__lista(${quantas})`);
     await ses.esperar(`document.querySelectorAll("#lista-conversas .item-conversa").length === ${quantas} && document.getElementById("menu-funcoes").open === ${abre}`);
   }
+  // v0.116.0: quem toca em "Funções" bem quando elas se abrem sozinhas queria abrir: elas ficam. Os toques seguintes abrem e fecham
+  await ir('/chat');
+  await ses.esperar('typeof window.__lista === "function"');
+  await clicar(js, '#btn-conversas');
+  const depois = await js(`(async () => {
+    const menu = document.getElementById('menu-funcoes');
+    window.__lista(0);
+    while (!menu.open) await new Promise((r) => setTimeout(r, 0));
+    const estados = [];
+    for (let i = 0; i < 3; i++) { menu.querySelector('summary').click(); estados.push(menu.open); }
+    return estados;
+  })()`);
+  assert.deepEqual(depois, [true, false, true]);
 });
 
 /** Onde está cada parte da capa e das colunas. */

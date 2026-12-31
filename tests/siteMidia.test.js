@@ -105,7 +105,7 @@ test('envio: sem chave 401 (antes de ler o arquivo); outro site 403; Host falso 
   assert.match(json(heic).erro, /HEIC.*Mais Compatível/);
   const disfarce = await enviar(s.porta, Buffer.from('<html><script>alert(1)</script></html>'), { tipo: 'image/png' });
   assert.equal(disfarce.status, 415, 'conteúdo que não é do tipo informado');
-  assert.match(json(disfarce).erro, /não é do tipo informado/);
+  assert.match(json(disfarce).erro, /^o conteúdo deste arquivo não é o que o nome diz/);
   assert.equal((await enviar(s.porta, Buffer.alloc(0))).status, 400, 'vazio');
   assert.deepEqual(sobras(s.recebida), [], 'nada sobrou pela metade');
   assert.deepEqual(fs.existsSync(s.recebida) ? fs.readdirSync(s.recebida) : [], fs.existsSync(s.recebida) ? ['.gitignore'] : [], 'nenhum arquivo recusado ficou');

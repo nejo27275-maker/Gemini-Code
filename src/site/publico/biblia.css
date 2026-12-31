@@ -113,7 +113,7 @@ a.link:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; bo
 .texto { font-family: Georgia, "Noto Serif", "Times New Roman", serif; font-size: var(--letra); line-height: 1.7; }
 /* v0.101.0: o versículo é um alvo de toque de pelo menos 24 px de altura em qualquer tamanho de letra (14 a 34 px): o
    preenchimento de um elemento em linha aumenta o alvo sem afastar as linhas */
-.verso { display: inline; cursor: pointer; border-radius: 4px; padding: max(2px, calc(12.5px - 0.55em)) 0; -webkit-tap-highlight-color: transparent; }
+.verso { display: inline; cursor: pointer; border-radius: 4px; padding: max(2px, calc(12.5px - 0.55em)) 0; }
 .verso sup { font-family: system-ui, sans-serif; font-size: 0.6em; font-weight: 700; color: var(--acento); margin: 0 3px 0 6px; vertical-align: super; line-height: 0; }
 .verso.marcado { background: var(--marca); }
 .verso.lendo { background: var(--lendo); }

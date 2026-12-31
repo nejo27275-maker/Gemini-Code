@@ -85,7 +85,7 @@ test('v0.115.0: a página da voz tem a versão escura de toda cor comum (o que e
 test('sistema visual: os desenhos escritos nas páginas são os do desenhos-nucleo.js, e toda capa tem o desenho, o título e o texto', () => {
   const D = require('../src/site/publico/desenhos-nucleo');
   const nossos = new Set(Object.values(D.DESENHOS));
-  const RE = /<(?:span class="ladrilho" aria-hidden="true"|h[23][^>]*class="com-desenho[^"]*"[^>]*|button class="ideia"[^>]*)><svg viewBox="0 0 24 24"(?: aria-hidden="true")?><path d="([^"]+)"\/><\/svg>/g;
+  const RE = /<(?:span class="ladrilho"(?: aria-hidden="true")?|h[23][^>]*class="com-desenho[^"]*"[^>]*|button class="ideia"[^>]*)><svg viewBox="0 0 24 24"(?: aria-hidden="true")?><path d="([^"]+)"\/><\/svg>/g;
   let desenhos = 0;
   let capas = 0;
   for (const [pasta, nome] of paginas) {
@@ -143,4 +143,13 @@ test('v0.115.0: os ícones têm as cores da marca (a esfera das páginas, nada d
 test('sistema visual: com as animações do aparelho desligadas, nada ganha uma transição (nem a mínima, que atrasa cada mudança um quadro)', () => {
   for (const nome of fs.readdirSync(PUB).filter((n) => n.endsWith('.css'))) assert.doesNotMatch(ler(PUB, nome), /transition-duration/, nome);
   assert.match(ler(PUB, 'sistema.css'), /prefers-reduced-motion: reduce\) \{ \*, ::before, ::after \{ transition: none !important; \} \}/);
+});
+
+test('v0.116.0: o toque tem a cara do Gemini Code: sem o retângulo azul do celular, e quem foi tocado esmaece (num lugar só, e vale no iPhone)', () => {
+  const folhas = [PUB, WEB].flatMap((p) => fs.readdirSync(p).filter((n) => n.endsWith('.css')).map((n) => [p, n]));
+  assert.deepEqual(folhas.filter(([p, n]) => /tap-highlight/.test(ler(p, n))).map(([, n]) => n), ['sistema.css']);
+  const css = ler(PUB, 'sistema.css');
+  assert.match(css, /^html \{ -webkit-tap-highlight-color: transparent; \}$/m);
+  assert.match(css, /^:where\(button:active:not\(:disabled\), summary:active, a\[href\]:active\) \{ opacity: 0\.\d+; \}$/m);
+  assert.match(ler(PUB, 'comum.js'), /document\.addEventListener\('touchstart', \(\) => \{\}, \{ passive: true \}\)/);
 });

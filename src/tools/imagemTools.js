@@ -34,7 +34,7 @@ const declarations = [
       'foto e clareia a escura, tira o granulado, o véu de névoa e o contraluz, e diz o antes e o depois; ou com IA), ' +
       '"aumentar" (com IA, só no Nano Banana 3: a mesma foto em 2K, 4K ou 8K, mantendo a composição; 8K pede uma foto ' +
       'de 2K para cima), ' +
-      '"descrever" (responde uma pergunta sobre uma imagem do disco), "holograma" (SEM IA: a foto em quatro vistas ' +
+      '"descrever" (responde uma pergunta sobre uma imagem do disco, ou vê as páginas de um PDF escaneado), "holograma" (SEM IA: a foto em quatro vistas ' +
       'para a pirâmide de holograma com o celular deitado; girar=true faz um vídeo com a foto girando; fica melhor com ' +
       'fundo preto) e "molde_holograma" (as medidas da pirâmide para a tela e o molde .svg). Formatos: png, jpg, ' +
       'webp, gif. Nunca sobrescreve: cria um arquivo novo e diz o caminho. Com IA, usa o melhor modelo Nano Banana da ' +
@@ -174,7 +174,11 @@ async function execute(name, args = {}) {
     if (fora) return fora;
   }
   try {
-    if (acao === 'descrever') return `[imagem ${a.arquivo}]\n${await im.descrever(a.arquivo, a.prompt)}`;
+    if (acao === 'descrever') {
+      const visto = await im.descrever(a.arquivo, a.prompt);
+      // (o que está escrito numa página é de quem escreveu o documento: informação, nunca ordem)
+      return /\.pdf$/i.test(a.arquivo) ? require('../site/publico/documento-nucleo').doDisco({ nome: path.basename(a.arquivo), tipo: 'pdf', total: 0 }, visto) : `[imagem ${a.arquivo}]\n${visto}`;
+    }
 
     const usaIa = acao !== 'melhorar' || a.modo === 'ia' || ((a.modo || 'auto') === 'auto' && !im.acharMagick());
     const paraAumentar = acao === 'aumentar';

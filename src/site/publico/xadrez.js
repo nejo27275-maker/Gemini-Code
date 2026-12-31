@@ -702,9 +702,11 @@
 
   function mostrarProfessor() {
     const box = $('professor');
+    const c = est.comentario || {};
+    const frase = box.children.length === 1 ? box.firstElementChild : null;
+    if (frase && frase.className === 'professor-vazio' && frase.textContent === textoVazio() && !Object.values(c).some(Boolean)) return; // já está dito
     box.textContent = '';
     box.className = 'professor';
-    const c = est.comentario || {};
     let algo = false;
     if (c.problema) {
       algo = true;

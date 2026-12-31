@@ -98,6 +98,16 @@
       return -1;
     }
     includes(x, de = 0) { return this.indexOf(x, de) !== -1; }
+    lastIndexOf(x, de = this.length) {
+      if (typeof x === 'number') return super.lastIndexOf(x & 0xff, de);
+      const agulha = typeof x === 'string' ? Buf.deTexto(x, 'utf8') : x;
+      for (let i = Math.min(de, this.length - agulha.length); i >= 0; i--) {
+        let j = 0;
+        while (j < agulha.length && this[i + j] === agulha[j]) j++;
+        if (j === agulha.length) return i;
+      }
+      return -1;
+    }
     copy(alvo, inicioAlvo = 0, a = 0, b = this.length) { const v = super.subarray(a, Math.min(b, a + alvo.length - inicioAlvo)); alvo.set(v, inicioAlvo); return v.length; }
     toJSON() { return { type: 'Buffer', data: Array.from(this) }; }
   }
@@ -110,31 +120,56 @@
   const EXTRA_C = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
   const BASE_D = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
   const EXTRA_D = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  // v0.116.0: a tabela lê até RAPIDOS bits de uma vez (antes era um bit por vez: um documento grande levava segundos)
+  const RAPIDOS = 10;
+  const INVERTIDO = new Uint8Array(256).map((_, i) => { let r = 0; for (let k = 0; k < 8; k++) if (i & (1 << k)) r |= 128 >> k; return r; });
   function arvore(tamanhos) {
     const cont = new Uint16Array(16);
     for (const t of tamanhos) cont[t]++;
     cont[0] = 0;
     const desloc = new Uint16Array(16);
-    for (let i = 1; i < 16; i++) desloc[i] = desloc[i - 1] + cont[i - 1];
+    const primeiro = new Uint16Array(17);
+    for (let i = 1; i < 16; i++) { desloc[i] = desloc[i - 1] + cont[i - 1]; primeiro[i + 1] = (primeiro[i] + cont[i]) << 1; }
     const simb = new Uint16Array(tamanhos.length);
-    for (let i = 0; i < tamanhos.length; i++) if (tamanhos[i]) simb[desloc[tamanhos[i]]++] = i;
-    return { cont, simb };
+    const rapida = new Uint16Array(1 << RAPIDOS); // (símbolo << 4) | tamanho; 0 = um código mais comprido (ou que não existe)
+    for (let i = 0; i < tamanhos.length; i++) {
+      const t = tamanhos[i];
+      if (!t) continue;
+      simb[desloc[t]++] = i;
+      const codigo = primeiro[t]++;
+      if (t > RAPIDOS || codigo >= 1 << t) continue;
+      const v = ((INVERTIDO[codigo & 0xff] << 8) | INVERTIDO[codigo >> 8]) >> (16 - t);
+      for (let k = v; k < 1 << RAPIDOS; k += 1 << t) rapida[k] = (i << 4) | t;
+    }
+    return { cont, simb, rapida };
   }
-  function inflateRawSync(entrada, { maxOutputLength = 256 * 1024 * 1024 } = {}) {
+  /** `finishFlush` (como no Node): o fluxo cortado devolve o que deu para ler, em vez de um erro. */
+  function inflateRawSync(entrada, { maxOutputLength = 256 * 1024 * 1024, finishFlush = 0 } = {}) {
     const src = entrada instanceof Uint8Array ? entrada : new Uint8Array(entrada);
+    const fim = src.length;
     let pos = 0;
     let bits = 0;
     let nbits = 0;
-    let out = new Uint8Array(Math.max(1024, src.length * 4));
+    let out = new Uint8Array(Math.min(maxOutputLength, Math.max(1024, fim * 4)));
     let n = 0;
     const erro = (m) => { const e = new Error(`deflate inválido: ${m}`); e.code = 'Z_DATA_ERROR'; return e; };
+    const acabou = () => { const e = erro('acabou no meio'); e.code = 'Z_BUF_ERROR'; return e; };
+    const encher = () => { while (nbits <= 24 && pos < fim) { bits |= src[pos++] << nbits; nbits += 8; } };
     const bit = (k) => {
-      while (nbits < k) { if (pos >= src.length) throw erro('acabou no meio'); bits |= src[pos++] << nbits; nbits += 8; }
+      if (nbits < k) { encher(); if (nbits < k) throw acabou(); }
       const v = bits & ((1 << k) - 1);
       bits >>>= k; nbits -= k;
       return v;
     };
     const decodificar = (t) => {
+      if (nbits < 15) encher();
+      const r = t.rapida[bits & ((1 << RAPIDOS) - 1)];
+      if (r) {
+        const k = r & 15;
+        if (k > nbits) throw acabou();
+        bits >>>= k; nbits -= k;
+        return r >> 4;
+      }
       let codigo = 0, primeiro = 0, indice = 0;
       for (let len = 1; len < 16; len++) {
         codigo |= bit(1);
@@ -145,67 +180,73 @@
       throw erro('código ruim');
     };
     const caber = (k) => {
-      if (n + k <= out.length) return;
       if (n + k > maxOutputLength) { const e = new Error('grande demais'); e.code = 'ERR_BUFFER_TOO_LARGE'; throw e; }
+      if (n + k <= out.length) return;
       const novo = new Uint8Array(Math.min(maxOutputLength, Math.max(out.length * 2, n + k)));
       novo.set(out.subarray(0, n)); out = novo;
     };
     let fixa = null;
-    for (let ultimo = 0; !ultimo;) {
-      ultimo = bit(1);
-      const tipo = bit(2);
-      if (tipo === 0) {
-        bits = 0; nbits = 0;
-        if (pos + 4 > src.length) throw erro('bloco guardado curto');
-        const len = src[pos] | (src[pos + 1] << 8);
-        const nlen = src[pos + 2] | (src[pos + 3] << 8);
-        if ((len ^ 0xffff) !== nlen) throw erro('tamanho do bloco guardado');
-        pos += 4;
-        if (pos + len > src.length) throw erro('bloco guardado curto');
-        caber(len); out.set(src.subarray(pos, pos + len), n); n += len; pos += len;
-        continue;
-      }
-      let lit, dist;
-      if (tipo === 1) {
-        if (!fixa) {
-          const t = new Uint8Array(288);
-          t.fill(8, 0, 144); t.fill(9, 144, 256); t.fill(7, 256, 280); t.fill(8, 280, 288);
-          fixa = { lit: arvore(t), dist: arvore(new Uint8Array(30).fill(5)) };
+    try {
+      for (let ultimo = 0; !ultimo;) {
+        ultimo = bit(1);
+        const tipo = bit(2);
+        if (tipo === 0) {
+          pos -= nbits >> 3; // os bytes inteiros que já estavam na mão voltam
+          bits = 0; nbits = 0;
+          if (pos + 4 > fim) throw acabou();
+          const len = src[pos] | (src[pos + 1] << 8);
+          const nlen = src[pos + 2] | (src[pos + 3] << 8);
+          if ((len ^ 0xffff) !== nlen) throw erro('tamanho do bloco guardado');
+          pos += 4;
+          const ha = Math.min(len, fim - pos);
+          caber(ha); out.set(src.subarray(pos, pos + ha), n); n += ha; pos += ha;
+          if (ha < len) throw acabou();
+          continue;
         }
-        ({ lit, dist } = fixa);
-      } else if (tipo === 2) {
-        const hlit = bit(5) + 257, hdist = bit(5) + 1, hclen = bit(4) + 4;
-        const tc = new Uint8Array(19);
-        for (let i = 0; i < hclen; i++) tc[ORDEM[i]] = bit(3);
-        const ac = arvore(tc);
-        const tams = new Uint8Array(hlit + hdist);
-        for (let i = 0; i < hlit + hdist;) {
-          const s = decodificar(ac);
-          if (s < 16) tams[i++] = s;
-          else {
-            let rep, v = 0;
-            if (s === 16) { if (!i) throw erro('repetição no começo'); v = tams[i - 1]; rep = 3 + bit(2); } else if (s === 17) rep = 3 + bit(3); else rep = 11 + bit(7);
-            if (i + rep > hlit + hdist) throw erro('repetição longa');
-            tams.fill(v, i, i + rep); i += rep;
+        let lit, dist;
+        if (tipo === 1) {
+          if (!fixa) {
+            const t = new Uint8Array(288);
+            t.fill(8, 0, 144); t.fill(9, 144, 256); t.fill(7, 256, 280); t.fill(8, 280, 288);
+            fixa = { lit: arvore(t), dist: arvore(new Uint8Array(30).fill(5)) };
           }
+          ({ lit, dist } = fixa);
+        } else if (tipo === 2) {
+          const hlit = bit(5) + 257, hdist = bit(5) + 1, hclen = bit(4) + 4;
+          const tc = new Uint8Array(19);
+          for (let i = 0; i < hclen; i++) tc[ORDEM[i]] = bit(3);
+          const ac = arvore(tc);
+          const tams = new Uint8Array(hlit + hdist);
+          for (let i = 0; i < hlit + hdist;) {
+            const s = decodificar(ac);
+            if (s < 16) tams[i++] = s;
+            else {
+              let rep, v = 0;
+              if (s === 16) { if (!i) throw erro('repetição no começo'); v = tams[i - 1]; rep = 3 + bit(2); } else if (s === 17) rep = 3 + bit(3); else rep = 11 + bit(7);
+              if (i + rep > hlit + hdist) throw erro('repetição longa');
+              tams.fill(v, i, i + rep); i += rep;
+            }
+          }
+          lit = arvore(tams.subarray(0, hlit)); dist = arvore(tams.subarray(hlit));
+        } else throw erro('tipo de bloco');
+        for (;;) {
+          const s = decodificar(lit);
+          if (s < 256) { if (n >= out.length) caber(1); out[n++] = s; continue; }
+          if (s === 256) break;
+          const i = s - 257;
+          if (i >= 29) throw erro('comprimento');
+          const len = BASE_C[i] + bit(EXTRA_C[i]);
+          const ds = decodificar(dist);
+          if (ds >= 30) throw erro('distância');
+          const d = BASE_D[ds] + bit(EXTRA_D[ds]);
+          if (d > n) throw erro('distância antes do começo');
+          caber(len);
+          if (d >= len) out.copyWithin(n, n - d, n - d + len);
+          else for (let k = 0; k < len; k++) out[n + k] = out[n + k - d];
+          n += len;
         }
-        lit = arvore(tams.subarray(0, hlit)); dist = arvore(tams.subarray(hlit));
-      } else throw erro('tipo de bloco');
-      for (;;) {
-        const s = decodificar(lit);
-        if (s < 256) { caber(1); out[n++] = s; continue; }
-        if (s === 256) break;
-        const i = s - 257;
-        if (i >= 29) throw erro('comprimento');
-        const len = BASE_C[i] + bit(EXTRA_C[i]);
-        const ds = decodificar(dist);
-        if (ds >= 30) throw erro('distância');
-        const d = BASE_D[ds] + bit(EXTRA_D[ds]);
-        if (d > n) throw erro('distância antes do começo');
-        caber(len);
-        for (let k = 0; k < len; k++) { out[n] = out[n - d]; n++; }
       }
-    }
+    } catch (e) { if (!(finishFlush && e.code === 'Z_BUF_ERROR')) throw e; }
     return Buf.from(out.subarray(0, n));
   }
   function adler32(b) { let a = 1, c = 0; for (let i = 0; i < b.length; i++) { a = (a + b[i]) % 65521; c = (c + a) % 65521; } return ((c << 16) | a) >>> 0; }
@@ -226,7 +267,11 @@
     out.writeUInt32BE(adler32(src), p);
     return out;
   }
-  function inflateSync(entrada, o) { const b = entrada instanceof Uint8Array ? entrada : Buf.from(entrada); return inflateRawSync(b.subarray(2), o); }
+  function inflateSync(entrada, o) {
+    const b = entrada instanceof Uint8Array ? entrada : Buf.from(entrada);
+    if (b.length >= 2 && ((b[0] & 15) !== 8 || ((b[0] << 8) | b[1]) % 31 || (b[1] & 32))) { const e = new Error('incorrect header check'); e.code = 'Z_DATA_ERROR'; throw e; }
+    return inflateRawSync(b.subarray(2), o);
+  }
 
   // ---------------------------------------------------------------------------
   // Os resumos (crypto.createHash): SHA-256 e MD5, aos pedaços (update) e no fim (digest)
@@ -443,5 +488,5 @@
   }
 
   const setImmediate = (f, ...a) => setTimeout(() => f(...a), 0);
-  return Object.freeze({ Buffer: Buf, setImmediate, createHash: criarResumo, X509Certificate: Certificado, compactarPng, path: caminho, zlib: Object.freeze({ inflateRawSync, inflateSync, deflateSync }) });
+  return Object.freeze({ Buffer: Buf, setImmediate, createHash: criarResumo, X509Certificate: Certificado, compactarPng, path: caminho, zlib: Object.freeze({ inflateRawSync, inflateSync, deflateSync, constants: Object.freeze({ Z_SYNC_FLUSH: 2 }) }) });
 });

@@ -488,6 +488,7 @@
   }
   // copiar um pedaço selecionado que tem uma conta: sem isto, "x = −b/2a" ia para a área de transferência como "x=−b2a"
   if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('touchstart', () => {}, { passive: true }); // (no iPhone, o ":active" das folhas só vale com alguém ouvindo o toque)
     document.addEventListener('copy', (ev) => {
       const sel = window.getSelection && window.getSelection();
       if (!sel || !sel.rangeCount || sel.isCollapsed || !ev.clipboardData) return;
@@ -703,34 +704,42 @@
     return `${i ? v.toFixed(v < 10 ? 1 : 0).replace('.', ',') : v} ${u[i]}`;
   }
 
-  /** O tipo para mandar ao servidor ('' se não for foto/vídeo/áudio aceito) e a mídia: imagem, video, audio. */
+  /** O tipo para mandar ao servidor ('' se não for um arquivo aceito) e a mídia: imagem, video, audio ou (v0.116.0) documento. */
   function tipoDoArquivo(arquivo) {
     const ext = (/\.([a-z0-9]{2,5})$/i.exec(arquivo.name || '') || [])[1];
     let tipo = String(arquivo.type || '').toLowerCase();
     if (!ACEITOS.has(tipo)) tipo = (ext && TIPOS[ext.toLowerCase()]) || '';
     if (!tipo && /^image\/hei[cf]$/.test(String(arquivo.type || ''))) tipo = String(arquivo.type);
+    // v0.116.0: um documento (PDF, Word, planilha, código...): o que ele é de verdade, quem diz é o conteúdo
+    const Doc = window.DocumentoNucleo;
+    if (!tipo && Doc && Doc.ehDocumento(arquivo.name, arquivo.type)) return { tipo: Doc.TIPO_DO_ENVIO, midia: 'documento' };
     return { tipo, midia: tipo.startsWith('image/') ? 'imagem' : tipo.startsWith('video/') ? 'video' : tipo.startsWith('audio/') ? 'audio' : '' };
   }
 
   /**
-   * Manda um arquivo para o servidor (POST /api/enviar, o arquivo cru), com o progresso.
+   * Manda um arquivo para o servidor (POST /api/enviar, o arquivo cru), com o progresso. `senha`: a de um PDF protegido (só
+   * para abrir). Um erro com `senha` ('falta' ou 'errada') é o PDF pedindo a senha.
    * @returns {{ promessa: Promise<object>, cancelar: () => void }} a promessa resolve com { id, nome, midia, tamanho, caminho }
    */
-  function enviarArquivo(token, arquivo, tipo, { aoProgresso } = {}) {
+  function enviarArquivo(token, arquivo, tipo, { aoProgresso, senha = '' } = {}) {
+    const recusado = (r, status) => Object.assign(new Error(typeof r.erro === 'string' && r.erro ? r.erro : `HTTP ${status}`), r.senha ? { senha: r.senha } : {});
+    // v0.116.0: um arquivo que muda depois da escolha (o Android troca a data dos que vêm da galeria) nenhuma leitura abre mais:
+    // o motivo é esse, e não a conexão nem o que o navegador diz em inglês
+    const comOMotivo = async (e) => { try { await arquivo.slice(0, 1).arrayBuffer(); return e; } catch { return new Error('mudou depois que você escolheu: escolha de novo'); } };
     // v0.101.0: na versão web, a foto vai para o "servidor" do próprio navegador (web-api.js), sem rede: ele a desenha de
     // novo (sem o EXIF) e a guarda na memória da página até a mensagem ir. v0.102.0: o vídeo diz o andamento (os quadros)
     if (WEB) {
       const ctrl = new AbortController();
       const promessa = (async () => {
         let r;
-        try { r = await WEB.pedir('/api/enviar', { arquivo, tipo }, { signal: ctrl.signal, ...(aoProgresso ? { aoProgresso } : {}) }); } catch (e) {
+        try { r = await WEB.pedir('/api/enviar', { arquivo, tipo, ...(senha ? { senha } : {}) }, { signal: ctrl.signal, ...(aoProgresso ? { aoProgresso } : {}) }); } catch (e) {
           if (ctrl.signal.aborted) throw Object.assign(new Error('cancelado'), { cancelado: true });
           throw e;
         }
         const j = await r.json().catch(() => ({}));
         if (ctrl.signal.aborted) throw Object.assign(new Error('cancelado'), { cancelado: true });
         if (r.status === 200 && j.ok) { if (aoProgresso) aoProgresso(1); return j; }
-        throw new Error(typeof j.erro === 'string' && j.erro ? j.erro : `HTTP ${r.status}`);
+        throw await comOMotivo(recusado(j, r.status));
       })();
       promessa.catch(() => { /* quem chamou trata */ });
       return { promessa, cancelar: () => ctrl.abort() };
@@ -741,14 +750,15 @@
       xhr.setRequestHeader('authorization', `Bearer ${token}`);
       xhr.setRequestHeader('content-type', tipo);
       xhr.setRequestHeader('x-nome', encodeURIComponent(String(arquivo.name || 'arquivo').slice(0, 200)));
+      if (senha) xhr.setRequestHeader('x-senha', encodeURIComponent(senha));
       xhr.responseType = 'json';
       if (aoProgresso) xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) aoProgresso(e.loaded / e.total); });
       xhr.addEventListener('load', () => {
         const r = xhr.response || {};
         if (xhr.status === 200 && r.ok) resolve(r);
-        else reject(new Error(r.erro || `HTTP ${xhr.status}`));
+        else reject(recusado(r, xhr.status));
       });
-      xhr.addEventListener('error', () => reject(new Error('a conexão caiu')));
+      xhr.addEventListener('error', () => { comOMotivo(new Error('a conexão caiu')).then(reject); });
       xhr.addEventListener('abort', () => reject(Object.assign(new Error('cancelado'), { cancelado: true })));
       xhr.send(arquivo);
     });
@@ -872,6 +882,7 @@
   const TRACOS_DA_MIDIA = Object.freeze({
     ampliar: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5', baixar: 'M12 4v10.5M7.8 10.6l4.2 4.2 4.2-4.2M5 19.5h14',
     compartilhar: 'M15 5.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 18.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8.6 10.6l6.8-3.7M8.6 13.4l6.8 3.7',
+    documento: 'M6 3.5h7.5L19 9v10a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1-1.5zM13.2 3.7V9H19M8.5 13h7M8.5 16.5h5',
   });
   /**
    * v0.115.0: a pergunta do agente como a página a mostra, e o que ela aceita. O "(s/n)" do fim é do terminal (aqui são
@@ -949,6 +960,34 @@
       baixar.href = url;
       baixar.download = item.nome;
     };
+    /** Baixar um arquivo guardado, a partir de um botão do cartão (o erro aparece no lugar de `onde`). */
+    const aoBaixar = (b, a, onde = b) => async () => {
+      b.disabled = true;
+      try {
+        const r = await api('/api/midia', { id: a.id });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); onde.textContent = e.erro || 'Não consegui baixar.'; return; }
+        baixarArquivo(await r.blob(), a.nome);
+      } catch { onde.textContent = 'Sem conexão: tente de novo.'; } finally { b.disabled = false; }
+    };
+    // v0.116.0: um documento não tem prévia: o desenho, o nome e o que ele é ("PDF, 12 páginas")
+    if (item.midia === 'documento') {
+      const d = doc.createElement('span');
+      d.className = 'ladrilho';
+      d.append(icone(TRACOS_DA_MIDIA.documento, doc));
+      area.append(d);
+      info.textContent = [item.sobre, tamanhoLegivel(item.tamanho).replace(' ', '\u00a0')].filter(Boolean).join(' · '); // ("2,1" e "KB" na mesma linha)
+      if (item.id) {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = 'documento-baixar';
+        b.title = 'Baixar';
+        b.setAttribute('aria-label', `Baixar ${item.nome}`);
+        b.append(icone(TRACOS_DA_MIDIA.baixar, doc));
+        b.addEventListener('click', aoBaixar(b, item, info));
+        fig.append(b);
+      }
+      return fig;
+    }
     // v0.106.0: os arquivos que vão junto da imagem (o GLB, o OBJ+MTL ou o STL de um modelo 3D, ao lado da prévia dele)
     const extras = Array.isArray(item.arquivos) ? item.arquivos.filter((a) => a && typeof a.id === 'string' && typeof a.nome === 'string').slice(0, 3) : [];
     if (extras.length) {
@@ -959,14 +998,7 @@
         b.type = 'button';
         b.className = 'botao midia-baixar-arquivo';
         b.textContent = `Baixar ${a.nome}${a.tamanho ? ` (${tamanhoLegivel(a.tamanho)})` : ''}`;
-        b.addEventListener('click', async () => {
-          b.disabled = true;
-          try {
-            const r = await api('/api/midia', { id: a.id });
-            if (!r.ok) { const e = await r.json().catch(() => ({})); b.textContent = e.erro || 'Não consegui baixar.'; return; }
-            baixarArquivo(await r.blob(), a.nome);
-          } catch { b.textContent = 'Sem conexão: tente de novo.'; } finally { b.disabled = false; }
-        });
+        b.addEventListener('click', aoBaixar(b, a));
         caixa.append(b);
       }
       fig.append(caixa);

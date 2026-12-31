@@ -202,7 +202,8 @@ test('no site do aparelho: só a página da voz ao vivo alcança o Google e pode
   for (const outra of ['/chat', '/', '/funcoes']) {
     const r = await pedir(outra);
     assert.equal(r.cab['content-security-policy'], CSP, outra);
-    assert.match(r.cab['permissions-policy'], /camera=\(\)/, outra);
+    // v0.116.0: o chat pede a câmera do clipe; o microfone com a câmera e a tela, só a voz ao vivo
+    assert.equal(r.cab['permissions-policy'], `microphone=(self), camera=${outra === '/chat' ? '(self)' : '()'}, geolocation=(), payment=()`, outra);
   }
   for (const arquivo of ['/aovivo.js', '/aovivo.css', '/aovivo-nucleo.js']) assert.equal((await pedir(arquivo)).status, 200, arquivo);
 });

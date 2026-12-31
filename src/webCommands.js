@@ -91,6 +91,7 @@ const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? C
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
+const PERMISSOES_CHAT = 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()'; // v0.116.0: a câmera do chat (só com o toque)
 const PERMISSOES_VTUBER = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()';
 const PERMISSOES_AOVIVO = 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()';
 
@@ -119,7 +120,7 @@ const PAGINAS_DO_SITE = Object.freeze({
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
 // Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
 const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'resposta-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js', 'modelos-nucleo.js',
-  'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
+  'documento-nucleo.js', 'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
 // v0.105.0: as outras IAs no chat e no modo voz; v0.106.0: e as ferramentas que rodam no site (com o modelo 3D, que usa o
@@ -131,13 +132,14 @@ const APRENDER_WEB = Object.freeze(['aprender-nucleo.js', 'web-aprender.js']); /
 const EXTRAS_WEB = Object.freeze(['web-extras.js']); // v0.110.0: as ferramentas grandes do chat (o código, extras-web.js, só vem quando a IA chama uma)
 const ALIADOS_WEB = Object.freeze(['web-aliados.js']); // v0.110.0: os aliados (as regras, aliados-web.js, só vêm quando há um)
 const PESQUISA_WEB = Object.freeze(['web-pesquisa.js']); // v0.114.0: a busca na internet (o código, pesquisa-web.js, só vem quando alguém procura)
+const DOCUMENTOS_WEB = Object.freeze(['web-documentos.js']); // v0.116.0: os documentos no chat (quem abre o arquivo é o documentos-trabalho.js, fora da página)
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  ...Object.fromEntries(['index.html', 'chat.html', 'voz.html'].map((n) => [n, [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB]])), 'arquivos.html': ARQUIVOS_WEB,
+  ...Object.fromEntries(['index.html', 'chat.html', 'voz.html'].map((n) => [n, [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB, ...DOCUMENTOS_WEB]])), 'arquivos.html': ARQUIVOS_WEB,
   'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
-  'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB],
+  'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB, ...DOCUMENTOS_WEB],
   'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'], // v0.110.0
   'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'], // v0.110.0
   'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB, ...PESQUISA_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
@@ -145,14 +147,16 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
 // v0.112.0: o que o chat e o modo voz não usam para abrir (as outras IAs, as ferramentas, os aliados, o que ela aprendeu, as
 // fórmulas: um terço do que baixam) vem DEPOIS do script da página: na primeira visita ela fica pronta sem esperar por eles.
 // Quem espera é cada pedido que precisa deles (web-api.js, pedir). Da segunda visita em diante tudo já está no aparelho.
-const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB, 'formula-nucleo.js', 'codigo-nucleo.js']);
+const DEPOIS_DA_PAGINA = Object.freeze(['web-servicos.js', ...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...PESQUISA_WEB, ...ALIADOS_WEB, ...DOCUMENTOS_WEB, 'formula-nucleo.js', 'codigo-nucleo.js']);
 const COM_O_RESTO_DEPOIS = Object.freeze(['index.html', 'chat.html', 'voz.html']);
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
 // v0.110.0: e as regras dos aliados, só quando a pessoa tem um
 // v0.110.0: e as ferramentas grandes (e os núcleos delas), só quando a IA chama uma
 // v0.114.0: e a busca na internet, só quando alguém procura
-const OUTROS = Object.freeze(['previa.html', 'previa.js', 'receber-sw.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'pesquisa-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
+// v0.116.0: e o leitor de documentos, só quando a pessoa manda um; a câmera do chat, só quando ela abre o menu do clipe; e quem
+// faz o JPEG da câmera na voz ao vivo, só quando ela liga a câmera
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'receber-sw.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'pesquisa-web.js', 'documentos-web.js', 'documentos-trabalho.js', 'tirar-foto.js', 'tirar-foto.css', 'aovivo-quadro.js', 'descricao-nucleo.js', 'musica-nucleo.js',
   'efeitos-nucleo.js', 'treino-nucleo.js', 'markdown-nucleo.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
@@ -213,6 +217,10 @@ const MODULOS_DOS_EXTRAS = Object.freeze(Object.fromEntries([
 const MODULOS_DA_PESQUISA = Object.freeze(Object.fromEntries([
   'pesquisa.js', 'condicaoDoTempo.js', ...fs.readdirSync(path.join(RAIZ, 'pesquisa')).filter((n) => n.endsWith('.js')).sort().map((n) => `pesquisa/${n}`),
 ].map((n) => [n, path.join(RAIZ, n)])));
+// v0.116.0: o leitor de documentos do aparelho (documentos-web.js); o documento-nucleo.js vem da página
+const MODULOS_DOS_DOCUMENTOS = Object.freeze(Object.fromEntries([
+  'documentos.js', ...fs.readdirSync(path.join(RAIZ, 'documentos')).filter((n) => n.endsWith('.js')).sort().map((n) => `documentos/${n}`), 'code-ia/tokenizer.js', 'reversa/arquivo.js', 'reversa/zip.js', 'crc32.js',
+].map((n) => [n, path.join(RAIZ, n)])));
 const MODULOS_DO_3D = Object.freeze(Object.fromEntries([
   'model3d.js', 'model3dPrevia.js', 'png.js', 'crc32.js', 'ui/textoSeguro.js', 'tools/model3dTools.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
@@ -238,7 +246,7 @@ const MANIFESTO = Object.freeze({
   // v0.115.0: o "Compartilhar" dos outros apps: quem recebe é só o service worker (receber-sw.js), nada vai para um servidor
   share_target: {
     action: '/receber', method: 'POST', enctype: 'multipart/form-data',
-    params: { title: 'titulo', text: 'texto', url: 'link', files: [{ name: 'arquivos', accept: ['image/*', 'audio/*', 'video/*'] }] },
+    params: { title: 'titulo', text: 'texto', url: 'link', files: [{ name: 'arquivos', accept: ['image/*', 'audio/*', 'video/*', ...require('./site/publico/documento-nucleo').COMPARTILHAVEIS] }] },
   },
   shortcuts: [
     // v0.105.0: as conversas guardadas e os modos do chat, direto do ícone do app instalado (o chat.js confere o modo)
@@ -491,6 +499,8 @@ const pacoteDaVoz = () => pacote('voz-web.js', { 'voz/vozClonada.js': path.join(
 const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
 /** v0.114.0: a busca na internet para o navegador (src/web/publico/pesquisa-web.js). */
 const pacoteDaPesquisa = () => pacote('pesquisa-web.js', MODULOS_DA_PESQUISA);
+/** v0.116.0: o leitor de documentos para o navegador (src/web/publico/documentos-web.js). */
+const pacoteDosDocumentos = () => pacote('documentos-web.js', MODULOS_DOS_DOCUMENTOS);
 
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
@@ -541,6 +551,7 @@ function arquivosDaWeb({ inteiros = false } = {}) {
     'oficina-web.js': pacoteDaOficina,
     'extras-web.js': pacoteDosExtras,
     'pesquisa-web.js': pacoteDaPesquisa,
+    'documentos-web.js': pacoteDosDocumentos,
     'voz-web.js': pacoteDaVoz,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
@@ -573,7 +584,7 @@ const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter
 const CABECALHOS_DA_PAGINA = (endereco = '') => {
   const e = endereco; // '' = uma página qualquer (a CSP de sempre)
   const csp = cspDoEndereco(e);
-  const permissoes = e === '/vtuber' ? PERMISSOES_VTUBER : e === '/aovivo' ? PERMISSOES_AOVIVO : PERMISSOES;
+  const permissoes = e === '/vtuber' ? PERMISSOES_VTUBER : e === '/aovivo' ? PERMISSOES_AOVIVO : ['/', '/chat'].includes(e) ? PERMISSOES_CHAT : PERMISSOES;
   return [['Content-Security-Policy', `${csp}; frame-ancestors 'none'`], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', permissoes]];
 };
 const CABECALHOS = () => {
@@ -629,7 +640,9 @@ ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as 
 você manda pelo clipe (o navegador desenha a foto e refaz o som antes de saírem do aparelho: o lugar onde foi tirada e
 o resto do EXIF ficam para trás; do vídeo vão os quadros e o som, nunca o arquivo) e cria imagens com o Nano Banana 3 (ou o melhor modelo de imagem da chave), também a partir da sua foto ("tira o
 fundo dessa foto"): antes de cada uma, a página pergunta com o modelo, o tamanho e o preço; criar imagem só funciona
-no plano pago da chave do Gemini, e as fotos e as imagens ficam cifradas neste navegador.
+no plano pago da chave do Gemini, e as fotos e as imagens ficam cifradas neste navegador. Ela também lê documentos
+(v0.116.0: PDF, Word, Excel, PowerPoint, livro, texto): quem abre o arquivo é o navegador, e só o texto vai para a IA (ou
+o próprio PDF, quando ela precisa ver as páginas). O clipe também abre a câmera, que só liga com o seu toque.
 
 A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) em "Chave e senha", no menu do
 chat. Ela não aparece mais na tela, nem para o dono. Quem publica este site não vê a chave de ninguém: ele não tem
@@ -807,8 +820,8 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
-  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, HOSTS_PESQUISA, MODULOS_DA_PESQUISA, pacoteDaPesquisa, cspDoEndereco,
-  AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
+  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, HOSTS_PESQUISA, MODULOS_DA_PESQUISA, pacoteDaPesquisa, MODULOS_DOS_DOCUMENTOS, pacoteDosDocumentos, cspDoEndereco,
+  AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, PERMISSOES_CHAT, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, DEPOIS_DA_PAGINA, COM_O_RESTO_DEPOIS, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_ALIADOS, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_CENTRAL, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
 };

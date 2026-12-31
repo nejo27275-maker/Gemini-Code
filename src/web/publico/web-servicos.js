@@ -1061,15 +1061,20 @@
     if (emitiu !== undefined) e.emitiu = emitiu;
     return e;
   }
-  /** O que a última fala da pessoa leva que este modelo não recebe: 'foto', 'vídeo', 'áudio' ou ''. */
-  function naoRecebe(base, ver) {
-    const fala = [...(Array.isArray(base) ? base : [])].reverse().find((m) => objeto(m) && m.role === 'user' && Array.isArray(m.parts) && !m.parts.some((p) => objeto(p) && p.functionResponse));
-    for (const p of fala ? fala.parts : []) {
+  const FALAS_DO_ESCANEADO = 4;
+  /** O que a última fala da pessoa leva que este modelo não recebe: 'foto', 'vídeo', 'áudio', 'PDF escaneado' ou ''. */
+  function naoRecebe(base, ver, vePdf = false) {
+    const falas = (Array.isArray(base) ? base : []).filter((m) => objeto(m) && m.role === 'user' && Array.isArray(m.parts) && !m.parts.some((p) => objeto(p) && p.functionResponse));
+    for (const p of falas.length ? falas[falas.length - 1].parts : []) {
       if (!objeto(p)) continue;
       if (p.audio) return 'áudio';
       if (!ver && p.foto) return 'foto';
       if (!ver && p.video) return 'vídeo';
     }
+    // v0.116.0: de um PDF escaneado a pessoa pergunta várias vezes seguidas: vale também para as perguntas logo depois dele
+    const Doc = window.DocumentoNucleo;
+    const escaneado = (p) => { const d = Doc.docDaParte(p); return d && !d.trancado && Doc.soImagens(d); };
+    if (Doc && !vePdf && falas.slice(-FALAS_DO_ESCANEADO).some((m) => m.parts.some(escaneado))) return 'PDF escaneado';
     return '';
   }
   /**
@@ -1078,7 +1083,7 @@
    * Com `podePassar` (há uma chave do Gemini), uma foto ou um áudio que o modelo não recebe volta em `passar`: o Gemini
    * responde esta. Sem isso, o modelo lê que a foto não foi, e diz isso à pessoa.
    */
-  async function gerarComOutraIa({ outra, base, sistema, aoTexto, aoAviso = () => {}, sinal, ferramentas = null, fotos = null, videos = null, nivel = '', ultra = false, podePassar = false, aoUso = null }) {
+  async function gerarComOutraIa({ outra, base, sistema, aoTexto, aoAviso = () => {}, sinal, ferramentas = null, fotos = null, videos = null, documentos = null, nivel = '', ultra = false, podePassar = false, aoUso = null }) {
     const ias = I();
     const N = nucleoDasIas();
     const { id, ia, chave } = outra;
@@ -1090,9 +1095,9 @@
     }
     const nome = `${ia.nome} · ${window.GeminiModelos.nomeLegivel(modelo)}`;
     const ver = ias.veImagens(id, modelo) && !N.limitesConhecidos(id, modelo).semImagens;
-    const falta = podePassar ? naoRecebe(base, ver) : '';
+    const falta = podePassar ? naoRecebe(base, ver, ia.formato === 'anthropic') : '';
     if (falta) return { texto: '', passar: `O ${nome} não recebe ${falta} por aqui: quem responde esta é o Gemini.` };
-    const history = window.GeminiWeb.limparHistorico(base, { fotos, audios: null, videos, ferramentas: ferramentas ? ferramentas.map((f) => f.name) : false, provedor: ia.formato === 'anthropic' ? 'claude' : id, ver, ouvir: false });
+    const history = window.GeminiWeb.limparHistorico(base, { fotos, audios: null, videos, documentos, ferramentas: ferramentas ? ferramentas.map((f) => f.name) : false, provedor: ia.formato === 'anthropic' ? 'claude' : id, ver, ouvir: false });
     while (history.length && history[0].role !== 'user') history.shift(); // há empresa que recusa uma conversa que começa pela IA
     if (!history.length) return { texto: '', erro: 'nada para mandar' };
     let texto = '';

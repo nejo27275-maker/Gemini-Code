@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * v0.115.0: o que outro app mandou: "Compartilhar" › Gemini Code (um texto, fotos, áudios, vídeos) ou um texto
+ * v0.115.0: o que outro app mandou: "Compartilhar" › Gemini Code (um texto, fotos, áudios, vídeos, documentos) ou um texto
  * selecionado › "Perguntar ao Gemini Code". Fica aqui até a página do chat pegar, uma vez: ela põe na caixa de mensagem e
  * na bandeja, e quem manda para a IA é a pessoa.
  *

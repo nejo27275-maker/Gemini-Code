@@ -396,8 +396,37 @@
     let t = comoTexto(texto);
     const lista = (Array.isArray(achados) ? achados : []).filter((a) => a && Number.isInteger(a.inicio) && Number.isInteger(a.fim))
       .sort((x, y) => y.inicio - x.inicio);
-    for (const a of lista) t = `${t.slice(0, a.inicio)}[${a.tipo === 'generico' ? 'chave' : `chave (${rotuloDe(a.tipo)})`} tirada]${t.slice(a.fim)}`;
+    for (const a of lista) t = `${t.slice(0, a.inicio)}[${a.tipo === 'generico' ? 'chave' : `chave (${rotuloDe(a.tipo).replace(/\s*\(.*\)$/, '')})`} tirada]${t.slice(a.fim)}`;
     return t;
+  }
+
+  /**
+   * v0.116.0: o texto de um documento sem as chaves que estavam nele (as de formato conhecido e, em "NOME=valor", as que têm cara de
+   * chave: um "senha: a do cartão" fica). O documento pode ter milhões de letras: vai aos pedaços, cortados numa linha vazia.
+   * @returns {{ texto: string, tirou: number }}
+   */
+  function tirarDeDocumento(texto) {
+    const t = comoTexto(texto);
+    const saida = [];
+    let tirou = 0;
+    for (let i = 0; i < t.length;) {
+      let ate = Math.min(t.length, i + 100000);
+      if (ate < t.length) {
+        const vazia = t.lastIndexOf('\n\n', ate);
+        const linha = t.lastIndexOf('\n', ate);
+        ate = vazia > i + 50000 ? vazia + 2 : linha > i ? linha + 1 : ate;
+      }
+      let pedaco = t.slice(i, ate);
+      for (let volta = 0; volta < 50; volta++) { // (cada volta acha no máximo MAX_ACHADOS)
+        const achados = acharSegredos(pedaco).filter((a) => a.tipo !== 'generico' || (a.valor.length >= 8 && !/\s/.test(a.valor) && /\d/.test(a.valor) && /[A-Za-z]/.test(a.valor)));
+        if (!achados.length) break;
+        tirou += achados.length;
+        pedaco = tirarDoTexto(pedaco, achados);
+      }
+      saida.push(pedaco);
+      i = ate;
+    }
+    return { texto: saida.join(''), tirou };
   }
 
   // as formas em que um valor aparece numa saída: inteiro, codificado num endereço, escapado num JSON e, num URI, a
@@ -485,6 +514,6 @@
     NOME_OK, MAX_NOME, MAX_VALOR, MIN_MASCARA, MAX_ACHADOS, HOST_OK, TIPOS, NOME_DO_SISTEMA,
     rotuloDe, ehMarcador, partesDoUri, hostsDoValor, tipoDoValor, nomeDeVariavel, problemaNoNome, nomeLivre,
     normalizarValor, tipoEsperado, problemaNoValor,
-    acharSegredos, trocarPorNomes, tirarDoTexto, variantes, marcaDe, criarMascara, criarMascaradorDeFluxo, notaParaIA,
+    acharSegredos, trocarPorNomes, tirarDoTexto, tirarDeDocumento, variantes, marcaDe, criarMascara, criarMascaradorDeFluxo, notaParaIA,
   };
 });

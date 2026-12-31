@@ -83,11 +83,12 @@ function lerIntervalo(text, args) {
   return { texto: `${texto}\n[linhas ${ini}-${ultima} de ${total}${resto}]`, de: ini, ate: cortada ? ini - 1 : ultima, total };
 }
 
-/** Um arquivo que não cabe numa leitura: o começo, onde parou, como ler o resto e o que há nele. */
-function lerOComeco(text, caminho) {
+/** Um arquivo que não cabe numa leitura: o começo, onde parou, como ler o resto e o que há nele. `blocos`: as partes de um documento. */
+function lerOComeco(text, caminho, blocos = null) {
   const linhas = text.split('\n');
   const total = linhas.length;
-  const mapaDe = (deLinha) => require('./mapaDoCodigo').mapa(text, caminho, { deLinha, maxChars: MAX_MAPA });
+  const mapaDe = (deLinha) => (blocos ? require('../documentos/trechos').mapa(blocos.filter((b) => b.linha >= deLinha), MAX_MAPA, { comLinhas: true })
+    : require('./mapaDoCodigo').mapa(text, caminho, { deLinha, maxChars: MAX_MAPA }));
   const ate = (limite) => caber(linhas, 1, total, limite, (l) => l);
   let { texto, ultima, cortada } = ate(MAX_TRECHO);
   let oMapa = ultima < total ? mapaDe(ultima + 1) : '';
@@ -106,12 +107,28 @@ function lerOComeco(text, caminho) {
   };
 }
 
+/**
+ * v0.116.0: um documento (PDF, Word, Excel, PowerPoint, LibreOffice, EPUB, RTF), que antes era só "um arquivo binário": o texto dele, com as
+ * páginas, os slides e as planilhas marcados. As linhas são as do texto tirado do documento.
+ */
+async function lerDocumento(p, args, buf, stat) {
+  const D = require('../documentosNoDisco');
+  const nome = path.basename(p);
+  let x;
+  try { x = await D.ler(fs.realpathSync(p), { bytes: buf, st: stat, nome }); } catch (e) { return `Erro: ${D.motivo(nome, e)}`; }
+  const { r } = x;
+  if (D.semNada(r)) return D.avisoSemTexto(nome, r);
+  const intervalo = args.start_line != null || args.end_line != null;
+  const texto = !intervalo && r.texto.length <= MAX_TRECHO ? r.texto : intervalo ? lerIntervalo(r.texto, args).texto : lerOComeco(r.texto, p, D.partesDe(x)).texto;
+  return require('../site/publico/documento-nucleo').doDisco({ nome, tipo: r.tipo, total: r.total }, `${texto}${D.oQueFalta(r)}`);
+}
+
 const declarations = [
   {
     name: 'read_file',
     description:
-      'Lê o conteúdo de um arquivo de texto do disco. Se o arquivo for grande, vem o começo e o mapa do resto ' +
-      '(funções, classes ou títulos com o número da linha): leia só o trecho que interessa com start_line/end_line ' +
+      'Lê um arquivo de texto do disco, ou o texto de um documento (PDF, Word, Excel, PowerPoint, LibreOffice, EPUB, RTF). Se for grande, vem o começo e o mapa do resto ' +
+      '(funções, classes, títulos ou páginas, com o número da linha): leia só o trecho que interessa com start_line/end_line ' +
       '(1-based, inclusivo; as linhas voltam numeradas).',
     parameters: {
       type: 'object',
@@ -198,6 +215,7 @@ async function execute(name, args) {
         return `Erro: "${args.path}" tem ${stat.size} bytes (limite de leitura: ${MAX_READ_BYTES}). Use search_files ou run_shell (ex.: sed -n '1,200p' arquivo) para ver só um trecho.`;
       }
       const buf = fs.readFileSync(p);
+      if (require('../documentosNoDisco').tipoDe(buf, p)) return lerDocumento(p, args, buf, stat);
       // Heurística simples de binário: byte nulo nos primeiros 8000 bytes.
       if (buf.subarray(0, 8000).includes(0)) {
         leituras.registrar(p, buf); // o agente viu o que há ali (um binário): sobrescrever vira decisão consciente
@@ -244,6 +262,8 @@ async function execute(name, args) {
         if (stW.size > MAX_READ_BYTES) return `Erro: ${args.path} tem ${stW.size} bytes; o write_file não sobrescreve um arquivo desse tamanho (o limite é ${MAX_READ_BYTES}). Nada foi gravado.`;
         try { atual = fs.readFileSync(p); } catch (err) { return erroDeGravacao(args.path, err); }
       }
+      const documento = atual && atual.length ? require('../documentosNoDisco').tipoDe(atual, p) : '';
+      if (documento) return `Erro: ${args.path} é ${require('../documentosNoDisco').comArtigo(documento)}: gravar texto por cima estragaria o arquivo. Grave num arquivo novo (.md, .txt ou .csv). Nada foi gravado.`;
       let conteudo = args.content;
       const ajustes = [];
       if (atual && atual.length) {

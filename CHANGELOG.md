@@ -1,3 +1,38 @@
+## 0.116.0 — mande documentos no chat e tire fotos sem sair dele
+
+**Documentos** (guia: `docs/DOCUMENTOS.md`)
+
+- **Mande um PDF, um Word, uma planilha, slides, um livro ou um texto** e pergunte: "qual é a multa deste contrato?". Pelo clipe, arrastando ou pelo Compartilhar de outro app.
+- **Em todo lugar:** no site do aparelho, na versão web, no app do Android, no terminal (`gemini-code run "resuma o contrato.pdf"`) e na base dos aliados.
+- **Com dois ou mais,** toque em **Comparar**: o que é igual, o que muda e onde um desmente o outro.
+- **Num documento comprido,** ela recebe o começo, o mapa e as partes que têm a ver com a pergunta, e procura o resto sozinha.
+- **PDF escaneado:** o Gemini vê as páginas. Com outra IA escolhida na versão web, o Gemini responde por esse documento, e a página avisa.
+- **PDF com senha:** a página pede a senha, usa só para abrir e não guarda. A IA nunca vê a senha.
+- **Na versão web, quem lê é o navegador:** o arquivo não passa por servidor nenhum, e fica cifrado aí.
+- **Uma chave de API escrita no documento** sai do texto antes de ir para a IA.
+
+**A câmera no chat**
+
+- **Clipe › Câmera** tira a foto sem sair da conversa, com **Virar** (frente e trás), **Luz** e **Usar e tirar mais**, para mandar várias.
+- **Ela só liga com o seu toque,** mostra "Câmera ligada" e desliga quando você usa a foto, fecha ou sai da página.
+- **O clipe agora pergunta o que mandar:** câmera, fotos e vídeos, documento ou áudio. No app, com Android 13 ou mais novo, as fotos abrem na galeria do próprio Android.
+
+**Também mudou**
+
+- **Na Voz ao vivo, a IA vê a câmera a cada segundo,** também num celular lento. Num Android emulado, chegavam umas 5 imagens em 30 segundos; agora chegam 28.
+- **O que você toca esmaece de leve,** em todas as páginas, no lugar do retângulo azul do celular.
+
+**Consertos**
+
+- **Um vídeo da galeria, no app do Android,** não ia para a IA: o Android mexia na data do arquivo, e a página recusava a leitura. O app agora faz uma cópia antes.
+- **Um vídeo com um pedaço estragado** segurava a mensagem por minutos. Agora ele vai com as imagens que abriram.
+- **Um arquivo que mudou ou saiu do lugar** depois que você o escolheu tem um aviso claro.
+- **"Crie uma imagem",** no site do aparelho, às vezes não ligava a ferramenta de imagem. Com "imagens" funcionava, com "imagem" não.
+- **Uma foto mandada junto com uma chave colada,** ou numa resposta que deu erro, não voltava quando você reabria a conversa.
+- **Um toque em "Funções"** bem quando o menu se abria sozinho acabava fechando o que você queria abrir.
+- **A sua mensagem** não estica mais quando vai com um cartão grande embaixo.
+- **O navegador do agente** não segura mais o programa quando um ajudante do Chrome demora a sair.
+
 ## 0.115.0 — vire a câmera, compartilhe com qualquer app e escolha o tema
 
 **Vire a câmera, da frente para a de trás**

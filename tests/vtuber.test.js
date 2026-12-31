@@ -203,9 +203,8 @@ test('o site: /vtuber com wasm e câmera só nela; os arquivos do rastreador da 
   assert.match(pagina.headers.get('content-security-policy'), /script-src 'self' 'wasm-unsafe-eval';/);
   assert.doesNotMatch(pagina.headers.get('content-security-policy'), /'unsafe-eval'|unsafe-inline|https:/);
   assert.match(pagina.headers.get('permissions-policy'), /camera=\(self\)/);
-  const chat = await fetch(`${base}/chat`);
-  assert.doesNotMatch(chat.headers.get('content-security-policy'), /wasm/);
-  assert.match(chat.headers.get('permissions-policy'), /camera=\(\)/);
+  assert.doesNotMatch((await fetch(`${base}/chat`)).headers.get('content-security-policy'), /wasm/);
+  assert.match((await fetch(`${base}/funcoes`)).headers.get('permissions-policy'), /camera=\(\)/);
   for (const f of ['/vtuber.js', '/vtuber.css', '/vtuber-nucleo.js']) assert.equal((await fetch(`${base}${f}`)).status, 200, f);
   // sem o rastreador: 404 com a dica
   const sem = await fetch(`${base}/vtuber/mp/vision_bundle.mjs`);

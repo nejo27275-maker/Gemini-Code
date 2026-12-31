@@ -12,9 +12,10 @@
 (function (raiz, fabrica) {
   // v0.83.0: os erros do Gemini vêm do núcleo comum (o mesmo do site e do terminal)
   // v0.107.0: quanto a IA pensa em cada pedido, do núcleo da resposta; e os modelos que respondem, do núcleo dos modelos
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'), require('../../site/publico/resposta-nucleo.js'), require('../../site/publico/modelos-nucleo.js'));
-  else raiz.GeminiWeb = fabrica(raiz.GeminiErros, raiz.GeminiResposta, raiz.GeminiModelos);
-})(typeof self !== 'undefined' ? self : this, function (E, R, M) {
+  // v0.116.0: e os documentos que a pessoa manda, do núcleo dos documentos
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'), require('../../site/publico/resposta-nucleo.js'), require('../../site/publico/modelos-nucleo.js'), require('../../site/publico/documento-nucleo.js'));
+  else raiz.GeminiWeb = fabrica(raiz.GeminiErros, raiz.GeminiResposta, raiz.GeminiModelos, raiz.DocumentoNucleo);
+})(typeof self !== 'undefined' ? self : this, function (E, R, M, Doc) {
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -227,9 +228,10 @@
    * pedido: a chamada de outra ferramenta (a "biblia" da página da Bíblia, no pedido do chat que declara o
    * criar_imagem) vai como texto, pelo mesmo motivo. v0.107.0, para as outras IAs: `provedor` (o id de uma) mantém as
    * partes que só ela lê (o raciocínio cifrado entre uma ferramenta e outra); `ver: false` e `ouvir: false`, um modelo que
-   * não vê ou não ouve: o rótulo diz isso, e a imagem ou o som não vai.
+   * não vê ou não ouve: o rótulo diz isso, e a imagem ou o som não vai. v0.116.0: `documentos` (Map id -> { texto, pdf? }): o que vai de
+   * cada documento da conversa (web-documentos.js): o texto dele e, quando é preciso ver a página, o próprio PDF em base64.
    */
-  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null, provedor = '', ver = true, ouvir = true } = {}) {
+  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null, documentos = null, provedor = '', ver = true, ouvir = true } = {}) {
     if (!Array.isArray(historico)) return [];
     const declarada = (f) => ferramentas === true || (Array.isArray(ferramentas) && ferramentas.includes((f.functionCall || f.functionResponse).name));
     const bytesDe = (mapa, id) => (mapa && typeof mapa.get === 'function' ? mapa.get(id) : null);
@@ -248,6 +250,15 @@
           const vai = ver && confere(x, IMAGEM_OK, MAX_IMAGEM);
           parts.push({ text: rotuloDaFoto(foto, vai, !ver) });
           if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
+          continue;
+        }
+        if (objetoSimples(parte) && parte.doc !== undefined) {
+          const doc = Doc && mensagem.role === 'user' ? Doc.docDaParte(parte) : null;
+          if (!doc) continue;
+          const x = bytesDe(documentos, doc.id);
+          const pdf = objetoSimples(x) && typeof x.pdf === 'string' && x.pdf.length <= MAX_PDF_BASE64 && BASE64_OK.test(x.pdf);
+          parts.push({ text: objetoSimples(x) && typeof x.texto === 'string' && x.texto ? x.texto : Doc.soONome(doc, 'sumiu') });
+          if (pdf) parts.push({ inlineData: { mimeType: 'application/pdf', data: x.pdf } });
           continue;
         }
         // v0.102.0: o áudio que a pessoa mandou (só na fala dela): o rótulo com o nome e a duração e, com os bytes em
@@ -300,6 +311,7 @@
   const IMAGEM_OK = /^image\/(?:png|jpeg|webp)$/;
   const BASE64_OK = /^[A-Za-z0-9+/]+={0,2}$/;
   const MAX_IMAGEM = 6 * 1024 * 1024; // em caracteres de base64 (uns 4,5 MB de imagem)
+  const MAX_PDF_BASE64 = Doc ? Math.ceil(Doc.LIMITES.gemini.pdf / 3) * 4 : 0; // (o /web e os apps de estudo não têm documentos)
 
   // ---------------------------------------------------------------------------
   // v0.101.0: as fotos que a pessoa manda no chat. A conversa guardada leva só a referência, na fala da pessoa e antes
@@ -828,7 +840,7 @@
    * `audios` (o mesmo, de áudio): os áudios da conversa que vão como som; `videos` (Map id -> { quadros: [{ t,
    * mimeType, data }], som: { mimeType, data } | null }): os vídeos que vão em quadros e som.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, nivel = '', semPensar = false, pesquisa = false } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, documentos = null, nivel = '', semPensar = false, pesquisa = false } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     // v0.105.0: a pesquisa no Google (as fontes voltam no groundingMetadata); só sem as outras ferramentas e sem o esquema
@@ -844,7 +856,7 @@
       gen.responseMimeType = 'application/json';
       gen.responseSchema = esquema;
     }
-    const contents = limparHistorico(historico, { ferramentas: declaradas ? declaradas.map((f) => (f && typeof f.name === 'string' ? f.name : '')).filter(Boolean) : false, fotos, audios, videos });
+    const contents = limparHistorico(historico, { ferramentas: declaradas ? declaradas.map((f) => (f && typeof f.name === 'string' ? f.name : '')).filter(Boolean) : false, fotos, audios, videos, documentos });
     const ultima = contents[contents.length - 1];
     if (imagem && ultima && ultima.role === 'user' && IMAGEM_OK.test(String(imagem.mimeType)) && typeof imagem.data === 'string'
       && imagem.data.length <= MAX_IMAGEM && BASE64_OK.test(imagem.data)) {

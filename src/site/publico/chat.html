@@ -331,8 +331,8 @@
     <section id="vazio" class="vazio espera" aria-labelledby="vazio-titulo">
       <div class="esfera vazio-orbe" aria-hidden="true"></div>
       <h2 id="vazio-titulo"><span data-hora="manha">Bom dia! </span><span data-hora="tarde">Boa tarde! </span><span data-hora="noite">Boa noite! </span>Como posso ajudar?</h2>
-      <p data-so-celular>Escreva o que você precisa ou mande uma foto ou um vídeo pelo clipe. Quando uma ação precisar da sua permissão, eu pergunto aqui.</p>
-      <p data-so-web hidden>Escreva o que você precisa ou mande uma foto, um áudio ou um vídeo pelo clipe. As conversas e todas as funções ficam no menu (☰).</p>
+      <p data-so-celular>Escreva o que você precisa ou mande uma foto, um vídeo ou um documento pelo clipe. Quando uma ação precisar da sua permissão, eu pergunto aqui.</p>
+      <p data-so-web hidden>Escreva o que você precisa ou mande uma foto, um vídeo ou um documento pelo clipe. As conversas e todas as funções ficam no menu (☰).</p>
       <div class="sugestoes">
         <button class="sugestao" type="button">O que você consegue fazer?</button>
         <button class="sugestao" type="button" data-so-celular>Explique o projeto desta pasta</button>
@@ -390,9 +390,16 @@
     <form id="form" class="caixa" autocomplete="off">
       <input id="arquivo" type="file" accept="image/*,video/*,audio/*" multiple hidden>
       <div id="sugestoes-comandos" class="sugestoes-comandos" role="listbox" aria-label="Comandos disponíveis" hidden></div>
-      <button id="btn-anexar" class="anexar" type="button" aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
+      <button id="btn-anexar" class="anexar" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-anexar" aria-label="Mandar foto, vídeo, áudio ou documento" title="Mandar foto, vídeo, áudio ou documento (ou arraste, ou cole na caixa de mensagem)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.4-8.4a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
       </button>
+      <!-- v0.116.0: o que mandar: a câmera daqui (tirar-foto.js, com o "Virar"), as fotos do aparelho, um documento ou um áudio -->
+      <div id="menu-anexar" class="menu-anexar" role="menu" aria-labelledby="btn-anexar" hidden>
+        <button type="button" role="menuitem" tabindex="-1" data-o-que="camera"><span class="ladrilho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 6.5h2.3L9 4.5h6l1.5 2h2.3A2.2 2.2 0 0 1 21 8.7v8.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.3V8.7a2.2 2.2 0 0 1 2.2-2.2zM8.4 13a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0"/></svg></span>Câmera</button>
+        <button type="button" role="menuitem" tabindex="-1" data-o-que="fotos"><span class="ladrilho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-9a3 3 0 0 1 3 -3zM7.4 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0M4.5 17l4.6-4.2 3.4 3 3-2.8 4 3.6"/></svg></span>Fotos e vídeos</button>
+        <button type="button" role="menuitem" tabindex="-1" data-o-que="documento"><span class="ladrilho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h7.5L19 9v10a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1-1.5zM13.2 3.7V9H19M8.5 13h7M8.5 16.5h5"/></svg></span>Documento</button>
+        <button type="button" role="menuitem" tabindex="-1" data-o-que="audio"><span class="ladrilho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg></span>Áudio</button>
+      </div>
       <button id="btn-melhorar" class="anexar melhorar" type="button" aria-pressed="true" aria-label="Melhorar o pedido" title="Melhorar o pedido: quando você pede para criar algo (um texto, um site, uma imagem), o pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale). As perguntas vão direto, sem espera">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5"/></svg>
       </button>
@@ -422,13 +429,13 @@
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
-    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole uma foto para mandar</p>
-    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole um arquivo para mandar</p>
+    <p class="dica">Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole um arquivo para mandar</p>
   </footer>
   </div>
 </div>
 <script src="/comum.js"></script>
 <script src="/desenhos-nucleo.js"></script>
+<script src="/documento-nucleo.js"></script>
 <script src="/markdown-nucleo.js"></script>
 <script src="/formula-nucleo.js"></script>
 <script src="/codigo-nucleo.js"></script>

@@ -135,7 +135,7 @@
   function juntarArquivo(r, nome, texto) {
     const { LIMITES } = R().P;
     if (typeof texto !== 'string' || !texto.trim()) throw erro(400, 'esse arquivo está vazio');
-    if (texto.includes('\u0000')) throw erro(400, 'só texto (.txt, .md, .csv, código): PDF, imagem e Word não são lidos aqui');
+    if (texto.includes('\u0000')) throw erro(400, 'só textos e documentos (PDF, Word, planilha, slides, código): este arquivo é outra coisa');
     const tam = bytesDe(texto);
     if (tam > LIMITES.bytesArquivo) throw erro(400, `esse arquivo passa de ${LIMITES.bytesArquivo / 1024} KB`);
     if (mod('aliados/securityScan.js').mascararSegredos(texto) !== texto) throw erro(400, 'esse arquivo parece ter uma chave, token ou senha, e ele iria para a IA a cada mensagem: tire antes');

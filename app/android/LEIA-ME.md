@@ -11,11 +11,11 @@ Até a v0.106.0 este app só abria o site do gemini-code que roda no Termux; iss
   começa outra e a **seta** abre a mesma conversa no app. O que você pergunta pelo widget fica na lista de conversas.
 - **O widget "Gemini Code: botões"**: uma linha com **Nova**, **Voz**, **Conversas**, **Meu dia** e **Câmera**.
 - **O chat**: as conversas (procurar, fixar, renomear, apagar), os modos **Normal**, **Medicina** e **Cyber**, o Ultra, o
-  conselho, o modo de estudo, foto, áudio e vídeo pelo clipe, ditar e ouvir a resposta.
+  conselho, o modo de estudo, a câmera, fotos, vídeos, documentos e áudios pelo clipe, ditar e ouvir a resposta.
 - **As outras páginas**: voz, voz ao vivo (a IA vê a câmera, a da frente ou a de trás), estudo, xadrez, música, treino, design,
   Bíblia, Meu dia, automações, editor de vídeo, VTuber, criador de sites, chaves e ajustes.
 - **Compartilhar** (v0.115.0): mande uma resposta, uma imagem ou um áudio daqui para o WhatsApp e outros apps; e, em qualquer app,
-  **Compartilhar › Gemini Code** (ou um texto selecionado › **Gemini Code**) traz o texto, a foto, o áudio ou o vídeo para a caixa de
+  **Compartilhar › Gemini Code** (ou um texto selecionado › **Gemini Code**) traz o texto, a foto, o áudio, o vídeo ou o documento para a caixa de
   mensagem. Nada vai para a IA sozinho: você confere e manda.
 - **Tema claro, escuro ou automático**, no menu ☰ do chat: vale nas páginas e nas telas do app. O widget segue o do Android.
 - **Segurar o ícone** mostra atalhos: **Conversas**, **Voz**, **Medicina**, **Cyber** e **Nova conversa**.
@@ -52,7 +52,7 @@ Precisa do Android 7 ou mais novo e do "Android System WebView" atualizado (ele 
 |---|---|
 | `INTERNET` | falar com a IA que você escolheu |
 | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | ditar, o modo voz, gravar no estúdio de música e o som do vídeo da Gemini Câmera (só com "Com som"); o Android pergunta no primeiro uso |
-| `CAMERA` | a voz ao vivo, o VTuber e a Gemini Câmera; o Android pergunta no primeiro uso |
+| `CAMERA` | a câmera do chat, a voz ao vivo, o VTuber e a Gemini Câmera; o Android pergunta no primeiro uso |
 | `VIBRATE` | o aviso de fim de série e de foco |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CAMERA`, `POST_NOTIFICATIONS` | o alerta de movimento da Gemini Câmera, só se você ligar |
 | `RUN_COMMAND` (do Termux) | só para quem escolhe usar o gemini-code completo do Termux |

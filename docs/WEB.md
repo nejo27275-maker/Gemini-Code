@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta; v0.114.0: a busca na internet com as fontes; v0.115.0: a voz ao vivo com a câmera que vira, compartilhar e o tema)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.107.0: a escrita, a resposta mais rápida, todos os modelos e o site que abre na hora; v0.112.0: a primeira visita já pronta; v0.114.0: a busca na internet com as fontes; v0.115.0: a voz ao vivo com a câmera que vira, compartilhar e o tema; v0.116.0: os documentos e a câmera no chat)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -38,7 +38,7 @@ nunca recebe a chave da IA nem as conversas: veja `docs/WEB-BACKEND.md`.
 
 | Endereço | O que é | A IA lá (sem as ferramentas do celular) |
 | --- | --- | --- |
-| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0), dos áudios e dos vídeos (v0.102.0) | a conversa; procura na internet e mostra as fontes (v0.114.0); vê as fotos que você manda (v0.101.0), ouve os áudios e vê os vídeos em quadros, com o som (v0.102.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
+| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0), dos áudios e dos vídeos (v0.102.0), dos documentos e da câmera (v0.116.0) | a conversa; lê os documentos que você manda (v0.116.0); procura na internet e mostra as fontes (v0.114.0); vê as fotos que você manda (v0.101.0), ouve os áudios e vê os vídeos em quadros, com o som (v0.102.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
 | `/estudo` | cartões com revisão espaçada, quiz, foco, progresso, plano | o tutor propõe cartões, e a página oferece "Guardar N cartões" |
 | `/xadrez` | jogar contra o motor, analisar, problemas | o professor recebe a posição e a análise do motor |
 | `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
@@ -101,7 +101,7 @@ nunca recebe a chave da IA nem as conversas: veja `docs/WEB-BACKEND.md`.
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
 - **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos
   treinos, as imagens criadas no chat (v0.96.0), as fotos que você manda no chat (v0.101.0), os áudios e os vídeos
-  (v0.102.0) e a Bíblia (v0.101.0: o texto guardado, o plano e os favoritos). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
+  (v0.102.0), os documentos (v0.116.0: o texto e o arquivo) e a Bíblia (v0.101.0: o texto guardado, o plano e os favoritos). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
   navegador sem a cifra do cofre, como no celular.
 
 ### A primeira visita (v0.112.0)
@@ -148,19 +148,19 @@ site do celular e do computador, e usa a mesma chave do Gemini.
   câmera da frente"). No computador, passa para a próxima webcam. A página lembra o lado em que você deixou. Se a outra não abrir, volta para a mesma e
   avisa. Enquanto grava, ela não vira. A voz só vira uma câmera já ligada: ninguém a liga falando.
 - **A ligação não cai:** o Google troca de conexão a cada uns dez minutos, e a conversa segue do mesmo ponto. Dez minutos sem ninguém falar encerram sozinhos.
-- **O que sai daqui:** o som do microfone e, com a câmera ou a tela ligada, um quadro por segundo, direto para o Google. A página recebe um acesso de uso
+- **O que sai daqui:** o som do microfone e, com a câmera ou a tela ligada, um quadro por segundo (v0.116.0: também num celular lento), direto para o Google. A página recebe um acesso de uso
   único: a chave nunca vai no endereço. Nada é guardado; no fim, você pode copiar o que foi dito ou **Continuar no chat**.
 - **Só modelos que o Google lista no nível grátis,** e a página pede que você confirme antes.
 
-**O que não foi testado:** a ligação com o Google de verdade (os testes usam um Google, um microfone e câmeras de mentira, num Chromium) e virar a câmera num
-celular de verdade.
+**O que não foi testado:** a ligação com o Google de verdade (os testes usam um Google, um microfone e câmeras de mentira, num Chromium e num Android 13 emulado)
+e virar a câmera num celular de verdade.
 
 ### Compartilhar (v0.115.0)
 
 - **Mandar:** embaixo de cada resposta, no cartão de uma imagem ou de um áudio, no menu da conversa e nas páginas que baixam um arquivo. Só aparece onde o
   navegador sabe compartilhar. Um texto comprido demais para passar de um app para outro vai como arquivo.
 - **Receber:** com o site **instalado** (Chrome e Edge no Android; não no iPhone nem no Firefox), Compartilhar › Gemini Code em outro app abre uma conversa
-  nova com o texto, as fotos, os áudios ou os vídeos na caixa de mensagem. Quem recebe é o próprio navegador: nada passa por um servidor, e **nada vai para a IA
+  nova com o texto, as fotos, os áudios, os vídeos ou os documentos na caixa de mensagem. Quem recebe é o próprio navegador: nada passa por um servidor, e **nada vai para a IA
   até você mandar**.
 - **O que veio de fora não ensina a IA:** ela não faz anotações sobre você a partir de um texto que outra pessoa escreveu.
 - **Limites:** dez arquivos, 500 MB no total. O que ninguém pegou em um dia não entra mais. Com a senha do app, espera você destrancar.
@@ -297,9 +297,31 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
 - **O mesmo núcleo do terminal:** a tabela dos modelos, a pergunta, o pedido ao Google e a leitura da resposta são o
   mesmo arquivo do celular (`imagem-nucleo.js`).
 
+### Documentos no chat (v0.116.0)
+
+O guia, com o que ela lê e os limites: [Documentos na conversa](DOCUMENTOS.md). Aqui, só o que é da versão web:
+
+- **Quem lê o arquivo é o navegador.** Ele não passa por nenhum servidor: o leitor é o mesmo do terminal e roda na página, fora da parte que desenha a tela. Só o texto vai
+  para a IA. O próprio PDF vai quando a IA precisa ver as páginas (um escaneado, um gráfico, fórmulas), para o Gemini.
+- **Num documento comprido,** ela recebe o começo, o mapa e as partes que têm a ver com a pergunta, e procura o resto com uma ferramenta que só lê (`ler_documento`).
+- **A cada mensagem** os documentos da conversa vão de novo, o mais novo primeiro. O que não couber vai só pelo nome, com o aviso.
+- **Até 60 MB por arquivo.** Cifrado neste navegador: o texto de todos, e o arquivo dos de até 25 MB (até 60 documentos ou 300 MB; os mais antigos saem). Exportar a conversa
+  lista cada um pelo nome; apagar a conversa apaga os documentos dela.
+- **Com outra IA escolhida,** ela lê o texto dos documentos. Num PDF escaneado, o Gemini responde no lugar dela, se você tiver a chave dele, e a página avisa.
+
+### A câmera no chat (v0.116.0)
+
+- **Clipe › Câmera** abre a câmera dentro da página: **Virar** troca entre a de trás e a da frente (dois toques na imagem também), e no computador passa para a próxima
+  webcam. **Luz** aparece quando a câmera tem. **Usar e tirar mais** junta várias fotos na mesma mensagem.
+- **Só liga com o seu toque.** Enquanto está ligada, a tela mostra "Câmera ligada"; ela desliga quando você usa a foto, fecha a tela ou sai da página. Nada é gravado, e só a
+  foto que você escolher usar vai para a mensagem.
+- **Se o navegador não deixar,** ela diz o motivo e o que fazer, e você pode escolher uma foto pronta. Num endereço sem `https` o navegador não abre a câmera na página: aí o
+  clipe abre a do próprio celular.
+- **Testada** num Chromium de verdade com câmeras de mentira, e não num celular com duas câmeras.
+
 ### Fotos no chat (v0.101.0)
 
-- **Mande pelo clipe** (📎), colando (Ctrl+V) na caixa de mensagem ou arrastando para a página: até 10 fotos por
+- **Mande pelo clipe** (📎) › Fotos e vídeos, colando (Ctrl+V) na caixa de mensagem ou arrastando para a página: até 10 arquivos por
   mensagem, com ou sem texto. A IA vê cada foto, com o nome do arquivo entre aspas antes dela ("o que tem nesta
   foto?", "qual é essa planta?", "confere a conta da foto").
 - **O navegador prepara a foto antes de ela sair do aparelho:** abre a foto (JPEG, PNG, WebP, GIF, BMP e AVIF; HEIC
@@ -347,7 +369,8 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
 - **Os quadros:** um por segundo, até 32, cada um do meio de um trecho igual do vídeo (num vídeo de 10 s, aos 0,5 s,
   1,5 s...; num de 2 horas, um a cada 3 min 45 s). O navegador desenha cada quadro de novo, em JPEG, com no máximo 768
   px: o lugar da gravação, o aparelho e o resto do arquivo ficam para trás. O WebM gravado pelo navegador, que não diz
-  a duração, também: a página descobre a duração antes. A bandeja mostra o andamento ("Preparando… 40%").
+  a duração, também: a página descobre a duração antes. A bandeja mostra o andamento ("Preparando… 40%"). De um vídeo com um
+  pedaço estragado vão os quadros que abrirem (v0.116.0).
 - **O som** sai como o de um áudio (Opus 16 kHz, com a mesma volta em WAV): os primeiros 10 minutos, em vídeos de até
   15 minutos e 150 MB (abrir o som lê o arquivo inteiro na memória da página). Quando o som não vai, a bandeja diz
   "sem som" e a IA sabe o motivo: o vídeo não tem som, é só silêncio, o arquivo é grande ou o vídeo é longo demais.
@@ -362,7 +385,7 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
 - **Cifrado neste navegador:** os quadros e o som juntos (um "pacote", conferido inteiro a cada leitura) e o original
   pequeno, até 30 vídeos ou 300 MB. Exportar lista cada um pelo nome, `(vídeo: ferias.mp4)`; apagar a conversa apaga
   os vídeos dela.
-- **O Conselho** avalia só a ideia escrita: com foto, áudio ou vídeo junto, ele diz o que tirar.
+- **O Conselho** avalia só a ideia escrita: com foto, áudio, vídeo ou documento junto, ele diz o que tirar.
 
 ### Mudar uma foto com IA (v0.101.0)
 

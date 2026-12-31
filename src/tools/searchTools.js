@@ -26,6 +26,7 @@ const { paraMostrar } = require('../caminhos');
 const IGNORAR_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.cache', 'coverage']);
 const MAX_RESULTADOS = 100;
 const MAX_TAMANHO_ARQUIVO = 2 * 1024 * 1024; // 2 MB — acima disso, provavelmente não é texto de código
+const MAX_DOCUMENTO = 50 * 1024 * 1024; // (o mesmo limite do read_file)
 const LARGURA_TRECHO = 200;
 const PRAZO_REGEX_MS = 15000;
 
@@ -35,7 +36,7 @@ const declarations = [
     description:
       'Busca um texto ou padrão (regex simples) dentro dos arquivos de um diretório (ou de um arquivo), recursivamente. ' +
       'Devolve caminho, número da linha e o trecho da linha para cada ocorrência (até 100 resultados). ' +
-      'Ignora node_modules, .git e o que os .gitignore ignoram.',
+      'Ignora node_modules, .git e o que os .gitignore ignoram. Num documento (PDF, Word, Excel...), passe o arquivo em "path".',
     parameters: {
       type: 'object',
       properties: {
@@ -73,6 +74,8 @@ function* listarArquivos(raiz, dir, incluirOcultos, ignorado) {
   }
 }
 
+const ehDocumento = (nome) => !['', 'texto', 'html'].includes(require('../site/publico/documento-nucleo').tipoDoNome(nome));
+
 function montarMatcher({ pattern, is_regex: ehRegex, ignore_case: ignorarCaixa }) {
   if (ehRegex) {
     try {
@@ -103,8 +106,8 @@ function trecho(linha, indice) {
   return `${ini > 0 ? '…' : ''}${t.slice(ini, ini + LARGURA_TRECHO).trim()}${ini + LARGURA_TRECHO < t.length ? '…' : ''}`;
 }
 
-/** A busca em si: síncrona e sem terminal (roda na thread principal ou numa Worker). */
-function buscar({ raiz, cwd, opcoes }) {
+/** A busca em si: síncrona e sem terminal (roda na thread principal ou numa Worker). `documento`: o texto do documento que é a `raiz`. */
+function buscar({ raiz, cwd, opcoes, documento = null }) {
   const { matcher, erro } = montarMatcher(opcoes);
   if (erro) return { erro };
   const arquivoFiltro = filtroDeArquivo(opcoes.file_glob);
@@ -122,6 +125,7 @@ function buscar({ raiz, cwd, opcoes }) {
   }
 
   const resultados = [];
+  const documentos = []; // v0.116.0: os que ficaram de fora desta busca (abrir cada PDF da pasta demoraria)
   const ehSegredo = verificadorDeSegredos();
   for (const { full: arquivo, rel } of arquivos) {
     if (resultados.length >= MAX_RESULTADOS) break;
@@ -133,15 +137,16 @@ function buscar({ raiz, cwd, opcoes }) {
     } catch {
       continue;
     }
-    if (stat.size > MAX_TAMANHO_ARQUIVO) continue;
+    if (documento === null && ehDocumento(rel)) { documentos.push(rel); continue; }
+    if (documento === null && stat.size > MAX_TAMANHO_ARQUIVO) continue;
     // v0.41.0: buscar dentro de ~/.gemini-code devolvia a linha do token ou da API key.
     if (ehSegredo(arquivo, stat)) continue;
 
     let conteudo;
     try {
-      const buf = fs.readFileSync(arquivo);
-      if (buf.subarray(0, 8000).includes(0)) continue; // pula binário
-      conteudo = buf.toString('utf8');
+      const buf = documento === null ? fs.readFileSync(arquivo) : null;
+      if (buf && buf.subarray(0, 8000).includes(0)) continue; // pula binário
+      conteudo = buf ? buf.toString('utf8') : documento;
     } catch {
       continue;
     }
@@ -155,7 +160,7 @@ function buscar({ raiz, cwd, opcoes }) {
       }
     }
   }
-  return { resultados };
+  return { resultados, documentos };
 }
 
 /** Regex escrita pelo modelo pode ter backtracking catastrófico: roda numa Worker e mata no prazo. */
@@ -189,14 +194,33 @@ async function execute(name, args, { prazoMs } = {}) {
     pattern: args.pattern, path: args.path, is_regex: args.is_regex === true, ignore_case: args.ignore_case === true,
     include_hidden: args.include_hidden === true, file_glob: args.file_glob,
   };
-  const dados = { raiz, cwd: process.cwd(), opcoes };
+  let documento = null;
+  let oDocumento = null;
+  const st = fs.statSync(raiz);
+  if (st.isFile() && st.size <= MAX_DOCUMENTO && !verificadorDeSegredos()(raiz, st)) {
+    const D = require('../documentosNoDisco');
+    const nome = path.basename(raiz);
+    const bytes = fs.readFileSync(raiz);
+    if (D.tipoDe(bytes, nome)) {
+      let r;
+      try { ({ r } = await D.ler(fs.realpathSync(raiz), { bytes, st, nome })); } catch (e) { return `Erro: ${D.motivo(nome, e)}`; }
+      if (D.semNada(r)) return D.avisoSemTexto(nome, r);
+      documento = r.texto;
+      oDocumento = { nome, tipo: r.tipo, total: r.total };
+    }
+  }
+  const dados = { raiz, cwd: process.cwd(), opcoes, documento };
   const r = opcoes.is_regex ? await buscarComPrazo(dados, prazoMs) : buscar(dados);
   if (r.erro) return r.erro;
 
   const { resultados } = r;
-  if (!resultados.length) return `Nenhuma ocorrência de "${args.pattern}" encontrada em ${args.path || '.'}`;
+  const docs = r.documentos || [];
+  const deFora = docs.length ? `\n[não procurei dentro de ${docs.length === 1 ? 'um documento' : `${docs.length} documentos`}: ${docs.slice(0, 5).join(', ')}${docs.length > 5 ? '...' : ''}. Para procurar num deles, passe o arquivo em "path".]` : '';
+  if (!resultados.length) return `Nenhuma ocorrência de "${args.pattern}" encontrada em ${args.path || '.'}${deFora}`;
   const aviso = resultados.length >= MAX_RESULTADOS ? `\n[... parando em ${MAX_RESULTADOS} resultados, refine a busca]` : '';
-  return resultados.join('\n') + aviso;
+  const texto = resultados.join('\n') + aviso + deFora;
+  // o que está escrito num documento é de fora: vai entre as marcas, com as linhas que o read_file entende
+  return documento === null ? texto : require('../site/publico/documento-nucleo').doDisco(oDocumento, `As linhas com "${args.pattern}" (read_file com start_line lê em volta):\n${texto}`);
 }
 
 if (!isMainThread && workerData && workerData.buscaGeminiCode) {

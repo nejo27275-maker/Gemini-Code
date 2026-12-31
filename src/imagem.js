@@ -203,13 +203,36 @@ async function melhorar(arquivo, { modo = 'auto', saida, ampliar, intensidade, c
   return editar(arquivo, INSTRUCAO_MELHORAR, { saida, cwd, generateImage, plano, avisar, sufixo: '-melhorada' });
 }
 
-/** Pergunta sobre a imagem ao modelo do chat (Gemini, ou um modelo local/OpenAI-compatível que enxergue imagem). */
+/** v0.116.0: um PDF para a IA ver as páginas (escaneado, com assinatura, com gráfico): só o Gemini e o Claude recebem um. */
+async function lerPdf(entrada, signal) {
+  if (require('./tools/protectedPaths').isSecret(entrada)) throw new Error('Esse arquivo guarda segredos do gemini-code e não pode ser enviado.');
+  const st = fs.statSync(entrada);
+  if (!st.isFile()) throw new Error(`Não é um arquivo: ${entrada}`);
+  const cfg = require('./config').loadConfig();
+  const P = require('./provider');
+  // no modo híbrido, o modelo local não vê: vai para a nuvem
+  const modelName = (cfg.provider || 'hybrid') === 'hybrid' ? '@cloud' : undefined;
+  const { provider } = P.escolher({ cfg, modelName, history: [] });
+  const { pdf: max } = require('./site/publico/documento-nucleo').limitesDe(provider);
+  if (!max) throw new Error('quem responde agora não vê as páginas de um PDF (o Gemini e o Claude veem): mande as fotos das páginas.');
+  if (st.size > max) throw new Error(`o PDF passa de ${max / 1e6} MB: mande as fotos das páginas que interessam.`);
+  const bytes = fs.readFileSync(entrada);
+  if (!bytes.subarray(0, 1024).includes('%PDF-')) throw new Error('O conteúdo do arquivo não é de um PDF.');
+  // um PDF que só abre com a senha da pessoa também não abre lá
+  let trancado;
+  try { trancado = (await require('./documentosNoDisco').ler(fs.realpathSync(entrada), { bytes, st, signal })).r.trancado; } catch (e) { trancado = Boolean(e && e.codigo === 'senha'); }
+  if (trancado) throw new Error('o PDF tem senha, e a IA não consegue abrir: peça uma cópia sem a senha, ou as fotos das páginas que interessam.');
+  return { inlineData: { mimeType: 'application/pdf', data: bytes.toString('base64') }, modelName };
+}
+
+/** Pergunta sobre a imagem (ou um PDF) ao modelo do chat (Gemini, ou um modelo local/OpenAI-compatível que enxergue imagem). */
 async function descrever(arquivo, pergunta, { cwd, signal, chatWithTools = (o) => require('./provider').chatWithTools(o) } = {}) {
   const entrada = path.resolve(cwd || process.cwd(), arquivo);
-  const foto = require('./imagens').lerImagem(entrada);
+  const foto = path.extname(entrada).toLowerCase() === '.pdf' && fs.existsSync(entrada) ? await lerPdf(entrada, signal) : require('./imagens').lerImagem(entrada);
   const r = await chatWithTools({
+    ...(foto.modelName ? { modelName: foto.modelName } : {}),
     systemInstruction: 'Você descreve imagens com precisão, em português do Brasil. Diga só o que dá para ver; se não der para saber, diga.',
-    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: (texto(pergunta).trim() || 'Descreva esta imagem.').slice(0, 2000) }] }],
+    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: (texto(pergunta).trim() || (foto.inlineData.mimeType === 'application/pdf' ? 'Transcreva este documento, página por página.' : 'Descreva esta imagem.')).slice(0, 2000) }] }],
     tools: [],
     // v0.77.0: o print_site corta a revisão do print no prazo e no "Parar"
     ...(signal ? { signal } : {}),

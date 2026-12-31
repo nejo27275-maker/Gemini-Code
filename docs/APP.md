@@ -76,15 +76,19 @@ Como ter o APK:
   o apksigner, sem Gradle e sem baixar nada. Assinando sempre com a mesma chave (`GEMINI_APK_CHAVE`,
   `GEMINI_APK_APELIDO` e `GEMINI_APK_SENHA` no ambiente), o APK novo entra por cima sem perder as conversas.
 
-**Compartilhar (v0.115.0):** em outro app, Compartilhar › **Gemini Code** (ou um texto selecionado › Gemini Code) traz o texto, a foto, o áudio ou o
-vídeo para a caixa de mensagem; e uma resposta, uma imagem ou um áudio daqui vai para o app que você escolher. Nada vai para a IA sozinho.
+**Compartilhar (v0.115.0):** em outro app, Compartilhar › **Gemini Code** (ou um texto selecionado › Gemini Code) traz o texto, a foto, o áudio, o
+vídeo ou o documento para a caixa de mensagem; e uma resposta, uma imagem ou um áudio daqui vai para o app que você escolher. Nada vai para a IA sozinho.
 
 **O tema (v0.115.0):** claro, automático ou escuro, em ☰ › Ajustes; as telas do app acompanham. O widget segue o do Android.
 
-**A câmera (v0.115.0):** foto, vídeo, virar entre a da frente e a de trás, vigiar e "Perguntar à IA": [CAMERA_ANDROID.md](CAMERA_ANDROID.md).
+**A câmera (v0.115.0):** foto, vídeo, virar entre a da frente e a de trás, vigiar e "Perguntar à IA": [CAMERA_ANDROID.md](CAMERA_ANDROID.md). **No chat (v0.116.0),** clipe ›
+Câmera tira a foto sem sair da conversa; clipe › Fotos e vídeos abre a galeria do Android (do 13 em diante), e o app só vê as fotos que você marcar.
+
+**Documentos (v0.116.0):** PDF, Word, planilha, slides, livro e texto, pelo clipe ou pelo Compartilhar: [DOCUMENTOS.md](DOCUMENTOS.md).
 
 **Onde foi testado:** num Android 13 emulado, com um Gemini de mentira: instalar, colar a chave, conversar, os widgets, os temas claro e escuro, compartilhar
-e receber, a câmera (com uma webcam de mentira), sem internet e com a chave recusada. Num celular de verdade, ainda não.
+e receber, documentos, a galeria, a voz ao vivo, a câmera (virando entre duas webcams de mentira), sem internet e com a chave recusada. Num celular de verdade,
+ainda não.
 
 **O que não dá por dentro do app:** o login do Google (Meu dia), que o Google bloqueia em apps assim, e compartilhar a
 tela na voz ao vivo. Use a versão web no Chrome ou o gemini-code do Termux.

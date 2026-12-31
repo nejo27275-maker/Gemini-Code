@@ -44,6 +44,8 @@ const LIMITES = Object.freeze({
   bytesConhecimento: 5 * 1024 * 1024,
 });
 
+const MAX_DOCUMENTO = 50 * 1024 * 1024; // um PDF com fotos é grande, e o texto dele, pequeno
+
 const MEMORIA_MODOS = Object.freeze(['confirmar', 'auto', 'off']);
 const FERRAMENTAS_LEITURA = Object.freeze(['read_file', 'list_dir', 'search_files', 'glob_files', 'read_skill']);
 // null = todas as ferramentas que a sessão já permite (com as confirmações de sempre).
@@ -431,7 +433,8 @@ function createPersonalAgentStore({ dir = ALIADOS_DIR, clock = () => new Date() 
 
   /**
    * Copia arquivos de texto (ou os arquivos de texto de uma pasta, sem subpastas nem ocultos) para a
-   * base do agente. Mesmo nome = substitui. Recusa binário (PDF, imagem, docx...), arquivo grande,
+   * base do agente. v0.116.0: de um documento (PDF, Word, Excel, PowerPoint, livro) entra o texto dele, num ".md". Mesmo
+   * nome = substitui. Recusa binário (imagem, vídeo, programa...), arquivo grande,
    * segredos do gemini-code e conteúdo com cara de chave/token (a menos que `forcar`).
    * @returns {{ adicionados: {arquivo, bytes, substituiu}[], ignorados: {origem, motivo}[] }}
    */
@@ -460,13 +463,22 @@ function createPersonalAgentStore({ dir = ALIADOS_DIR, clock = () => new Date() 
       try { st = fs.statSync(arq); } catch { ignorados.push({ origem: rotulo, motivo: 'não existe' }); continue; }
       if (!st.isFile()) { ignorados.push({ origem: rotulo, motivo: 'não é um arquivo' }); continue; }
       if (isSecret(arq)) { ignorados.push({ origem: rotulo, motivo: 'guarda segredos do gemini-code (API key/tokens)' }); continue; }
-      if (st.size > LIMITES.bytesArquivo) { ignorados.push({ origem: rotulo, motivo: `maior que ${LIMITES.bytesArquivo / 1024} KB` }); continue; }
-      const buf = fs.readFileSync(arq);
-      if (ehBinario(buf)) { ignorados.push({ origem: rotulo, motivo: 'binário (PDF, imagem, docx... não são lidos; converta para .txt ou .md)' }); continue; }
+      const grande = { origem: rotulo, motivo: `maior que ${LIMITES.bytesArquivo / 1024} KB` };
+      if (st.size > MAX_DOCUMENTO) { ignorados.push(grande); continue; }
+      let buf = fs.readFileSync(arq);
+      const documento = require('./documentosNoDisco').tipoDe(buf, rotulo);
+      if (documento) {
+        let r;
+        try { r = require('./documentos').lerAgora(buf, { nome: rotulo }); } catch (e) { ignorados.push({ origem: rotulo, motivo: e && e.codigo ? e.message : 'não consegui ler' }); continue; }
+        if (r.semTexto) { ignorados.push({ origem: rotulo, motivo: 'as páginas são imagens (escaneado): não há texto para guardar' }); continue; }
+        buf = Buffer.from(r.texto);
+      }
+      if (buf.length > LIMITES.bytesArquivo) { ignorados.push(documento ? { ...grande, motivo: `o texto dele é ${grande.motivo}` } : grande); continue; }
+      if (ehBinario(buf)) { ignorados.push({ origem: rotulo, motivo: 'binário (imagem, vídeo, programa...): só entram textos e documentos' }); continue; }
       const texto = buf.toString('utf8');
       if (!texto.trim()) { ignorados.push({ origem: rotulo, motivo: 'vazio' }); continue; }
       if (!forcar && mascararSegredos(texto) !== texto) { ignorados.push({ origem: rotulo, motivo: 'parece conter chave, token ou senha (iria para o modelo a cada mensagem); limpe o arquivo ou use --forcar' }); continue; }
-      const alvo = nomeDeArquivo(arq);
+      const alvo = nomeDeArquivo(documento ? `${arq}.md` : arq);
       const substituiu = existentes.has(alvo);
       const novoTotal = total - (existentes.get(alvo) || 0) + buf.length;
       if (!substituiu && existentes.size >= LIMITES.arquivos) { ignorados.push({ origem: rotulo, motivo: `limite de ${LIMITES.arquivos} arquivos por agente` }); continue; }

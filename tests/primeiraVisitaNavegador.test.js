@@ -201,10 +201,32 @@ test('os desenhos que já vêm na página são os que ela mesma faria: a primeir
   const antes = [await ses.js(abertas), await ses.js(titulos), await ses.js("document.getElementById('resumo').textContent")];
   assert.equal(antes[0].length, 1);
   assert.equal(antes[1].length, require('../src/site/publico/funcoes-nucleo').CATEGORIAS.length);
+  await ses.js("window.__primeira = document.querySelector('#categorias > details'); __primeira.querySelector('a.funcao').focus()");
   site.abrir();
   await ses.esperar(PRONTA, 20000);
   assert.deepEqual([await ses.js(abertas), await ses.js(titulos), await ses.js("document.getElementById('resumo').textContent")], antes);
   assert.ok(await ses.js("document.querySelectorAll('#categorias .funcao').length") > 40, 'e as outras categorias chegam com os scripts');
+  // v0.116.0: a que veio pronta não é trocada por outra igual (quem estava nela com o Tab, ou com o dedo, continua), e a busca vale nela
+  assert.deepEqual(await ses.js("[document.querySelector('#categorias > details') === __primeira, document.activeElement === __primeira.querySelector('a.funcao')]"), [true, true]);
+  const buscar = (q) => ses.js(`(() => { const b = document.getElementById('busca'); b.value = ${JSON.stringify(q)}; b.dispatchEvent(new Event('input')); return [[...__primeira.querySelectorAll('li')].filter((x) => !x.hidden).length, [...__primeira.querySelectorAll('section')].filter((x) => !x.hidden).length, __primeira.hidden]; })()`);
+  const tudo = await buscar('');
+  const nome = await ses.js("[...__primeira.querySelectorAll('a.funcao strong')].at(-1).textContent"); // (o da primeira é também o da categoria inteira)
+  const [linhas, secoes, escondida] = await buscar(nome);
+  assert.ok(linhas >= 1 && linhas < tudo[0] && secoes >= 1 && !escondida, `${nome}: ${linhas} de ${tudo[0]}`);
+  assert.deepEqual(await buscar('nada com este nome'), [0, 0, true]);
+  assert.deepEqual([await buscar(''), tudo[2]], [tudo, false]);
+
+  // o professor do xadrez: a frase que veio na página fica; quando ele tem o que dizer, ela sai, e volta depois
+  await abrirPreso(site, nav, ses, '/xadrez');
+  await ses.js("window.__frase = document.querySelector('.professor-vazio')");
+  site.abrir();
+  await ses.esperar(PRONTA, 20000);
+  await ses.esperar('window.__xadrez && document.querySelectorAll(".casa").length === 64');
+  assert.equal(await ses.js("document.querySelector('.professor-vazio') === __frase"), true);
+  await ses.js("document.getElementById('btn-dica').click()");
+  await ses.esperar("!document.querySelector('.professor-vazio') && /Dica/.test(document.getElementById('professor').textContent)");
+  await ses.js("window.__xadrez.comecar({ modo: 'dois' })");
+  await ses.esperar("/^Dois jogadores/.test((document.querySelector('#professor > .professor-vazio:only-child') || {}).textContent)");
 
   await abrirPreso(site, nav, ses, '/bichinho');
   const partes = "[...document.querySelectorAll('#btn-tuim svg > g')].map((g) => g.childElementCount)";

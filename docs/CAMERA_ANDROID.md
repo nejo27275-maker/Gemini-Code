@@ -28,10 +28,10 @@ Pelo terminal, `gemini-code camera foto` abre a mesma tela para uma foto só: o 
 
 ## O que foi testado, e o que não foi
 
-- **Num Android 13 emulado,** com uma webcam USB de mentira: foto, vídeo com e sem som, virar o aparelho, vigiar com a tela aberta e em segundo plano, a câmera
-  que solta e volta, a permissão negada, perguntar à IA e voltar.
-- **Nesse emulador só havia uma câmera:** virar entre a da frente e a de trás **não foi provado num celular de verdade**. O som do vídeo só foi conferido
-  como uma faixa muda (o emulador não tem microfone), e a memória e o serviço de vídeo dele precisaram de um conserto nosso.
+- **Num Android 13 emulado,** com webcams USB de mentira: foto, vídeo com e sem som, virar o aparelho, virar de uma câmera para a outra e voltar (v0.116.0), vigiar com a
+  tela aberta e em segundo plano, a câmera que solta e volta, a permissão negada, perguntar à IA e voltar.
+- **Num celular de verdade, ainda não:** virar entre a da frente e a de trás não foi provado lá. O som do vídeo só foi conferido como uma faixa muda (o emulador não tem
+  microfone), e a memória e o serviço de vídeo dele precisaram de um conserto nosso.
 - Os testes do projeto (`tests/cameraAndroid.test.js`) conferem as contas (a imagem em pé, o tamanho, o movimento) e o que a tela promete.
 
 ## O que ela não faz

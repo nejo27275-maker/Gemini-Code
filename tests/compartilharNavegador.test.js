@@ -206,7 +206,7 @@ test('receber fotos e áudio na versão web, e com a senha do app: espera destra
   assert.deepEqual(await js(nav, '[...document.querySelectorAll(".anexo-nome")].map((n) => n.textContent)'), ['foto da praia.png', 'outra.png']);
   assert.deepEqual(await ideias(nav), ['O que é isto?', 'Ler o texto', 'É golpe?']);
   await tocarIdeia(nav, 'Ler o texto');
-  assert.equal(await caixa(nav), 'Escreva o texto que aparece nesta foto.');
+  assert.equal(await caixa(nav), 'Escreva o texto que aparece nestas fotos.');
   await fila(nav, { sse: ['Não há texto.'] });
   await mandarACaixa(nav, 1);
   assert.deepEqual((await pedidos(nav)).filter((p) => /generateContent/i.test(p.url)).length, 1, 'com uma foto junto, o pedido não passa antes por outra IA (que nem vê a foto)');

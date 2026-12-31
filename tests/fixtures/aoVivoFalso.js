@@ -6,19 +6,21 @@
 //   __recusas             o motivo com que cada conexão nova é recusada, na ordem ('' = aceita)
 //   __lentes              as câmeras do aparelho ({ id, lado, nome }; no computador, sem lado)      __quebradas  ids que não abrem
 //   __ocupada             quantos pedidos a câmera ainda recusa por estar "em uso" (o celular que demora a soltar a outra)
+//   __comLuz              ids das que têm luz (v0.116.0)            __luzes     o que a página pediu à luz: true, false
+//   (a imagem de cada câmera tem uma faixa vermelha na esquerda: dá para ver se uma foto saiu espelhada)
 //   __pcm(segundos)       o som de uma resposta (base64)        __negar     'microfone', 'camera' ou 'tela'
 module.exports = `
 window.__ws = []; window.__recusas = []; window.__cameras = []; window.__microfones = []; window.__negar = '';
 window.__volume = (v) => { window.__altura = v; for (const g of window.__ganhos) g.gain.value = v; };
 window.__altura = 0; window.__ganhos = [];
 window.__lentes = [{ id: 'tras', lado: 'environment', nome: 'camera2 0, facing back' }, { id: 'frente', lado: 'user', nome: 'camera2 1, facing front' }];
-window.__quebradas = []; window.__ocupada = 0;
+window.__quebradas = []; window.__ocupada = 0; window.__comLuz = []; window.__luzes = [];
 {
   const recusado = () => { throw new DOMException('negado', 'NotAllowedError'); };
   const pintar = (largura, altura, cor) => {
     const c = document.createElement('canvas'); c.width = largura; c.height = altura;
     const g = c.getContext('2d'); let i = 0;
-    const relogio = setInterval(() => { g.fillStyle = cor; g.fillRect(0, 0, largura, altura); g.fillStyle = '#fff'; g.fillRect((i++ * 7) % largura, altura / 2, 12, 12); }, 60);
+    const relogio = setInterval(() => { g.fillStyle = cor; g.fillRect(0, 0, largura, altura); g.fillStyle = '#c81e1e'; g.fillRect(0, 0, largura * 0.12, altura); g.fillStyle = '#fff'; g.fillRect((i++ * 7) % largura, altura / 2, 12, 12); }, 60);
     const fluxo = c.captureStream(15);
     fluxo.getVideoTracks()[0].addEventListener('ended', () => clearInterval(relogio));
     return fluxo;
@@ -43,7 +45,10 @@ window.__quebradas = []; window.__ocupada = 0;
       if (!lente) throw new DOMException('nenhuma serve', 'OverconstrainedError');
       if (window.__quebradas.includes(lente.id)) emUso();
       const fluxo = pintar(lente.lado ? 360 : 640, lente.lado ? 640 : 360, lente.lado === 'user' ? '#8a5a3a' : '#2f7a4a');
-      fluxo.getVideoTracks()[0].getSettings = () => ({ ...(lente.lado ? { facingMode: lente.lado } : {}), deviceId: lente.id });
+      const faixa = fluxo.getVideoTracks()[0];
+      faixa.getSettings = () => ({ ...(lente.lado ? { facingMode: lente.lado } : {}), deviceId: lente.id });
+      faixa.getCapabilities = () => (window.__comLuz.includes(lente.id) ? { torch: true } : {});
+      faixa.applyConstraints = async (c) => { window.__luzes.push(c.advanced[0].torch); };
       pedido.lente = lente.id;
       pedido.fluxo = fluxo;
       return fluxo;

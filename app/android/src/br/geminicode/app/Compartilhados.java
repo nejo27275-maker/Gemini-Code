@@ -21,6 +21,9 @@ import java.util.UUID;
  * v0.115.0: o que a página manda para outro app pelo "Compartilhar" (uma imagem, um áudio, a conversa). O arquivo fica
  * numa pasta só deste app (nada vai para Downloads), e o app que a pessoa escolheu só lê aquele, com a licença daquele
  * envio (o provedor não é exportado). Os de mais de um dia saem.
+ *
+ * v0.116.0: também entrega à própria página as cópias do que a pessoa escolheu na galeria do Android (ver Galeria), que
+ * ficam noutra pasta e saem quando o app abre de novo.
  */
 public final class Compartilhados extends ContentProvider {
     private static final String AUTORIDADE = "br.geminicode.app.compartilhados";
@@ -30,11 +33,19 @@ public final class Compartilhados extends ContentProvider {
         return new File(c.getCacheDir(), "compartilhados");
     }
 
-    /** Guarda o arquivo pronto (ele sai de onde estava). @return o endereço que vai para o outro app */
+    static File escolhidos(Context c) {
+        return new File(c.getCacheDir(), "escolhidos");
+    }
+
     static Uri guardar(Context c, File pronto, String nome) throws IOException {
+        return guardar(c, pasta(c), pronto, nome);
+    }
+
+    /** Guarda o arquivo pronto (ele sai de onde estava). @return o endereço que vai para o outro app, ou para a página */
+    static Uri guardar(Context c, File pasta, File pronto, String nome) throws IOException {
         String n = nome;
         while (n.getBytes(StandardCharsets.UTF_8).length > 200) n = n.substring(1); // o disco aceita 255 bytes; a extensão fica
-        File envio = new File(pasta(c), UUID.randomUUID().toString());
+        File envio = new File(pasta, UUID.randomUUID().toString());
         if (!envio.mkdirs()) throw new IOException("sem pasta");
         if (!pronto.renameTo(new File(envio, n))) throw new IOException("não guardou");
         return new Uri.Builder().scheme("content").authority(AUTORIDADE).appendPath(envio.getName()).appendPath(n).build();
@@ -42,10 +53,18 @@ public final class Compartilhados extends ContentProvider {
 
     /** Tira os envios de mais de um dia: o outro app já leu. */
     static void limpar(Context c) {
-        File[] envios = pasta(c).listFiles();
+        limpar(pasta(c), 24 * 3600 * 1000L);
+    }
+
+    static void limparEscolhidos(Context c) {
+        limpar(escolhidos(c), 0);
+    }
+
+    private static void limpar(File pasta, long idade) {
+        File[] envios = pasta.listFiles();
         if (envios == null) return;
         for (File envio : envios) {
-            if (System.currentTimeMillis() - envio.lastModified() < 24 * 3600 * 1000L) continue;
+            if (System.currentTimeMillis() - envio.lastModified() < idade) continue;
             File[] dentro = envio.listFiles();
             if (dentro != null) for (File f : dentro) if (!f.delete()) f.deleteOnExit();
             if (!envio.delete()) envio.deleteOnExit();
@@ -59,6 +78,7 @@ public final class Compartilhados extends ContentProvider {
         String nome = p.get(1); // (um "%2F" no endereço vira "/" aqui)
         if (nome.isEmpty() || nome.startsWith(".") || nome.indexOf('/') >= 0) return null;
         File f = new File(new File(pasta(c), p.get(0)), nome);
+        if (!f.isFile()) f = new File(new File(escolhidos(c), p.get(0)), nome);
         return f.isFile() ? f : null;
     }
 

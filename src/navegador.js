@@ -733,6 +733,9 @@ class Navegador {
     this.fechado = true;
     if (this.limpezaNaSaida) { process.removeListener('exit', this.limpezaNaSaida); this.limpezaNaSaida = null; }
     try { if (this.processo && this.processo.exitCode === null) this.processo.kill('SIGKILL'); } catch { /* já saiu */ }
+    // v0.116.0: um auxiliar do Chrome que demora a sair (visto no Mac) fica com os canos abertos, e quem abriu o navegador não terminava
+    for (const cano of (this.processo && this.processo.stdio) || []) if (cano) cano.destroy();
+    if (this.processo) this.processo.unref();
     try { if (this.proxy) this.proxy.encerrar(); } catch { /* já fechado */ }
     if (this.perfil) {
       // o Chrome pode levar um instante para soltar os arquivos do perfil

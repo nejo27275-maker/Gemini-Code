@@ -1030,9 +1030,11 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.match(raiz.cab['content-security-policy'], /frame-ancestors 'none'/);
   assert.equal(raiz.cab['x-frame-options'], 'DENY');
   assert.equal(raiz.cab['cross-origin-opener-policy'], 'same-origin');
-  assert.equal(raiz.cab['permissions-policy'], wc.PERMISSOES);
+  assert.equal(raiz.cab['permissions-policy'], wc.PERMISSOES_CHAT);
+  assert.match(wc.PERMISSOES_CHAT, /^camera=\(self\), microphone=\(self\), geolocation=\(\)/, 'v0.116.0: a câmera do clipe do chat');
   assert.match(wc.PERMISSOES, /microphone=\(self\)/, 'o ditado e a gravação do estúdio');
   assert.match(wc.PERMISSOES, /camera=\(\)/);
+  assert.equal((await pedir(porta, '/voz')).cab['permissions-policy'], wc.PERMISSOES, 'só o chat, a voz ao vivo e o avatar pedem a câmera');
   assert.equal(raiz.cab['x-content-type-options'], 'nosniff');
   assert.equal(raiz.cab['referrer-policy'], 'no-referrer');
   assert.ok(raiz.corpo.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_CHAT}">`));
@@ -1113,6 +1115,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(leiaMe, /do vídeo vão os quadros e o som, nunca o arquivo/);
   assert.match(leiaMe, /EXIF ficam para\s+trás/);
   assert.match(leiaMe, /também a partir da sua foto/);
+  assert.match(leiaMe, /lê documentos\s+\(v0\.116\.0: PDF, Word, Excel, PowerPoint, livro, texto\)/);
   assert.match(leiaMe, /as fotos e as imagens do chat/);
   // v0.74.0: hospedar de verdade — os cabeçalhos para Netlify/Cloudflare (a CSP com frame-ancestors só nas páginas; a
   // da prévia só nela, para uma não somar com a outra), o .nojekyll do GitHub Pages e a prévia com a CSP na meta.
@@ -1126,7 +1129,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
     const doChat = ['/', '/index.html', '/chat', '/chat.html', '/voz', '/voz.html'].includes(rota); // v0.105.0: com as outras IAs
     assert.ok(bloco(rota).includes(`Content-Security-Policy: ${doChat ? wc.CSP_APP_CHAT : wc.CSP_APP}`), rota);
     assert.match(bloco(rota), /X-Frame-Options: DENY/, rota);
-    assert.ok(bloco(rota).includes(`Permissions-Policy: ${wc.PERMISSOES}`), rota);
+    assert.ok(bloco(rota).includes(`Permissions-Policy: ${doChat && !rota.startsWith('/voz') ? wc.PERMISSOES_CHAT : wc.PERMISSOES}`), rota);
   }
   for (const rota of ['/previa', '/previa.html']) {
     assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_PREVIA}`), rota);
@@ -1181,7 +1184,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   // v0.108.0: o modelo 3D sem tag (vem quando a IA chama o model3d)
   // v0.110.0: as ferramentas grandes (web-extras.js) e os aliados (o código do celular deles também vem sem tag, só quando usa)
   // v0.114.0: e a busca na internet (web-pesquisa.js; o código dela também vem sem tag, só quando alguém procura)
-  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'web-extras.js', ...aprender, 'web-pesquisa.js', 'web-aliados.js'];
+  // v0.116.0: e os documentos (web-documentos.js; quem abre o arquivo, documentos-trabalho.js, roda fora da página)
+  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'web-extras.js', ...aprender, 'web-pesquisa.js', 'web-aliados.js', 'web-documentos.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
@@ -1192,7 +1196,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...aprender],
     'widget.html': ['modulos-web.js', 'ias-web.js', ...aprender, 'web-pesquisa.js'],
     // v0.110.0: os aliados, a Oficina (sem o motor da IA) e Minha voz
-    'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', 'web-aliados.js'],
+    'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', 'web-aliados.js', 'web-documentos.js'],
     'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'],
     'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'],
   });
@@ -1236,6 +1240,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('ferramentas-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: as ferramentas do site só no chat e no modo voz`);
     assert.ok(!scripts.includes('model3d-web.js'), `${nome}: o modelo 3D não vai numa tag (v0.108.0: vem quando a IA chama)`);
     assert.equal(scripts.includes('arquivos-web.js'), nome === 'arquivos.html', `${nome}: a reversa e os segredos só na página Arquivos`);
+    assert.ok(!scripts.includes('documentos-web.js') && !scripts.includes('documentos-trabalho.js'), `${nome}: o leitor de documentos não vai numa tag (vem quando a pessoa manda um)`);
+    assert.equal(scripts.includes('web-documentos.js'), ['index.html', 'chat.html', 'voz.html', 'aliados.html'].includes(nome), `${nome}: os documentos só no chat, no modo voz e nos arquivos dos aliados`);
     assert.ok(!scripts.includes('extras-web.js'), `${nome}: as ferramentas grandes não vão numa tag (vêm quando a IA chama)`);
     assert.ok(!scripts.includes('pesquisa-web.js'), `${nome}: a busca não vai numa tag (vem quando alguém procura)`);
     assert.equal(scripts.includes('web-pesquisa.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: a busca só no chat e no modo voz (e no widget)`);
@@ -1319,6 +1325,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP_CHAT);
   for (const e of ['/chat', '/voz']) assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_CHAT, e);
+  assert.deepEqual(['/', '/chat', '/voz'].map((e) => cabDe(e)['Permissions-Policy']), [wc.PERMISSOES_CHAT, wc.PERMISSOES_CHAT, wc.PERMISSOES], 'v0.116.0: a câmera do chat');
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
   assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['arquivos', 'biblia', 'bichinho', 'design', 'editor', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
   // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo (v0.114.0: e a

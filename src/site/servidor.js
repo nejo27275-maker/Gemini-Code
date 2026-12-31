@@ -141,11 +141,15 @@ const ARQUIVOS = Object.freeze({
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
   // v0.105.0: os modos do chat (medicina, cyber) e a triagem de emergência por regras fixas
   '/modos-nucleo.js': ['modos-nucleo.js', JS],
+  '/documento-nucleo.js': ['documento-nucleo.js', JS], // v0.116.0: os documentos do chat
+  '/tirar-foto.js': ['tirar-foto.js', JS], // v0.116.0: a câmera dentro do chat (só vem com o toque)
+  '/tirar-foto.css': ['tirar-foto.css', CSS],
   // v0.105.0: a voz ao vivo (roda na versão web; aqui a página explica isso)
   '/aovivo': ['aovivo.html', HTML],
   '/aovivo.js': ['aovivo.js', JS],
   '/aovivo.css': ['aovivo.css', CSS],
   '/aovivo-nucleo.js': ['aovivo-nucleo.js', JS],
+  '/aovivo-quadro.js': ['aovivo-quadro.js', JS], // v0.116.0: quem faz o JPEG da câmera, fora da página
   '/editor': ['editor.html', HTML], // v0.105.0: o editor de vídeo e áudio (é da versão web: no celular, a página diz isso)
   '/editor.js': ['editor.js', JS],
   '/editor.css': ['editor.css', CSS],
@@ -249,12 +253,13 @@ const CSP = [
   "media-src 'self' blob: mediastream:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
 // v0.104.0: a página do modo VTuber é a única que compila WebAssembly (o rastreador do rosto, servido daqui mesmo:
-// "wasm-unsafe-eval" libera só compilar .wasm, nunca eval de texto) e a única que pode pedir a câmera
+// "wasm-unsafe-eval" libera só compilar .wasm, nunca eval de texto). A câmera, só ela, a voz ao vivo e (v0.116.0) o chat pedem
 const CSP_VTUBER = CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
 // v0.115.0: a voz ao vivo é a única que fala direto com o Google (o WebSocket, com um acesso de uso único: src/live/acesso.js)
 // e a única que pode pedir o microfone, a câmera e a tela juntos
 const CSP_AOVIVO = CSP.replace("connect-src 'self'", "connect-src 'self' wss://generativelanguage.googleapis.com");
 const REGRAS_DA_PAGINA = Object.freeze({
+  '/chat': { 'permissions-policy': 'microphone=(self), camera=(self), geolocation=(), payment=()' }, // v0.116.0: a câmera do clipe (só com o toque)
   '/vtuber': { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' },
   '/aovivo': { 'content-security-policy': CSP_AOVIVO, 'permissions-policy': 'microphone=(self), camera=(self), display-capture=(self), geolocation=(), payment=()' },
 });
@@ -385,7 +390,10 @@ const MIDIA_POR_EXT = Object.freeze({
   '.m4a': ['audio', 'audio/mp4'], '.aac': ['audio', 'audio/aac'], '.ogg': ['audio', 'audio/ogg'], '.opus': ['audio', 'audio/ogg'],
   '.wav': ['audio', 'audio/wav'],
 });
-const ROTULO_MIDIA = Object.freeze({ imagem: 'foto', video: 'vídeo', audio: 'áudio' });
+const ROTULO_MIDIA = Object.freeze({ imagem: 'foto', video: 'vídeo', audio: 'áudio', documento: 'documento' });
+// v0.116.0: os documentos (PDF, Word, planilha, código...); a página só os baixa, nunca abre
+const Doc = require('./publico/documento-nucleo');
+const DOCUMENTO = Object.freeze(['documento', 'application/octet-stream']);
 
 const comStatus = (status, mensagem) => Object.assign(new Error(mensagem), { status });
 // v0.92.0: um id ou um texto do corpo só como texto (ou número). String() num objeto com "toString" ou "valueOf" que não
@@ -441,7 +449,8 @@ function nomeDoEnvio(bruto, ext) {
 }
 
 /**
- * Grava o corpo do pedido em `destino` (arquivo novo), conferindo os primeiros bytes e o tamanho no caminho.
+ * Grava o corpo do pedido em `destino` (arquivo novo), conferindo os primeiros bytes (os de um documento, quem confere é o
+ * leitor: `ext` vazio) e o tamanho no caminho.
  * Recusado no meio, lê o resto (até MAX_DESCARTE) para conseguir responder o motivo; além disso, derruba.
  */
 function salvarCorpo(req, destino, { max, ext }) {
@@ -451,7 +460,7 @@ function salvarCorpo(req, destino, { max, ext }) {
     let tamanho = 0;
     let descartado = 0;
     let cabeca = Buffer.alloc(0);
-    let conferido = false;
+    let conferido = !ext;
     const ws = fs.createWriteStream(destino, { flags: 'wx', mode: 0o600 });
     // na falha, só responde depois que o arquivo fechou: senão um "open" ainda pendente recriava o temporário depois de apagado
     const fim = (e, v) => {
@@ -470,14 +479,14 @@ function salvarCorpo(req, destino, { max, ext }) {
       if (!conferido) {
         cabeca = Buffer.concat([cabeca, d.subarray(0, 16)]).subarray(0, 16);
         if (cabeca.length >= 12) {
-          if (!assinaturaOk(ext, cabeca)) return falhar(comStatus(415, 'o conteúdo do arquivo não é do tipo informado'));
+          if (!assinaturaOk(ext, cabeca)) return falhar(comStatus(415, Doc.OUTRO_CONTEUDO));
           conferido = true;
         }
       }
       if (!ws.write(d)) { req.pause(); ws.once('drain', () => req.resume()); }
     });
     req.on('end', () => {
-      if (!erro && !conferido) falhar(comStatus(400, 'arquivo vazio ou cortado'));
+      if (!erro && (!conferido || !tamanho)) falhar(comStatus(400, 'arquivo vazio ou cortado'));
       if (erro) return fim(erro);
       ws.end();
       ws.once('finish', () => fim(null, tamanho));
@@ -544,7 +553,7 @@ function lerCorpo(req, max) {
  */
 // v0.89.0: o pedido ao Conselho (o objetivo e o resto) fica fora do que a página mostra: ela vê "Conselho: <ideia>"
 const { MARCA_CONSELHO } = require('./publico/conselho-nucleo');
-const MARCAS_DO_PEDIDO = Object.freeze([MARCA_HOOK, MARCA_DESIGN, MARCA_XADREZ, MARCA_BIBLIA, MARCA_AUTOMACAO, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_COFRE, MARCA_CONSELHO]);
+const MARCAS_DO_PEDIDO = Object.freeze([MARCA_HOOK, MARCA_DESIGN, MARCA_XADREZ, MARCA_BIBLIA, MARCA_AUTOMACAO, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_COFRE, MARCA_CONSELHO, Doc.MARCA]);
 // v0.89.0: os contextos das outras páginas (o conselho avalia só a ideia escrita)
 const CONTEXTOS_DE_PAGINA = Object.freeze(['design', 'xadrez', 'biblia', 'automacao', 'treino', 'musica', 'estudo']);
 function paraExibicao(historico, { max = 200, filtrar = false, chaves = false } = {}) {
@@ -690,7 +699,8 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   // a do bichinho companheiro
   // v0.107.0: `nivel` — o que o pedido precisa (resposta-nucleo.js: um simples pensa pouco); `voz` — vai ser ouvida;
   // `aprendido` — o que ela já aprendeu com a pessoa (src/aprender.js; um aliado tem a memória dele)
-  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false, aprendido = null }) => {
+  // v0.116.0: `documentos` — { texto, depois }: os que a pessoa mandou, à parte da fala dela (src/agent.js)
+  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], documentos = null, ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false, aprendido = null }) => {
     let modelName;
     let cfg = {};
     try { cfg = loadConfig(); modelName = modeloDoSite(cfg); } catch { /* config ilegível: o roteador decide */ }
@@ -699,7 +709,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
     const onTextVisto = ultra && typeof onText === 'function' ? (t) => { emitiu = true; onText(t); } : onText;
     // v0.84.0: o aviso do modo contínuo (o Gemini trocou de modelo e continuou) aparece como alerta na conversa
     const onAviso = (t) => { if (typeof onAlerta === 'function') onAlerta(t); };
-    const comuns = { onText: onTextVisto, onFerramenta, onAviso, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}), ...(nivel ? { nivel } : {}), ...(voz ? { voz: true } : {}) };
+    const comuns = { onText: onTextVisto, onFerramenta, onAviso, signal, imagens, ...(documentos ? { documentos } : {}), ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}), ...(nivel ? { nivel } : {}), ...(voz ? { voz: true } : {}) };
     const extra = typeof instrucaoExtra === 'string' ? instrucaoExtra.trim() : '';
     const pa = aliado ? require('../personalAgents') : null;
     const turno = aliado ? pa.prepararTurno(aliado.store, aliado.agente, texto, extra ? { restricao: { extraSystemInstruction: extra } } : {}) : null;
@@ -938,20 +948,23 @@ function criarServidorSite({
   };
   const publico = (id) => {
     const m = midias.get(id);
-    return m ? { id, nome: semControlesInvisiveis(m.nome), midia: m.midia, tamanho: m.tamanho } : null;
+    return m ? { id, nome: semControlesInvisiveis(m.nome), midia: m.midia, tamanho: m.tamanho, ...(m.sobre ? { sobre: semControlesInvisiveis(m.sobre) } : {}) } : null;
   };
 
-  /** Registra um arquivo que a página pode ver: só mídia conhecida, arquivo comum, fora dos segredos do gemini-code. */
-  function registrarMidia(caminho, origem) {
+  /**
+   * Registra um arquivo que a página pode ver: só mídia conhecida, arquivo comum, fora dos segredos do gemini-code. Um documento, só o que
+   * a pessoa mandou, com o que ele é (`sobre`: "PDF, 12 páginas").
+   */
+  function registrarMidia(caminho, origem, { sobre = '' } = {}) {
     const { isSecret, isProtected } = require('../tools/protectedPaths');
     let real;
     let st;
     try { real = fs.realpathSync(caminho); st = fs.statSync(real); } catch { return null; }
-    const tipo = MIDIA_POR_EXT[path.extname(real).toLowerCase()];
+    const tipo = MIDIA_POR_EXT[path.extname(real).toLowerCase()] || (origem === 'voce' && Doc.tipoDoNome(real) ? DOCUMENTO : null);
     if (!tipo || !st.isFile() || st.size === 0 || isSecret(real) || isProtected(real)) return null;
     for (const [id, m] of midias) if (m.caminho === real && m.tamanho === st.size && m.mtime === st.mtimeMs) return publico(id);
     const id = crypto.randomBytes(12).toString('base64url');
-    midias.set(id, { caminho: real, nome: path.basename(real).slice(0, 200), midia: tipo[0], mime: tipo[1], tamanho: st.size, mtime: st.mtimeMs, origem });
+    midias.set(id, { caminho: real, nome: path.basename(real).slice(0, 200), midia: tipo[0], mime: tipo[1], tamanho: st.size, mtime: st.mtimeMs, origem, ...(tipo === DOCUMENTO ? { sobre } : {}) });
     while (midias.size > MAX_MIDIAS) midias.delete(midias.keys().next().value);
     return publico(id);
   }
@@ -964,7 +977,7 @@ function criarServidorSite({
     try { st = fs.lstatSync(dir); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (!st) {
       fs.mkdirSync(dir, { mode: 0o700 });
-      try { fs.writeFileSync(path.join(dir, '.gitignore'), '# fotos, vídeos e áudios recebidos pelo modo site do gemini-code: fora do git\n*\n', { flag: 'wx' }); } catch { /* já existe */ }
+      try { fs.writeFileSync(path.join(dir, '.gitignore'), '# fotos, vídeos, áudios e documentos recebidos pelo modo site do gemini-code: fora do git\n*\n', { flag: 'wx' }); } catch { /* já existe */ }
       st = fs.lstatSync(dir);
     }
     if (st.isSymbolicLink() || !st.isDirectory()) throw comStatus(409, `"${PASTA_RECEBIDA}" na pasta do projeto não é uma pasta comum (é um link?): não guardo nada aí`);
@@ -990,28 +1003,41 @@ function criarServidorSite({
       return recusar(415, 'foto HEIC (do iPhone) ainda não dá para editar aqui: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível", ou mande pela galeria como JPEG');
     }
     // v0.92.0: só o que é DA tabela ("constructor" e "__proto__" vinham do Object e o nome saía "arquivofunction Object()...")
-    const ext = Object.prototype.hasOwnProperty.call(TIPOS_ENVIO, tipo) ? TIPOS_ENVIO[tipo] : null;
-    if (!ext) return recusar(415, 'tipo de arquivo não aceito: mande foto (jpg, png, webp, gif), vídeo (mp4, mov, webm, mkv, 3gp) ou áudio (mp3, m4a, aac, ogg, wav)');
-    if (Number(req.headers['content-length']) > maxEnvio) return recusar(413, `arquivo grande demais (máx. ${tamanhoLegivel(maxEnvio)})`);
+    // v0.116.0: um documento vem com um tipo nosso, e o que ele é quem diz é o conteúdo
+    const documento = tipo === Doc.TIPO_DO_ENVIO ? require('./documentosDoSite') : null;
+    const ext = documento ? '' : Object.prototype.hasOwnProperty.call(TIPOS_ENVIO, tipo) ? TIPOS_ENVIO[tipo] : null;
+    if (ext === null) return recusar(415, 'tipo de arquivo não aceito: mande foto (jpg, png, webp, gif), vídeo (mp4, mov, webm, mkv, 3gp), áudio (mp3, m4a, aac, ogg, wav) ou documento (pdf, docx, xlsx, pptx, txt...)');
+    const max = documento ? Math.min(maxEnvio, documento.MAX_DOCUMENTO) : maxEnvio;
+    if (Number(req.headers['content-length']) > max) return recusar(413, `arquivo grande demais (máx. ${tamanhoLegivel(max)})`);
     if (enviando) return recusar(409, 'espere o envio anterior terminar');
     enviando = true;
     let tmp = null;
     try {
       const dir = pastaRecebida();
       tmp = path.join(dir, `.recebendo-${crypto.randomBytes(8).toString('hex')}`);
-      const tamanho = await salvarCorpo(req, tmp, { max: maxEnvio, ext });
-      const final = await publicar(tmp, dir, nomeDoEnvio(req.headers['x-nome'], ext));
+      const tamanho = await salvarCorpo(req, tmp, { max, ext });
+      let aberto = null;
+      if (documento) {
+        const saiu = new AbortController(); // (a pessoa tirou o arquivo da bandeja no meio)
+        res.on('close', () => saiu.abort());
+        const doCabecalho = (nome, teto) => { try { return decodeURIComponent(String(req.headers[nome] || '')).slice(0, teto); } catch { return ''; } };
+        let ia; // quem responde agora, para o aviso ("as páginas são imagens")
+        try { ia = quemResponde('', false); } catch { /* sem nenhuma configurada: o Gemini é a de sempre */ }
+        aberto = await documento.abrirRecebido(tmp, { nome: doCabecalho('x-nome', 400), senha: doCabecalho('x-senha', 200), ia, signal: saiu.signal });
+      }
+      const final = await publicar(tmp, dir, aberto ? nomeDoEnvio(encodeURIComponent(aberto.nome), path.extname(aberto.nome)) : nomeDoEnvio(req.headers['x-nome'], ext));
       tmp = null;
-      const m = registrarMidia(final, 'voce');
+      const m = registrarMidia(final, 'voce', { sobre: aberto ? aberto.sobre : '' });
       if (!m) throw comStatus(500, 'não consegui registrar o arquivo recebido');
+      if (aberto) { const { caminho } = midias.get(m.id); require('../documentosNoDisco').guardar(caminho, fs.statSync(caminho), aberto.r); } // (um PDF com senha só dá para ler enquanto o site está aberto)
       // um vídeo (ou o áudio de um vídeo): a ferramenta "video" entra nesta execução (é sob demanda)
-      if (m.midia !== 'imagem') ligarFerramenta('video');
+      if (['video', 'audio'].includes(m.midia)) ligarFerramenta('video');
       log(`[site] recebido: ${relativo(final)} (${tamanhoLegivel(tamanho)})`);
-      return json(res, 200, { ok: true, ...m, caminho: relativo(final) });
+      return json(res, 200, { ok: true, ...m, caminho: relativo(final), ...(aberto && aberto.aviso ? { aviso: aberto.aviso } : {}) });
     } catch (e) {
       if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch { /* melhor esforço */ } tmp = null; }
       const status = e.status || (e.code === 'ENOSPC' ? 507 : 500);
-      return json(res, status, { erro: e.status ? e.message : status === 507 ? 'sem espaço no aparelho para guardar o arquivo' : 'não consegui guardar o arquivo' });
+      return json(res, status, { erro: e.status ? e.message : status === 507 ? 'sem espaço no aparelho para guardar o arquivo' : 'não consegui guardar o arquivo', ...(e.senha ? { senha: e.senha } : {}) });
     } finally {
       if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch { /* melhor esforço */ } }
       enviando = false;
@@ -1449,7 +1475,8 @@ function criarServidorSite({
   /** v0.107.0: a conversa aberta passa a ser o que está no disco (o histórico, as mídias que ainda existem e a memória do conselho). */
   function usarDoDisco(c, versao) {
     historico = c.historico;
-    const registrar = (lista, origem) => lista.map((caminho) => { const m = registrarMidia(caminho, origem); return m ? m.id : null; }).filter(Boolean);
+    const sobreDe = (caminho) => (Doc.tipoDoNome(caminho) ? require('./documentosDoSite').sobreNaConversa(historico, path.basename(caminho)) : '');
+    const registrar = (lista, origem) => lista.map((caminho) => { const m = registrarMidia(caminho, origem, { sobre: sobreDe(caminho) }); return m ? m.id : null; }).filter(Boolean);
     turnos = c.turnos.map((t) => ({ texto: t.texto, sufixo: t.sufixo, anexos: registrar(t.anexos, 'voce'), gerados: registrar(t.gerados, 'agente') }));
     conversaAtual = c.id;
     versaoVista = versao;
@@ -2397,6 +2424,26 @@ function criarServidorSite({
     }
     return atual.modelo;
   }
+  /** v0.116.0: a IA que vai responder a esta mensagem ('gemini', 'claude', 'llamacpp'...): cada uma aguenta um tanto de documento. */
+  function quemResponde(pedido, ultra) {
+    const cfg = require('../config').loadConfig();
+    const modelName = modeloDoAliadoAgora() || (ultra && require('../ultra').quemNoUltra(cfg)) || modeloDoSite(cfg);
+    return require('../provider').escolher({ cfg, modelName, history: [{ role: 'user', parts: [{ text: pedido }] }] }).provider;
+  }
+  /** v0.116.0: os documentos desta mensagem no pedido (ver documentosDoSite.js); os de antes, só para um aliado que não lê arquivos. */
+  function documentosNoPedido(anexos, pedido, ultra, signal) {
+    const { isSecret, isProtected } = require('../tools/protectedPaths');
+    const daqui = (ids) => ids.map((id) => ({ id, ...midias.get(id) })).filter((m) => m.midia === 'documento').map((m) => {
+      let mudou = true; // (um link no lugar dele, ou outro arquivo)
+      try { const st = fs.lstatSync(m.caminho); mudou = !st.isFile() || st.size !== m.tamanho || st.mtimeMs !== m.mtime || fs.realpathSync(m.caminho) !== m.caminho || isSecret(m.caminho) || isProtected(m.caminho); } catch { /* sumiu */ }
+      return { ...m, mudou };
+    });
+    const leArquivos = !atual.nome || !aliados || typeof aliados.leArquivos !== 'function' || aliados.leArquivos(atual.nome) !== false;
+    const docs = daqui(anexos);
+    const antigos = leArquivos ? [] : daqui([...new Set(turnos.flatMap((t) => t.anexos))].filter((id) => !anexos.includes(id)));
+    if (!docs.length && !antigos.length) return null;
+    return require('./documentosDoSite').noPedido(docs, { pedido, ia: quemResponde(pedido, ultra), relativo, leArquivos, antigos, signal });
+  }
   async function rotaIas(res, rota, corpo) {
     const ias = require('../ias');
     const iaDoCorpo = () => (typeof corpo.id === 'string' && ias.existe(corpo.id) ? ias.info(corpo.id) : null);
@@ -2981,6 +3028,12 @@ function criarServidorSite({
     // (v0.115.0: nem com um texto que veio de outro app: o que é de fora não ensina, só o que a pessoa escreve)
     const aprendeAgora = usaNotas && !comChave && modoCtx !== 'medicina' && !deOutraPagina && corpo.deFora !== true;
     let notas = null;
+    // os arquivos do turno: o texto é o que a página mostra (sem o contexto que foi junto), para o cartão voltar ao lugar dele
+    const guardarTurno = () => {
+      if (!anexos.length && !gerados.length) return;
+      turnos.push({ texto: pessoa, sufixo, anexos, gerados: [...gerados] });
+      if (turnos.length > 200) turnos.shift();
+    };
     try {
       if (usaNotas) notas = await aprendiz.preparar(escrito, { conversa: conversaAtual || '', aprende: aprendeAgora });
       // v0.74.0: melhora o pedido antes (um pedido curto ao modelo rápido); falhou, vai como a pessoa escreveu
@@ -2997,6 +3050,8 @@ function criarServidorSite({
         }
         enviar({ tipo: 'estado', estado: 'pensando' });
       }
+      const documentos = await documentosNoPedido(anexos, escrito, ultra, ctrl.signal);
+      if (documentos) imagens.push(...documentos.pdfs);
       const antesDeGastar = usage.estado();
       const r = await atual.conversar(texto, {
         historico,
@@ -3013,6 +3068,7 @@ function criarServidorSite({
         onAlerta: (t) => enviar({ tipo: 'alerta', texto: String(t) }),
         signal: ctrl.signal,
         imagens,
+        ...(documentos && documentos.texto ? { documentos: { texto: documentos.texto, depois: documentos.depois } } : {}),
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
         nivel,
@@ -3024,12 +3080,9 @@ function criarServidorSite({
       const aprendendo = Boolean(aprendeAgora && notas.ligado && r && !r.interrompido && !r.encerrada && Array.isArray(r.historico));
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
-        if (anexos.length || gerados.length) {
-          turnos.push({ texto: textoSemMelhora, sufixo, anexos, gerados: [...gerados] });
-          if (turnos.length > 200) turnos.shift();
-        }
+        guardarTurno();
         // v0.65.0: a conversa fica guardada (a lista do lado, como no ChatGPT)
-        const guardada = guardarConversa(escritoParaLog || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'), { texto });
+        const guardada = guardarConversa(escritoParaLog || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado', documento: (midias.get(anexos[0]) || {}).nome || 'Documento enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'), { texto });
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       soltarFiltro();
@@ -3058,6 +3111,7 @@ function criarServidorSite({
       const parcial = e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > historico.length && !ctrl.signal.aborted ? e.historicoParcial : null;
       if (parcial) {
         historico = parcial;
+        guardarTurno();
         const guardada = guardarConversa(escritoParaLog || 'Conversa', { texto });
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }

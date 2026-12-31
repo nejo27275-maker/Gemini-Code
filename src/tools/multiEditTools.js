@@ -121,6 +121,8 @@ function carregar(p) {
   } catch (err) {
     return { erro: `não deu para ler o arquivo (${err.code || err.message}).` };
   }
+  const documento = require('../documentosNoDisco').tipoDe(original, abs); // v0.116.0: o read_file lê o texto dele, mas não dá para editar
+  if (documento) return { erro: `é ${require('../documentosNoDisco').comArtigo(documento)}, e não um arquivo de texto: para mudar o que está nele, grave um arquivo novo (ou abra no programa dele).` };
   // Heurística simples de binário (a mesma do read_file): byte nulo nos primeiros 8000 bytes.
   if (original.subarray(0, 8000).includes(0)) return { erro: 'parece ser um arquivo binário — não editado como texto.' };
   const texto = original.toString('utf8');

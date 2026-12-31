@@ -43,6 +43,7 @@
   const SO_DENTRO = document.querySelectorAll('[data-dentro]');
   const SABE_TELA = Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
   const QUADRO_MS = 1000;
+  const PRAZO_DO_QUADRO_MS = 8000;
   const LADO_QUADRO = 768;
   const VOZ_RMS = 0.018; // a partir daqui é voz, e não o barulho da sala (uma estimativa)
   const CALADO_MS = 10 * 60 * 1000;
@@ -62,7 +63,7 @@
   let microfone = null; // { stream, ctx, fonte, processador, mudo }
   let mudo = false; // a pessoa silenciou o microfone
   let saida = null; // { ctx, volume, medidor, amostras, proximo, tocando: Set }
-  let video = null; // { stream, tipo: 'camera' | 'tela', relogio }
+  let video = null; // { stream, tipo: 'camera' | 'tela', relogio, oficina (quem faz o JPEG), quadroPendente }
   let abrindoVideo = null; // a conversa que está esperando a pessoa deixar a câmera ou a tela (um segundo toque não abre outra)
   let virando = null; // a virada em andamento (um objeto por vez: a que foi deixada para trás não volta)
   let podeVirar = false;
@@ -592,6 +593,7 @@
   function soltarVideo() {
     if (!video) return;
     clearInterval(video.relogio);
+    fecharOficina(video);
     elPrevia.pause();
     for (const t of video.stream.getTracks()) t.stop();
     video = null;
@@ -609,6 +611,7 @@
     if ((video && video.tipo === tipo) || (virando && tipo === 'camera')) { pararVideo(); return; }
     const desta = abrindoVideo = ligacao;
     pararVideo();
+    if (tipo === 'camera') status('Abrindo a câmera…');
     let stream;
     try {
       stream = tipo === 'tela' ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }) : await abrirCamera(cameraDeSempre());
@@ -632,6 +635,7 @@
     const comFocoNela = document.activeElement === elVirar;
     soltarVideo();
     controles();
+    status('Virando a câmera…');
     const outra = await G.virarCamera({ stream, abrir: abrirCamera, lado });
     if (virando !== esta) { if (outra.stream) for (const t of outra.stream.getTracks()) t.stop(); return; } // desligou no meio
     if (!outra.stream) { pararVideo(); status('Não deu para usar a câmera.', true); return; }
@@ -655,35 +659,62 @@
     }, 500);
   }
 
+  // v0.116.0: o JPEG de cada quadro é feito fora da página (aovivo-quadro.js): sai na hora, e o som não espera por ele
+  const JEITOS = [(v) => new window.VideoFrame(v, { timestamp: 0 }), (v) => window.createImageBitmap(v)]; // o primeiro quase não ocupa a página
+  let jeito = 0; // o que funciona neste navegador; se nenhum, o quadro é feito aqui mesmo
+  /** Um quadro da prévia para o trabalhador -> o JPEG em base64, ou '' (não deu). */
+  async function foraDaPagina(captura, l, a) {
+    try {
+      const quem = captura.oficina || (captura.oficina = new Worker('/aovivo-quadro.js'));
+      const imagem = await JEITOS[jeito](elPrevia);
+      if (video !== captura) { imagem.close(); return ''; }
+      return await new Promise((ok) => {
+        const prazo = setTimeout(() => ok(''), PRAZO_DO_QUADRO_MS);
+        const fim = (r) => { clearTimeout(prazo); ok(typeof r === 'string' ? r : ''); };
+        quem.onmessage = (e) => fim(e.data);
+        quem.onerror = () => fim('');
+        quem.postMessage({ imagem, l, a, qualidade: 0.7 }, [imagem]);
+      });
+    } catch { return ''; }
+  }
+  function fecharOficina(captura) { if (captura.oficina) captura.oficina.terminate(); captura.oficina = null; }
+  /** O que está na prévia, do lado certo (nunca espelhado), em JPEG base64. '' ou erro: este quadro fica de fora. */
+  async function jpegDaPrevia(captura) {
+    const escala = Math.min(1, LADO_QUADRO / Math.max(elPrevia.videoWidth, elPrevia.videoHeight));
+    const l = Math.max(1, Math.round(elPrevia.videoWidth * escala));
+    const a = Math.max(1, Math.round(elPrevia.videoHeight * escala));
+    while (jeito < JEITOS.length) {
+      const b64 = await foraDaPagina(captura, l, a);
+      if (b64 || video !== captura) return b64;
+      fecharOficina(captura);
+      jeito += 1;
+    }
+    const tela = document.createElement('canvas');
+    tela.width = l;
+    tela.height = a;
+    tela.getContext('2d', { alpha: false }).drawImage(elPrevia, 0, 0, l, a);
+    const blob = await new Promise((ok) => { tela.toBlob(ok, 'image/jpeg', 0.7); });
+    return await new Promise((ok, falhou) => {
+      const leitor = new FileReader();
+      leitor.onload = () => ok(String(leitor.result).split(',')[1] || '');
+      leitor.onerror = falhou;
+      leitor.readAsDataURL(blob);
+    });
+  }
+
   function mostrarVideo(stream, tipo) {
     elPrevia.srcObject = stream;
     elPrevia.hidden = false;
     elPrevia.classList.toggle('espelho', tipo === 'camera' && G.ajustesDaCamera(stream).facingMode === 'user'); // a da frente, como num espelho (a IA recebe do lado certo)
     elPrevia.play().catch(() => {});
-    const tela = document.createElement('canvas');
-    const captura = { stream, tipo, relogio: 0, quadroPendente: false };
-    captura.relogio = setInterval(() => {
-      if (!pronto || !elPrevia.videoWidth || captura.quadroPendente || !stream.active) return;
-      const escala = Math.min(1, LADO_QUADRO / Math.max(elPrevia.videoWidth, elPrevia.videoHeight));
-      tela.width = Math.round(elPrevia.videoWidth * escala);
-      tela.height = Math.round(elPrevia.videoHeight * escala);
-      const contexto = tela.getContext('2d');
-      if (!contexto) return;
-      contexto.drawImage(elPrevia, 0, 0, tela.width, tela.height);
+    const captura = { stream, tipo, relogio: 0, oficina: null, quadroPendente: false };
+    captura.relogio = setInterval(async () => {
+      if (!pronto || !elPrevia.videoWidth || elPrevia.readyState < 2 || captura.quadroPendente || !stream.active) return;
       captura.quadroPendente = true;
-      tela.toBlob((blob) => {
-        if (!blob || video !== captura || !pronto) { captura.quadroPendente = false; return; }
-        const leitor = new FileReader();
-        leitor.onload = () => {
-          if (video === captura && pronto && typeof leitor.result === 'string') {
-            const b64 = leitor.result.split(',')[1] || '';
-            try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* quadro grande demais: pula */ }
-          }
-          captura.quadroPendente = false;
-        };
-        leitor.onerror = () => { captura.quadroPendente = false; };
-        leitor.readAsDataURL(blob);
-      }, 'image/jpeg', 0.7);
+      const b64 = await jpegDaPrevia(captura).catch(() => '');
+      captura.quadroPendente = false;
+      if (video !== captura || !pronto) return;
+      try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* não saiu, ou é grande demais: pula */ }
     }, QUADRO_MS);
     video = captura;
     for (const t of stream.getVideoTracks()) t.addEventListener('ended', () => { if (video === captura) pararVideo(); });

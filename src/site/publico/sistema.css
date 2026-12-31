@@ -106,6 +106,9 @@ header.topo { background: var(--superficie); border-bottom: 1px solid var(--bord
 }
 /* o toque afunda um tiquinho (as cores mudam na hora, sem transição: o contraste nunca passa pelo meio do caminho) */
 .botao:active:not(:disabled), .chip:active:not(:disabled), .filtro:active { transform: translateY(1px); }
+/* v0.116.0: sem o retângulo azul que o celular pinta sobre o que foi tocado: quem foi tocado esmaece um pouco (o que a folha da página diz vale mais) */
+html { -webkit-tap-highlight-color: transparent; }
+:where(button:active:not(:disabled), summary:active, a[href]:active) { opacity: 0.72; }
 .botao svg { width: 20px; height: 20px; flex: none; }
 .botao:hover:not(:disabled) { background: var(--superficie-2); filter: none; }
 .botao:active:not(:disabled) { background: var(--borda); }
@@ -331,6 +334,15 @@ svg.raio { display: inline-block; width: 1em; height: 1em; margin-right: 4px; ve
 @media (max-width: 400px) { .midia-acoes.midia-acoes > * { padding: 4px 6px; } }
 @media (max-width: 349px) { .midia-acoes svg { display: none; } } /* os três cabem numa linha só com o nome */
 .midia-amplia { cursor: zoom-in; }
+/* v0.116.0: um documento: o desenho, o nome e o que ele é, numa linha */
+.midia.midia-documento { width: min(100%, 340px); display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 10px; }
+.midia-documento .midia-area { flex: none; min-height: 0; background: none; }
+.midia-documento .midia-legenda { flex: 1 1 auto; min-width: 0; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1px; padding: 0; }
+.midia-documento .midia-nome { flex: none; font-size: 14px; }
+.midia-documento .midia-info { overflow-wrap: anywhere; }
+.documento-baixar { flex: none; width: var(--alvo); height: var(--alvo); display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--texto-2); cursor: pointer; }
+.documento-baixar:hover { background: var(--superficie-2); color: var(--texto); }
+.documento-baixar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---- procurar uma cidade para a previsão do tempo (G.listaDeCidades, em comum.js) ---- */
 .dlg-cidade { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--borda); border-radius: 18px; background: var(--superficie); color: var(--texto); }

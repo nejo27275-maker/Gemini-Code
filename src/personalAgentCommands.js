@@ -399,7 +399,7 @@ async function cli(args = [], deps = {}) {
         const lista = store.listarConhecimento(nome);
         return ok(L('dim', lista.length
           ? lista.map((a) => `  ${a.arquivo} (${Math.ceil(a.bytes / 1024)} KB)`).join('\n')
-          : `Nenhum arquivo. Anexe com: gemini-code aliados conhecimento ${nome} add ARQUIVO|PASTA (texto: .md, .txt, .csv, código...)`));
+          : `Nenhum arquivo. Anexe com: gemini-code aliados conhecimento ${nome} add ARQUIVO|PASTA (PDF, Word, Excel, .md, .txt, .csv, código...)`));
       }
       if (acao === 'add') {
         if (!arquivos.length) return falha(L('erro', `Uso: gemini-code aliados conhecimento ${nome} add ARQUIVO|PASTA... [--forcar]`));

@@ -13,6 +13,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -101,6 +102,7 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     private Leitor leitor;
     private Escuta escuta;
     private Arquivos arquivos;
+    private Galeria galeria;
 
     private Recebido chegou; // o que outro app mandou, até a página do chat pegar
     private Recebido entregue; // o que ela pegou por último: os arquivos ela lê aos pedaços
@@ -206,6 +208,8 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
         escuta = new Escuta(this, this);
         arquivos = new Arquivos(this);
         arquivos.limpar();
+        galeria = new Galeria(this);
+        galeria.limpar();
         pintarComoOApp();
         botao(R.id.painel_tentar, new Runnable() {
             @Override
@@ -487,6 +491,12 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
     }
 
     private final class Janela extends WebChromeClient {
+        /** A câmera e os vídeos antes da primeira imagem: nada, em vez do desenho cinza que o Android põe sozinho. */
+        @Override
+        public Bitmap getDefaultVideoPoster() {
+            return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        }
+
         @Override
         public boolean onJsAlert(WebView w, String endereco, String texto, final JsResult r) {
             return perguntarNaTela(texto, r, false);
@@ -1067,6 +1077,20 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
                 if (s != null) tipos.add(s);
             }
         }
+        foto = null;
+        video = null;
+        // v0.116.0: só fotos e vídeos (o "Fotos e vídeos" do clipe): no Android 13+, a galeria do próprio Android, em que a pessoa marca
+        // várias e o app não vê as outras. A câmera, nesse menu, é outra opção
+        boolean galeria = !qualquer && tipos.size() == 2 && tipos.contains("image/*") && tipos.contains("video/*")
+            && p.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+        if (galeria && Build.VERSION.SDK_INT >= 33) {
+            try {
+                startActivityForResult(new Intent("android.provider.action.PICK_IMAGES").putExtra("android.provider.extra.PICK_IMAGES_MAX", 10), ESCOLHER_ARQUIVO);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                galeria = false; // este Android não tem: a escolha de sempre
+            }
+        }
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(qualquer || tipos.isEmpty() ? "*/*" : tipos.size() == 1 ? tipos.iterator().next() : "*/*")
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE);
@@ -1111,7 +1135,25 @@ public final class App extends Activity implements Ponte.Dono, Site.Ouvinte, Lei
                 else if (Fotos.gravou(this, video)) l.add(video);
             }
         }
-        escolhendo.onReceiveValue(l.isEmpty() ? null : l.toArray(new Uri[0]));
+        final ValueCallback<Uri[]> pronto = escolhendo;
         escolhendo = null;
+        if (!Galeria.temDela(l)) {
+            pronto.onReceiveValue(l.isEmpty() ? null : l.toArray(new Uri[0]));
+            return;
+        }
+        final Runnable demora = new Runnable() { // um vídeo grande leva uns segundos para copiar
+            @Override
+            public void run() {
+                avisar(getString(R.string.preparando));
+            }
+        };
+        tela.postDelayed(demora, 700);
+        galeria.copiar(l, new Galeria.Pronto() {
+            @Override
+            public void pronto(Uri[] onde) {
+                tela.removeCallbacks(demora);
+                pronto.onReceiveValue(onde);
+            }
+        });
     }
 }

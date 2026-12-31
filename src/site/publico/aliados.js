@@ -101,6 +101,10 @@
     if (!tem && valor) { const o = criar('option', '', `Escolha própria: ${valor}`); o.value = valor; sel.append(o); }
     sel.value = valor;
   }
+  const Doc = window.DocumentoNucleo;
+  const ehDeTexto = (nome) => ['', 'texto', 'html'].includes(Doc.tipoDoNome(nome));
+  /** O texto de um documento fica guardado como "contrato.pdf.md": na tela, o nome que a pessoa conhece. */
+  const nomeDeFora = (nome) => { const n = nome.replace(/\.md$/, ''); return n !== nome && !ehDeTexto(n) ? n : nome; };
   const kb = (n) => (n < 1024 ? `${n} B` : `${Math.ceil(n / 1024)} KB`);
   function desenharAberto() {
     const a = aberto;
@@ -126,9 +130,9 @@
     }) : [criar('li', 'vazio', 'Nada ainda.')]));
     $('a-arquivos').replaceChildren(...(a.arquivos.length ? a.arquivos.map((k) => {
       const li = criar('li', 'nota');
-      li.append(criar('p', 'nota-texto', `${k.arquivo} (${kb(k.bytes)})`));
+      li.append(criar('p', 'nota-texto', `${nomeDeFora(k.arquivo)} (${kb(k.bytes)})`));
       const x = criar('div', 'nota-acoes');
-      x.append(acaoDe('Tirar', () => mudarAberto('tirar', { arquivo: k.arquivo }, 'Tirei o arquivo.'), k.arquivo));
+      x.append(acaoDe('Tirar', () => mudarAberto('tirar', { arquivo: k.arquivo }, 'Tirei o arquivo.'), nomeDeFora(k.arquivo)));
       li.append(x);
       return li;
     }) : [criar('li', 'vazio', 'Nenhum arquivo.')]));
@@ -160,14 +164,25 @@
     const texto = $('lembrar').value.trim();
     if (texto && await mudarAberto('lembrar', { texto }, 'Vou lembrar disso.', ev.submitter)) $('lembrar').value = '';
   });
+  $('arquivo').accept = Doc.ACEITA;
   $('btn-arquivo').addEventListener('click', () => $('arquivo').click());
   $('arquivo').addEventListener('change', async () => {
     const arquivos = [...$('arquivo').files];
     $('arquivo').value = '';
     let n = 0;
     for (const f of arquivos) {
-      if (f.size > 1024 * 1024) { status(`${f.name} passa de 1 MB.`, true); return; }
-      const r = await mudarAberto('arquivo', { arquivo: f.name, texto: await f.text() }, `Juntei ${f.name}.`);
+      let nome = f.name;
+      let texto;
+      if (!ehDeTexto(nome)) { // v0.116.0: de um PDF, Word, planilha..., entra o texto dele
+        status(`Lendo ${f.name}…`);
+        try {
+          const r = await window.GeminiWebDocumentos.abrir(f);
+          if (r.semTexto) { status(`${f.name}: as páginas são imagens, sem texto para guardar.`, true); return; }
+          texto = r.texto;
+          nome += '.md';
+        } catch (e) { status(`${f.name}: ${e.message}.`, true); return; }
+      } else if (f.size > 1024 * 1024) { status(`${f.name} passa de 1 MB.`, true); return; } else texto = await f.text();
+      const r = await mudarAberto('arquivo', { arquivo: nome, texto }, `Juntei ${f.name}.`);
       if (!r) { $('status').textContent = `${f.name}: ${$('status').textContent}`; return; }
       n++;
     }

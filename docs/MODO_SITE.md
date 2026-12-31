@@ -26,7 +26,7 @@ vez**: abra o endereço completo e não compartilhe.
   **Bichinho** (v0.99.0: o Tuim, o companheiro que fica com você), Treino, Música, Bíblia, Automações e Plugins.
 - **Na caixa de mensagem:**
   - o **microfone** dita a mensagem: fale, e quando você parar ela vai. Uma mensagem falada ganha a resposta falada;
-  - o **clipe** manda foto, vídeo ou áudio;
+  - o **clipe** abre a câmera ou manda fotos, vídeos, documentos e áudios;
   - **"/"** abre a lista dos comandos (v0.107.0), e eles funcionam na página: `/modelos`, `/ultra`, `/nova`, `/estudo`,
     `/conselho`, `/session`, `/aliado`, `/imagem`... Os que só existem no terminal aparecem marcados. Um desses, ou um
     escrito errado, vira um aviso: o texto continua na caixa e nada vai para a IA.
@@ -80,7 +80,7 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
 
 - **O aliado "analista":** `gemini-code reversa aliado` cria. Escolha no topo do site e peça: "esse APK é seguro? o
   arquivo está em ~/storage/downloads/app.apk".
-- **O arquivo fica onde está:** diga o caminho. O clipe da página continua só para foto, vídeo e áudio.
+- **O arquivo fica onde está:** diga o caminho. O clipe da página é para foto, vídeo, áudio e documento; um app ou um programa ele recusa.
 - **No celular,** rode `termux-setup-storage` uma vez, para o Termux poder ler a pasta de downloads.
 - **Guia:** `docs/ENGENHARIA_REVERSA.md`.
 
@@ -247,12 +247,15 @@ Um chat comum, claro ou escuro conforme o seu sistema (ou a sua escolha em ☰ �
 - **Nova conversa:** começa do zero.
 - **Recarregar:** recarregar a página traz a conversa de volta.
 
-## Foto, vídeo e áudio pela página (v0.51.0)
+## Foto, vídeo, áudio e documento pela página (v0.51.0; v0.116.0: a câmera e os documentos)
 
-No chat, mande uma foto, um vídeo ou um áudio para o agente editar, e veja o resultado ali mesmo:
+No chat, mande uma foto, um vídeo ou um áudio para o agente editar, e veja o resultado ali mesmo. Ou mande um documento e pergunte sobre ele: [Documentos na
+conversa](DOCUMENTOS.md).
 
-- **Mandar:** toque no **clipe** (no celular, abre a galeria ou a câmera). No PC, também dá para **arrastar** o arquivo para
-  a conversa ou **colar** uma foto (Ctrl+V) na caixa de mensagem.
+- **Mandar:** toque no **clipe** e escolha **Câmera**, **Fotos e vídeos**, **Documento** ou **Áudio**. No PC, também dá para **arrastar** o arquivo para a conversa ou
+  **colar** uma foto (Ctrl+V) na caixa de mensagem.
+- **A câmera** abre dentro da página, com os botões **Virar** (frente e trás, ou a próxima webcam), **Luz** (quando o celular tem) e **Usar e tirar mais**. Ela só liga com o
+  seu toque, mostra "Câmera ligada" e desliga quando você usa a foto, fecha ou sai da página. Só a foto que você escolher usar entra na mensagem.
 - **Subir:** o arquivo sobe na hora, com a barra de progresso, e aparece acima da caixa de mensagem. Escreva o que quer
   ("deixa pronta pro feed com o texto Promoção") e envie. Dá para mandar só o arquivo, sem texto.
 - **Onde fica:** em `midia-recebida/`, na pasta do projeto, que já vem com um `.gitignore` para nada ir para o git. Um
@@ -323,9 +326,10 @@ O modo site roda o agente com as ferramentas dele, então o servidor é fechado:
   como no `--aliado`.
 - **Envio de arquivo (v0.51.0):**
   - É a única rota que não é JSON. Exige a mesma chave e passa pelas mesmas travas de origem e de `Host`.
-  - Só aceita os tipos de foto, vídeo e áudio da lista. Os tipos que outro site consegue mandar sem pedir licença ao
-    navegador (`text/plain`, formulário) são recusados, e o servidor confere os primeiros bytes: uma página HTML
-    chamada de foto não entra.
+  - Só aceita os tipos de foto, vídeo e áudio da lista, e um tipo próprio para os documentos (v0.116.0). Os tipos que outro site consegue mandar sem pedir licença ao
+    navegador (`text/plain`, formulário) são recusados, e o servidor confere o que chegou: uma página HTML chamada de foto não entra, e um documento só fica se o leitor
+    conseguir abrir.
+  - A senha de um PDF (v0.116.0) vai uma vez, do cartão para o leitor, e não fica no log, na conversa nem no arquivo.
   - O nome do arquivo é limpo: só o nome, nunca uma pasta; a extensão vem do tipo, não do nome. O arquivo é recebido num
     temporário: um envio cortado no meio não deixa nada pela metade.
   - Se `midia-recebida` for um link para outro lugar (num projeto baixado da internet, por exemplo), o envio é recusado.

@@ -1,5 +1,5 @@
 /* receber-sw.js (v0.115.0) — receber de outro app: "Compartilhar" no WhatsApp, na galeria, no navegador... › Gemini Code. O
- * site instalado diz no manifesto (share_target) que aceita texto, foto, áudio e vídeo, e o aparelho entrega tudo num
+ * site instalado diz no manifesto (share_target) que aceita texto, foto, áudio, vídeo e documento, e o aparelho entrega tudo num
  * formulário para /receber. Quem atende é só o service worker (o sw.js do site e o da versão web carregam este arquivo):
  *  - nada vai para servidor nenhum: o que chegou fica numa caixa à parte deste navegador até a página do chat pegar (ela
  *    apaga na hora; chat.js, pegarRecebido);

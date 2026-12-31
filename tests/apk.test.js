@@ -127,6 +127,9 @@ test('o app não parece travado nem vazio: o símbolo até a página aparecer, o
   assert.match(app, /raiz\.addView\(web, 0,[^;]+;\s*abrindo\.setVisibility\(View\.VISIBLE\)/);
   assert.match(app, /public void onPageFinished\([\s\S]{0,400}apareceu\(w\);/);
   assert.match(app, /postVisualStateCallback\([\s\S]{0,200}abrindo\.setVisibility\(View\.GONE\)/);
+  // v0.116.0: a câmera do chat não abre com o "play" cinza do Android; e o que vem da galeria dele só chega à página copiado
+  assert.match(app, /public Bitmap getDefaultVideoPoster\(\) \{\s*return Bitmap\.createBitmap\(1, 1, Bitmap\.Config\.ARGB_8888\);/);
+  assert.match(app, /if \(!Galeria\.temDela\(l\)\) \{[\s\S]{0,200}\breturn;\s*\}[\s\S]{0,300}galeria\.copiar\(l, /);
   // um widget que perdeu o desenho (os dados do app apagados, por exemplo) volta ao abrir o app ou os ajustes
   assert.match(semComentarios(java.Ajustes), /onResume\(\) \{\s*super\.onResume\(\);\s*mostrar\(\);\s*Widget\.desenhar\(this\)/);
   assert.match(semComentarios(java.Conversa), /static void voltouDoApp\(Context c\) \{\s*Widget\.desenhar\(c\)/);
@@ -177,6 +180,39 @@ test('todo recurso que o Java e os layouts usam existe (o aapt2 e o javac do APK
 // ---------------------------------------------------------------------------
 // O Java de verdade lendo o que o JavaScript escreve
 // ---------------------------------------------------------------------------
+test('a galeria do Android: o app reconhece o que veio dela, dá o nome pela data e não repete um nome', { skip: temJava ? false : 'sem o JDK (javac e java)' }, () => {
+  const metodo = (assinatura) => { const i = java.Galeria.indexOf(assinatura); assert.ok(i > 0, assinatura); return java.Galeria.slice(i, java.Galeria.indexOf('\n    }\n', i) + 7); };
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-galeria-'));
+  try {
+    fs.writeFileSync(path.join(pasta, 'Prova.java'), `import java.text.SimpleDateFormat;
+import java.util.*;
+final class Prova {
+${metodo('static boolean eDela(String esquema, String autoridade, String caminho)')}
+${metodo('static String nome(String dela, String tipo, long quando)')}
+${metodo('static String semRepetir(String nome, Set<String> usados)')}
+    public static void main(String[] a) {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"));
+        String p = "/picker/0/com.android.providers.media.photopicker/media/1000000035";
+        for (String[] c : new String[][] { { "content", "media", p }, { "content", "10@media", p }, { "content", "media", "/picker_get_content/0/x/media/7" }, { "content", "media", "/external/images/media/7" },
+            { "file", "media", p }, { "content", "com.outro.media", p }, { "content", null, p }, { "content", "media", null } }) System.out.print(eDela(c[0], c[1], c[2]) + "|");
+        long quando = 1798656796000L;
+        System.out.print(nome("1000000035.mp4", "video/mp4", quando) + "|" + nome("1000000026.JPG", "image/jpeg", quando) + "|" + nome("praia de manhã.jpg", "image/jpeg", quando)
+            + "|" + nome("12", "image/jpeg", quando) + "|" + nome(null, "image/png", 0) + "|" + nome("7.heic", "image/heic", 0));
+        Set<String> usados = new HashSet<>();
+        for (String n : new String[] { "foto.jpg", "foto.jpg", "foto.jpg", "foto", "foto" }) System.out.print("|" + semRepetir(n, usados));
+    }
+}
+`);
+    const c = spawnSync('javac', ['--release', '11', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', pasta, path.join(pasta, 'Prova.java')], { encoding: 'utf8' });
+    assert.equal(c.status, 0, c.stderr);
+    const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', pasta, 'Prova'], { encoding: 'utf8', timeout: 60000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.split('|'), ['true', 'true', 'true', 'false', 'false', 'false', 'false', 'false',
+      'video-2026-12-30-155316.mp4', 'foto-2026-12-30-155316.jpg', 'praia de manhã.jpg', 'foto-2026-12-30-155316', 'foto', 'foto.heic',
+      'foto.jpg', 'foto-2.jpg', 'foto-3.jpg', 'foto', 'foto-2']);
+  } finally { fs.rmSync(pasta, { recursive: true, force: true }); }
+});
+
 test('a resposta do widget: o que o JavaScript escreve, o Java do app lê igual', { skip: temJava ? false : 'sem o JDK (javac e java)' }, () => {
   const classes = novaPasta();
   const fontes = [...['Bloco', 'Marcado', 'Estado', 'Falha', 'Indice'].map((n) => path.join(JAVA, `${n}.java`)), path.join(__dirname, 'fixtures', 'android-java', 'br', 'geminicode', 'app', 'Conferir.java')];

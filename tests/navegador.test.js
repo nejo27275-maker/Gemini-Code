@@ -511,6 +511,19 @@ test('navegador real (v0.93.0): com um TMPDIR comprido o Chrome abre mesmo assim
 // v0.47.0: selecionar, esperar, verificação humana (para e pede à pessoa), janela visível
 // ---------------------------------------------------------------------------
 
+test('navegador real (v0.116.0): um auxiliar do Chrome que demora a sair não segura quem o abriu', { skip: pular || (process.platform === 'win32' && 'precisa de um script do sh no lugar do Chrome') }, async (t) => {
+  // o "Chrome" daqui deixa para trás um processo com os mesmos canos abertos, como os auxiliares dele no Mac
+  const pasta = fs.mkdtempSync(path.join(TMP_PROPRIO, 'auxiliar-'));
+  const chrome = path.join(pasta, 'chrome');
+  fs.writeFileSync(chrome, `#!/bin/sh\nsleep 60 &\necho $! > '${path.join(pasta, 'pid')}'\nexec '${CHROME}' "$@"\n`, { mode: 0o755 });
+  t.after(() => { try { process.kill(Number(fs.readFileSync(path.join(pasta, 'pid'), 'utf8')), 'SIGKILL'); } catch { /* já saiu */ } });
+  const programa = `const { Navegador } = require(${JSON.stringify(require.resolve('../src/navegador'))});
+    (async () => { const nav = new Navegador({ executavel: ${JSON.stringify(chrome)}, navegacaoBarrada: () => null }); await nav.iniciar(); await nav.fechar(); console.log('fechou'); })();`;
+  const r = require('child_process').spawnSync(process.execPath, ['-e', programa], { encoding: 'utf8', timeout: 45000 });
+  assert.equal(r.error, undefined, 'o programa terminou sozinho, com o auxiliar ainda rodando');
+  assert.equal(r.stdout.trim(), 'fechou', r.stderr);
+});
+
 test('navegador: com janela (visível) o Chrome sobe sem --headless; o resto das travas é igual', () => {
   const { argsDoChrome } = require('../src/navegador');
   const sem = argsDoChrome({ perfil: '/p', portaProxy: 9, visivel: false, root: false });

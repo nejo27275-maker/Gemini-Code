@@ -271,8 +271,8 @@
   const DA_MIDIA = ['imagens', 'audios']; // sem ela a resposta não serve: o `gerar` tenta antes outro modelo da chave
   const erroNaoRecebe = (modelo, o) => Object.assign(new Error('não recebe'), { naoRecebe: o, classe: { repetir: false, mensagem: M.avisoDoConserto(o, modelo) } });
   async function transmitir(pedido, aoTexto) {
-    const { contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, aoAviso, pesquisa = false, aoFontes = null, tirar = [] } = pedido;
-    let corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
+    const { contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, documentos = null, nivel, aoUso, aoAviso, pesquisa = false, aoFontes = null, tirar = [] } = pedido;
+    let corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, documentos: documentos && await documentos.para(null), pesquisa });
     for (const o of tirar) corpo = M.consertar(corpo, o);
     for (const o of recusas.get(modelo) || []) {
       const novo = M.consertar(corpo, o);
@@ -366,9 +366,10 @@
    * resposta-nucleo.js): quanto a IA pensa antes de escrever; `aoUso(modelo, { entrada, cache, saida, pensou })`, a cada
    * pedido que terminou. `esperas`: quanto espera antes de cada nova tentativa (o widget do Android espera pouco: quem
    * perguntou está olhando para a tela inicial, sem ver o "tentando de novo"); com elas, uma espera longa pedida pelo
-   * Google vira o aviso na hora.
+   * Google vira o aviso na hora. v0.116.0: `documentos` (de web-documentos.js): o que vai de cada documento da conversa, conforme
+   * quem responde.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null, esperas = null, doTurno = {} }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, documentos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null, esperas = null, doTurno = {} }) {
     const pausas = esperas || W.ESPERAS_MS;
     // as marcas do fim (encerrar e, v0.99.0, as do modo até terminar) saem do que aparece, em qualquer modo, como no agente
     const marcas = AT ? AT.criarFiltro() : Seg.criarFiltroDeMarca();
@@ -390,7 +391,7 @@
       try {
         const est = await cofre.estado().catch(() => null);
         const r = await OI.gerarComOutraIa({
-          outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, ferramentas, fotos, videos, nivel, ultra, aoUso,
+          outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, ferramentas, fotos, videos, documentos: documentos && await documentos.para(outra.ia), nivel, ultra, aoUso,
           podePassar: Boolean(est && est.guardada), aoTexto: (p) => mostrar(marcas.empurrar(p)), aoAviso: (t) => aoEstado(t, { aviso: true }),
         });
         if (r.passar) { aoEstado(r.passar, { aviso: true }); break; }
@@ -429,7 +430,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, aoAviso: (t) => aoEstado(t, { aviso: true }), pesquisa, aoFontes, tirar: semMidia }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, documentos, nivel, aoUso, aoAviso: (t) => aoEstado(t, { aviso: true }), pesquisa, aoFontes, tirar: semMidia }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
