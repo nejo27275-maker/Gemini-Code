@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../src/site/publico/estudo-nucleo');
+const { trabalhado } = require('./trabalho');
 
 const BID = String.fromCharCode(0x202e); // um caractere de direção (bidi), escrito por código para não ficar escondido aqui
 const ZW = String.fromCharCode(0x200b); // um de largura zero
@@ -672,9 +673,9 @@ test('estudo: certo ou errado e verdadeiro ou falso com uma letra; nada escrito,
     assert.deepEqual(E.conferirResposta('paris', verso), { resultado: 'longa', nota: null, texto: 'Compare você mesmo com a resposta do cartão.' }, 'sem verso, não há o que comparar');
   }
   // tamanhos: a resposta é cortada e a conta da distância para cedo
-  const t0 = Date.now();
+  const t0 = trabalhado();
   const r = E.conferirResposta('a'.repeat(100000), 'b'.repeat(5000));
-  assert.ok(Date.now() - t0 < 500, 'rápido mesmo com textos enormes');
+  assert.ok(trabalhado() - t0 < 500, 'rápido mesmo com textos enormes');
   assert.ok(E.RESULTADOS.includes(r.resultado));
   assert.equal(E.distancia('abc', 'abc', 2), 0);
   assert.equal(E.distancia('ab', 'ba', 2), 1, 'vizinhas trocadas');
@@ -788,9 +789,9 @@ test('estudo (v0.93.0): a lacuna (cloze) com dica, várias, sem fechar e com cha
   assert.deepEqual(E.cartaoDeLacunas('{{c1::H}}{{c2::2}}O é a {{c3::água::o quê?}}', ''), { frente: '[...][...]O é a [o quê?]', verso: 'H2O é a água' });
   assert.deepEqual(E.cartaoDeLacunas('Sem lacuna nenhuma', 'extra'), { frente: 'Sem lacuna nenhuma', verso: 'Sem lacuna nenhuma\nextra' });
   // sem fechar: fica o texto como está (nunca some), e o tempo é curto mesmo com milhares de "::"
-  const inicio = Date.now();
+  const inicio = trabalhado();
   const aberta = E.cartaoDeLacunas(`{{c1::${'a::'.repeat(100000)}`, '');
-  assert.ok(Date.now() - inicio < 1000, 'sem voltar atrás demais');
+  assert.ok(trabalhado() - inicio < 1000, 'sem voltar atrás demais');
   assert.ok(aberta.frente.startsWith('{{c1::a::a::'));
   assert.equal(E.textoDoHtml('a<br>b<br/>c<BR />d'), 'a\nb\nc\nd');
   assert.equal(E.textoDoHtml('x < 3 e y > 2'), 'x < 3 e y > 2', 'um sinal de menor solto não é tag');
@@ -808,9 +809,9 @@ test('estudo (v0.93.0): a lacuna (cloze) com dica, várias, sem fechar e com cha
     ['entidades sem fim', '&#'.repeat(5e5)],
     ['blocos seguidos', '</div><div>'.repeat(1e5)],
   ]) {
-    const inicio = Date.now();
+    const inicio = trabalhado();
     const r = E.textoDoHtml(h);
-    assert.ok(Date.now() - inicio < 500, `${nome}: ${Date.now() - inicio} ms`);
+    assert.ok(trabalhado() - inicio < 500, `${nome}: ${trabalhado() - inicio} ms`);
     assert.ok(r.length <= 64 * 1024, nome);
   }
 });

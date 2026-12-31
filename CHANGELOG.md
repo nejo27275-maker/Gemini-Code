@@ -38,6 +38,7 @@
 - **Um toque em "Funções"** bem quando o menu se abria sozinho acabava fechando o que você queria abrir.
 - **A sua mensagem** não estica mais quando vai com um cartão grande embaixo.
 - **O navegador do agente** não segura mais o programa quando um ajudante do Chrome demora a sair, nem quando ele é fechado com a página ainda abrindo.
+- **O vídeo no chat da versão web:** o navegador às vezes diz que chegou ao tempo pedido antes de a imagem dele estar pronta (8 vezes em 868, com o computador ocupado), e a IA recebia a imagem anterior: numa gravação sem duração, o primeiro quadro era o do fim. Agora cada quadro só é copiado depois do aviso dele. O mesmo no começo do trecho que o editor grava.
 - **No Mac, "Papel de parede trocado"** só aparece depois que o Mac trocou mesmo.
 
 **Segurança**

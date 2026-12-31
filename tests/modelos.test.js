@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const M = require('../src/site/publico/modelos-nucleo');
+const { trabalhado } = require('./trabalho');
 
 const nomes = (ia, lista) => M.arrumar(ia, lista).map((x) => x.id);
 
@@ -203,9 +204,9 @@ test('a escolha guardada: automático, um modelo do Gemini ou um modelo de outra
 });
 
 test('uma lista enorme e nomes feitos para travar terminam rápido', () => {
-  const antes = Date.now();
+  const antes = trabalhado();
   const lista = Array.from({ length: 6000 }, (_, i) => ({ id: `empresa/modelo-${i % 90}.${i % 60}-${'a-1'.repeat(20)}-${i}`.slice(0, 128), created: i }));
   assert.equal(M.arrumar('openrouter', lista).length, M.MAX_ITENS);
   for (const n of ['-1'.repeat(60), '1.1'.repeat(40), 'a'.repeat(128), `x${'-latest'.repeat(18)}`, `x${'-preview'.repeat(15)}`]) { M.nomeLegivel(n); M.versao(n); M.marcas(n); M.responde(n); }
-  assert.ok(Date.now() - antes < 3000, `${Date.now() - antes} ms`);
+  assert.ok(trabalhado() - antes < 3000, `${trabalhado() - antes} ms`);
 });

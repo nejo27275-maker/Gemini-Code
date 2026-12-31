@@ -9,6 +9,7 @@ const path = require('node:path');
 const P = require('../src/pesquisa');
 const T = require('../src/tools/pesquisaTools');
 const S = require('../src/pesquisa/saber');
+const { trabalhado } = require('./trabalho');
 
 const AGORA = Date.UTC(2026, 11, 29, 15, 0, 0);
 const HOSTIL = { toString: null, valueOf: null };
@@ -102,9 +103,9 @@ test('antes da IA: só quando a mensagem inteira é uma pergunta que uma fonte r
     'crie um site de notícias', 'faça um resumo dessa notícia', 'quero um app que mostra o dólar hoje', 'quanto está o dólar?\ne me faça um gráfico', 'rode `date`', 'conserte o valor do dólar no arquivo cambio.js', 'mostre o preço do dólar na página', 'constructor', '__proto__', '', HOSTIL, null, undefined, 7, ['quanto está o dólar?'],
     `quanto está o dólar${'?'.repeat(400)}`, `que horas são em ${'a '.repeat(90)}`]) assert.strictEqual(antesDaIA(t), null, String(typeof t === 'string' ? t.slice(0, 80) : JSON.stringify(t)));
   // e continua rápida com um texto feito para travar
-  const comecou = Date.now();
+  const comecou = trabalhado();
   for (const pedaco of ['em ', 'a ', 'oi, ', 'por favor ', 'hoje ', '1.', 'de ', ' , ']) for (const n of [40, 90, 270, 4000]) for (const f of [(s) => s, (s) => `vai chover em ${s}`, (s) => `que horas são ${s}`, (s) => `quanto está ${s} dólar`]) antesDaIA(f(pedaco.repeat(n)));
-  assert.ok(Date.now() - comecou < 1500, `${Date.now() - comecou} ms`);
+  assert.ok(trabalhado() - comecou < 1500, `${trabalhado() - comecou} ms`);
 });
 
 test('um tropeço passageiro da fonte ganha mais uma tentativa; uma recusa e o "espere um pouco", não', async () => {

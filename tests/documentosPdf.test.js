@@ -9,6 +9,7 @@ const { abrirPdf } = require('../src/documentos/pdf');
 const cifras = require('../src/documentos/cifras');
 const F = require('./fixtures/documentosFalsos');
 const { sorteio } = require('./sorteio');
+const { trabalhado } = require('./trabalho');
 
 const FONTE = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
 /** Os objetos de um PDF de uma página com estas instruções. `fontes`: { F2: '<< ... >>' }; `mais`: outros objetos; `pagina`: o que mais vai na página. */
@@ -281,7 +282,7 @@ test('PDF estragado: a tabela quebrada, o lixo na frente e o arquivo cortado ain
 });
 
 test('PDF hostil: o que se repete para sempre, o que se abre dentro de si e o que promete demais não travam', () => {
-  const ligeiro = (nome, fazer, ms = 1500) => { const t = Date.now(); const r = fazer(); assert.ok(Date.now() - t < ms, `${nome}: ${Date.now() - t} ms`); return r; };
+  const ligeiro = (nome, fazer, ms = 1500) => { const t = trabalhado(); const r = fazer(); assert.ok(trabalhado() - t < ms, `${nome}: ${trabalhado() - t} ms`); return r; };
   const tenta = (b) => { try { const p = abrirPdf(b); return Array.from({ length: Math.min(3, p.total) }, (_, i) => p.pagina(i + 1).texto).join('|'); } catch (e) { assert.ok(e.codigo, e.stack); return e.codigo; } };
   const monta = (obj) => F.montarPdf(obj, '/Root 1 0 R');
   const casos = {
@@ -322,7 +323,7 @@ test('PDF mexido ao acaso: três mil arquivos cortados, trocados e embaralhados,
   const sorte = sorteio(20261231);
   const base = [F.pdf(['Contrato de aluguel\nCláusula 1', null, 'Fim'], { titulo: 'T' }), F.montarPdf(pagina(cerca('50 700 Td [(a) -300 (b)] TJ')), '/Root 1 0 R', { comprimida: true }),
     F.pdf(['Protegido'], { senha: { jeito: 'rc4', senha: '', dono: 'd' } }), F.pdf(['Protegido'], { senha: { jeito: 'aes128', senha: '', dono: 'd' } })];
-  const t0 = Date.now();
+  const t0 = trabalhado();
   let pior = 0;
   let lidos = 0;
   for (let n = 0; n < 3000; n++) {
@@ -332,10 +333,10 @@ test('PDF mexido ao acaso: três mil arquivos cortados, trocados e embaralhados,
     if (jeito === 0) b = b.subarray(0, onde());
     else if (jeito === 1) for (let i = 0; i < 1 + sorte() * 30; i++) b[onde()] = Math.floor(sorte() * 256);
     else if (jeito === 2) { const a = onde(); b = Buffer.concat([b.subarray(0, a), b.subarray(a + Math.floor(sorte() * 300))]); } else { const a = onde(); const d = onde(); b = Buffer.concat([b.subarray(0, d), b.subarray(a, a + Math.floor(sorte() * 900)), b.subarray(d)]); }
-    const t = Date.now();
+    const t = trabalhado();
     try { const p = abrirPdf(b); for (let i = 1; i <= Math.min(p.total, 5); i++) p.pagina(i); lidos++; } catch (e) { assert.ok(e.codigo, `arquivo ${n}: ${e.stack}`); }
-    pior = Math.max(pior, Date.now() - t);
+    pior = Math.max(pior, trabalhado() - t);
   }
   assert.ok(lidos > 1000, `${lidos} ainda abriram`);
-  assert.ok(pior < 2000 && Date.now() - t0 < 60000, `o pior levou ${pior} ms`);
+  assert.ok(pior < 2000 && trabalhado() - t0 < 60000, `o pior levou ${pior} ms`);
 });

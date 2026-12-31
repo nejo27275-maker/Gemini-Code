@@ -27,6 +27,7 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const ESC = String.fromCharCode(27);
 const { sorteio } = require('./sorteio');
+const { trabalhado } = require('./trabalho');
 
 test('dinheiro continua dinheiro, e a conta vira texto legível e fala', () => {
   for (const t of ['Custa R$ 10,00 e o outro R$ 25,90.', 'De $5 a $10 por dia', 'Pague $20 e receba $30 de volta', 'USD $100', 'O preço é $1.99', '$HOME e $PATH', 'use `$HOME` no shell']) {
@@ -149,12 +150,12 @@ test('corrigir a escrita num texto grande: rápido e sem perder nenhuma troca à
   const frase = 'eu nao sei se vc vai hoje pq ta chovendo ';
   const certa = 'eu não sei se você vai hoje porque está chovendo ';
   const de = frase.repeat(250); // uns 10 mil caracteres
-  const antes = Date.now();
+  const antes = trabalhado();
   const r = Mel.lerCorrigido(certa.repeat(250), de);
   assert.ok(r.texto, r.motivo);
   assert.equal(r.n, 1000);
   assert.equal(r.trocas.length, Mel.MAX_TROCAS, 'a página lista só as primeiras');
-  assert.ok(Date.now() - antes < 4000, 'sem demorar');
+  assert.ok(trabalhado() - antes < 4000, 'sem demorar');
 });
 
 test('o que cada pedido precisa: o "oi" responde já; uma conta, uma dor ou um código pensam o que precisar; criar passa pelo melhorador', () => {
@@ -271,12 +272,12 @@ test('entradas hostis: os núcleos não lançam nem demoram', () => {
     '\u0000\u001b[31mx', '\ud800', '__proto__', 'constructor', '\r\n'.repeat(n / 2), 'https://'.repeat(n / 8), 'a@'.repeat(n / 2), '1. '.repeat(n / 3), '#'.repeat(n), '~~~'.repeat(n / 3),
   ];
   for (const [k, t] of hostis.entries()) {
-    const inicio = Date.now();
+    const inicio = trabalhado();
     for (const f of [M.analisar, M.paraTexto, M.paraFala, M.fecharPontas, F.contasEmTexto, F.contasEmFala, R.avaliar, R.paraSeguir]) f(t);
     const d = T.criar({ largura: 45 });
     for (let i = 0; i < 4000; i += 500) d.empurrar(t.slice(i, i + 500));
     d.fim();
-    assert.ok(Date.now() - inicio < 3000, `caso ${k} (${JSON.stringify(t.slice(0, 12))}) levou ${Date.now() - inicio} ms`);
+    assert.ok(trabalhado() - inicio < 3000, `caso ${k} (${JSON.stringify(t.slice(0, 12))}) levou ${trabalhado() - inicio} ms`);
   }
   for (const estranho of [null, undefined, 5, {}, [], Object.create(null)]) for (const f of [F.paraTexto, F.paraFala]) assert.equal(typeof f(estranho), 'string');
 });

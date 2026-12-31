@@ -18,6 +18,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const W = { ...require('../src/site/publico/widget-nucleo'), ...require('../src/widget') };
 const C = require('../src/conversas');
+const { trabalhado } = require('./trabalho');
 
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
@@ -96,9 +97,9 @@ test('uma resposta enorme é cortada (sem partir um emoji nem deixar estilo aber
 });
 
 test('texto hostil (Markdown sem fim, aninhado) não trava', () => {
-  const antes = Date.now();
+  const antes = trabalhado();
   for (const x of ['*'.repeat(20000), '['.repeat(20000), '> '.repeat(5000), '`'.repeat(20001), '|a'.repeat(8000) + '\n' + '|-'.repeat(8000), '- '.repeat(8000), '**a'.repeat(6000)]) assert.equal(typeof W.paraTexto(x), 'string');
-  assert.ok(Date.now() - antes < 4000, `demorou ${Date.now() - antes} ms`);
+  assert.ok(trabalhado() - antes < 4000, `demorou ${trabalhado() - antes} ms`);
 });
 
 // ---------------------------------------------------------------------------

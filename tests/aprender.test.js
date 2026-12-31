@@ -12,6 +12,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const A = require('../src/site/publico/aprender-nucleo');
 const { acharSegredos } = require('../src/site/publico/segredos-nucleo');
+const { trabalhado } = require('./trabalho');
 
 const AGORA = Date.parse('2026-12-23T12:00:00Z');
 const usuario = (t) => ({ role: 'user', parts: [{ text: t }] });
@@ -621,7 +622,7 @@ test('o mesmo arquivo numa página (sem o Node): os mesmos nomes; e os textos ho
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'aprender-nucleo.js'), 'utf8'), ctx);
   assert.deepEqual(Object.keys(ctx.self.GeminiAprender).sort(), Object.keys(A).sort());
   const e = com(['fato', 'O projeto da ótica usa Kotlin', ['ótica']]);
-  const inicio = Date.now();
+  const inicio = trabalhado();
   for (const t of ['a'.repeat(300000), 'por favor '.repeat(30000), 'lembra '.repeat(40000), '1 '.repeat(100000), 'não '.repeat(60000), `{${'"licoes":['.repeat(20000)}`, 'apague x x x x '.repeat(20000)]) {
     A.sinais({ fala: t, antes: t, resposta: t, acoes: [] });
     A.problema(t);
@@ -629,5 +630,5 @@ test('o mesmo arquivo numa página (sem o Node): os mesmos nomes; e os textos ho
     A.lerLicoes(t, { fala: t, antes: '', resposta: '', acoes: [] }, { consertos: [] });
     A.doQueEscreveu(t);
   }
-  assert.ok(Date.now() - inicio < 3000, `${Date.now() - inicio} ms`);
+  assert.ok(trabalhado() - inicio < 3000, `${trabalhado() - inicio} ms`);
 });

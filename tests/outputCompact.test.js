@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { juntarParecidas, compactar, cortarSaida } = require('../src/outputCompact');
 const { cortarResultado } = require('../src/agent');
+const { trabalhado } = require('./trabalho');
 
 test('remove cores ANSI e links OSC', () => {
   assert.equal(compactar('\u001b[31mErro\u001b[0m: falhou \u001b]8;;http://x\u0007link\u001b]8;;\u0007'), 'Erro: falhou link');
@@ -51,9 +52,9 @@ test('muitas falhas no meio: as primeiras vão e o resto é contado; "0 falhas" 
   const limpa = Array.from({ length: 4000 }, (_, i) => `parte ${palavra(i)}: 0 erros, falhas: 0`).join('\n');
   assert.match(cortarSaida(limpa, 20000), /mostrando o início e o FIM da saída/);
   // uma linha gigante (um arquivo minificado) não trava nem passa do limite
-  const t0 = Date.now();
+  const t0 = trabalhado();
   assert.ok(cortarSaida(`a\n${'x'.repeat(5e6)} Error: y\n${'error '.repeat(1e6)}\nb`, 20000).length < 20600);
-  assert.ok(Date.now() - t0 < 2000, 'rápido');
+  assert.ok(trabalhado() - t0 < 2000, 'rápido');
 });
 
 test('compactar antes do corte: saída enorme de linhas repetidas cabe inteira', () => {

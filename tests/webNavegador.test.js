@@ -2497,11 +2497,25 @@ test('Gemini Code Web no navegador (v0.116.0): um vídeo com um pedaço estragad
   await guardarChave(nav, base);
   await ir(nav, `${base}/chat`);
   await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  // cada cópia do vídeo, com o tempo do último quadro que o navegador disse que está pronto
+  await js(nav, `(() => {
+    window.__copias = [];
+    const pronto = new WeakMap();
+    const V = HTMLVideoElement.prototype; const pedir = V.requestVideoFrameCallback;
+    V.requestVideoFrameCallback = function (fn) { return pedir.call(this, (agora, q) => { pronto.set(this, q.mediaTime); fn(agora, q); }); };
+    for (const C of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
+      const desenhar = C.drawImage;
+      C.drawImage = function (de, ...resto) { if (de instanceof HTMLVideoElement) window.__copias.push([de.currentTime, pronto.has(de) ? pronto.get(de) : -1]); return desenhar.call(this, de, ...resto); };
+    }
+  })()`);
   const antes = Date.now();
   await escolherArquivos(nav, '#arquivo', ARQ.todo, ARQ.pedaco);
   await esperar(nav, '[...document.querySelectorAll("#anexos .anexo")].map((li) => li.dataset.estado).join() === "erro,pronto"', 9000);
   assert.ok(Date.now() - antes < 9000, `${Date.now() - antes} ms: menos do que o prazo de um quadro só`);
   assert.match(await js(nav, 'document.querySelector("#anexos .anexo-estado").textContent'), /^o navegador não conseguiu abrir esse vídeo/);
+  // nenhum quadro é copiado antes de o navegador avisar que a imagem daquele tempo está pronta (saía a imagem de antes)
+  const copias = await js(nav, 'window.__copias');
+  assert.ok(copias.length >= 6 && copias.every(([pedido, pronto]) => pronto >= pedido - 0.15 && pronto <= pedido + 0.1), JSON.stringify(copias));
   await js(nav, 'document.querySelector("#anexos .anexo-tirar").click()');
   await fila(nav, { sse: ['Um passeio.'] });
   await enviar(nav, 'O que é isto?');

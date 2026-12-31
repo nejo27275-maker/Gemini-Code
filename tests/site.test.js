@@ -13,6 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { criarServidorSite, conversarComAgente, CSP } = require('../src/site/servidor');
 const prompt = require('../src/ui/prompt');
+const { trabalhado } = require('./trabalho');
 
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
@@ -596,9 +597,9 @@ test('Markdown seguro: texto hostil ou enorme não trava a página', () => {
     Array.from({ length: 20000 }, (_, i) => `${' '.repeat(i % 12)}- item ${i}`).join('\n'), '~~a '.repeat(30000),
   ];
   for (const c of casos) {
-    const inicio = Date.now();
+    const inicio = trabalhado();
     md(c);
-    assert.ok(Date.now() - inicio < 2000, `demorou ${Date.now() - inicio} ms: ${c.slice(0, 20)}...`);
+    assert.ok(trabalhado() - inicio < 2000, `demorou ${trabalhado() - inicio} ms: ${c.slice(0, 20)}...`);
   }
   // além de 200 mil caracteres, o resto entra como texto simples
   const grande = md('a'.repeat(250000));
@@ -852,10 +853,10 @@ test('v0.105.0: as contas da IA viram texto legível (x², a/b, √, π) e o din
   // a voz lê a conta por extenso; uma conta enorme ou hostil não trava
   assert.equal(G.paraFala('A fórmula é $a^2 + b^2 = c^2$.'), 'A fórmula é a ao quadrado mais b ao quadrado igual a c ao quadrado.', 'por extenso (v0.107.0): "a²" a voz lia de qualquer jeito');
   assert.equal(F.paraTexto('\\frac{1}{'), '1/', 'a conta pela metade (a resposta ainda chegando) não quebra');
-  const inicio = Date.now();
+  const inicio = trabalhado();
   G.analisarMarkdown('$'.repeat(20000) + '\\('.repeat(5000) + '{'.repeat(3000));
   F.paraTexto('{'.repeat(1500) + '\\frac'.repeat(80));
-  assert.ok(Date.now() - inicio < 2000, 'sem travar');
+  assert.ok(trabalhado() - inicio < 2000, 'sem travar');
 });
 
 test('v0.105.0: /api/corrigir — o texto volta corrigido (nada vai para a conversa), um por vez, com os limites', async () => {
@@ -906,9 +907,9 @@ test('v0.105.0: os modos do chat — medicina (com a triagem de emergência ante
   assert.match(Mo.instrucao('ciencia'), /^MODO CIÊNCIA.*Os números.*Na prática.*Dá para sair/s);
   assert.equal(require('../src/modoCiencia').INSTRUCAO_MODO_CIENCIA, Mo.instrucao('ciencia'), 'o terminal e o site usam o mesmo texto');
   assert.match(Mo.instrucao('cyber'), /^MODO CYBER:.*DEFENSIVA.*Recuse ajudar a invadir/);
-  const inicio = Date.now();
+  const inicio = trabalhado();
   Mo.sinaisDeAlerta('dor '.repeat(200000));
-  assert.ok(Date.now() - inicio < 1500, 'um texto enorme não trava a triagem');
+  assert.ok(trabalhado() - inicio < 1500, 'um texto enorme não trava a triagem');
 
   const vistos = [];
   const { porta } = await subir({

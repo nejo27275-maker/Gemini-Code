@@ -178,6 +178,7 @@
   const MAX_ORIGINAL_GUARDADO = 25 * 1024 * 1024;
   const PRAZO_QUADRO_MS = 10000;
   const MAX_QUADROS_SEM_SAIR = 3;
+  const ESPERA_DO_QUADRO_MS = 300;
   // v0.116.0: os documentos que a pessoa manda no chat: o texto cifrado em "documento:<id>" (é o que vai para a IA), o arquivo em
   // "documento-original:<id>" (para baixar de novo e, num PDF, para a IA ver as páginas) e o índice em "documentos"
   const MAX_DOCUMENTOS = 60;
@@ -1091,15 +1092,34 @@
     });
   }
   const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  /**
+   * O aviso do quadro da busca até `t`. v0.116.0: o navegador diz "cheguei" (seeked) antes de a imagem nova estar pronta para copiar
+   * (medido: 8 vezes em 868), e aí saía a de antes: o primeiro quadro de uma gravação era o do fim dela. Vale o aviso do próprio
+   * quadro, com o tempo dele; um de depois de `t` é o atrasado de outra busca.
+   */
+  function quadroDaBusca(v, t) {
+    if (typeof v.requestVideoFrameCallback !== 'function' || document.hidden) return { chegou: Promise.resolve(), parar() {} };
+    let id = 0;
+    const chegou = new Promise((ok) => {
+      const olhar = (_agora, quadro) => { if (quadro.mediaTime > t + 0.1) id = v.requestVideoFrameCallback(olhar); else ok(); };
+      id = v.requestVideoFrameCallback(olhar);
+    });
+    return { chegou, parar: () => v.cancelVideoFrameCallback(id) };
+  }
   /** Leva o vídeo ao tempo `t` e espera o quadro dali estar pronto para desenhar (false: não deu no prazo). */
   async function irPara(v, t) {
     if (v.error) return false; // o navegador já desistiu deste vídeo: nenhuma busca responde mais
     if (Math.abs(v.currentTime - t) < 0.0005 && v.readyState >= 2 && !v.seeking) return true;
-    if (!(await esperarEvento(v, 'seeked', PRAZO_QUADRO_MS, () => { v.currentTime = t; }))) return false;
-    // um "seeked" atrasado de uma busca anterior não vale: com esta ainda em andamento, espera o dela
-    if (v.seeking && !(await esperarEvento(v, 'seeked', PRAZO_QUADRO_MS))) return false;
-    for (let i = 0; v.readyState < 2 && i < 20; i++) await pausa(50);
-    return v.readyState >= 2;
+    const quadro = quadroDaBusca(v, t);
+    try {
+      if (!(await esperarEvento(v, 'seeked', PRAZO_QUADRO_MS, () => { v.currentTime = t; }))) return false;
+      // um "seeked" atrasado de uma busca anterior não vale: com esta ainda em andamento, espera o dela
+      while (v.seeking) if (!(await esperarEvento(v, 'seeked', PRAZO_QUADRO_MS))) return false;
+      for (let i = 0; v.readyState < 2 && i < 20; i++) await pausa(50);
+      if (v.readyState < 2) return false;
+      await Promise.race([quadro.chegou, pausa(ESPERA_DO_QUADRO_MS)]); // (chega em até 20 ms; escondida no meio, a página não é avisada)
+      return true;
+    } finally { quadro.parar(); }
   }
   /** A duração do vídeo. O WebM gravado pelo navegador (MediaRecorder) não diz: ir ao fim faz o navegador descobrir. */
   async function duracaoDoVideo(v) {

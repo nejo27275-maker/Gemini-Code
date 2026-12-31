@@ -18,6 +18,7 @@ const R = require('../src/site/publico/resposta-nucleo');
 const site = require('../src/site/servidor');
 const { VOZ_FALSA } = require('./vozFalsa');
 const { Navegador, acharNavegador } = require('../src/navegador');
+const { trabalhado } = require('./trabalho');
 
 const PUBLICO = path.join(__dirname, '..', 'src', 'site', 'publico');
 const TOKEN = 'token-de-teste-fala-ao-vivo-1234567890';
@@ -60,11 +61,11 @@ test('frases: código, conta e tabela não saem pela metade; entradas estranhas 
   const x = R.criarFrases();
   for (const p of [null, undefined, {}, [], { toString: 1 }, NaN]) assert.deepEqual(x.empurrar(p), []);
   assert.deepEqual(x.fim(), []);
-  const antes = Date.now();
+  const antes = trabalhado();
   const longo = R.criarFrases();
   for (let i = 0; i < 4000; i++) longo.empurrar('palavra sem fim ');
   longo.fim();
-  assert.ok(Date.now() - antes < 4000, `um texto sem pontuação não trava (${Date.now() - antes} ms)`);
+  assert.ok(trabalhado() - antes < 4000, `um texto sem pontuação não trava (${trabalhado() - antes} ms)`);
 });
 
 // ---------------------------------------------------------------------------

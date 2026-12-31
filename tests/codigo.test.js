@@ -8,6 +8,7 @@ const path = require('path');
 const C = require('../src/site/publico/codigo-nucleo');
 const T = require('../src/ui/respostaTerminal');
 const { sorteio } = require('./sorteio');
+const { trabalhado } = require('./trabalho');
 
 const ESC = String.fromCharCode(27);
 const juntar = (linhas) => linhas.map((ps) => ps.map((p) => p[1]).join('')).join('\n');
@@ -82,9 +83,9 @@ test('texto hostil não demora: aspas sem par, barras, chaves e marcas abertas, 
     for (const h of ["'", "\\'", '=/[', '(/', 'a:', ' ', 'a ', ': ', '${', '"', '`', '/*', '<', '<a b="', '&', '<!--', '<script></script>', '{a:', '#', '0x', '"""']) {
       for (const larga of [true, false]) {
         const texto = larga ? h.repeat(Math.ceil(n / h.length)) : `${h.repeat(Math.max(1, Math.floor(60 / h.length)))}\n`.repeat(Math.ceil(n / 61));
-        const inicio = Date.now();
+        const inicio = trabalhado();
         assert.equal(juntar(C.linhas(texto, nome)).length, texto.length);
-        assert.ok(Date.now() - inicio < 1500, `${l} ${JSON.stringify(h)}: ${Date.now() - inicio} ms`);
+        assert.ok(trabalhado() - inicio < 1500, `${l} ${JSON.stringify(h)}: ${trabalhado() - inicio} ms`);
       }
     }
   }

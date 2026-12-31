@@ -12,6 +12,7 @@ const { abrirZip } = require('../src/documentos/office');
 const { lerNoWorker } = require('../src/documentosTrabalho');
 const F = require('./fixtures/documentosFalsos');
 const { sorteio } = require('./sorteio');
+const { trabalhado } = require('./trabalho');
 
 const ler = (b, nome = '', mais = {}) => D.lerAgora(b, { nome, ...mais });
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
@@ -231,7 +232,7 @@ test('o texto na letra em que foi salvo: UTF-8, UTF-16 e o do Windows antigo', (
 });
 
 test('os hostis: um ZIP que vira gigabytes, marcas sem fim e entidades de fora; e milhares de arquivos mexidos ao acaso', () => {
-  const t0 = Date.now();
+  const t0 = trabalhado();
   // 70 MB de zeros num arquivo de 70 KB: a parte é recusada pelo tamanho que ela diz ter
   const bomba = F.docx([], { 'word/document.xml': Buffer.alloc(70 * 1024 * 1024, 32) });
   assert.ok(bomba.length < 200000);
@@ -241,7 +242,7 @@ test('os hostis: um ZIP que vira gigabytes, marcas sem fim e entidades de fora; 
   for (const x of ['<w:tbl><w:tr><w:tc>'.repeat(50000), '<w:p>'.repeat(200000), '<w:p "'.repeat(100000), `<w:p><w:r><w:t>${'&'.repeat(500000)}`, '<'.repeat(1000000)]) ler(corpo(x));
   for (const x of ['<div>'.repeat(200000), '<ul>'.repeat(200000), '<a href="'.repeat(100000), '<script>'.repeat(100000), `<td>${'|'.repeat(1000000)}`]) ler(Buffer.from(`<!doctype html>${x}`));
   for (const x of ['{'.repeat(1000000), "\\'".repeat(500000), '\\u'.repeat(300000), '\\bin99999999999 x']) ler(Buffer.from(`{\\rtf1 ${x}`));
-  assert.ok(Date.now() - t0 < 20000, `${Date.now() - t0} ms`);
+  assert.ok(trabalhado() - t0 < 20000, `${trabalhado() - t0} ms`);
 
   // os que parecem comuns e fazem a conta explodir: cada um acaba logo, com no máximo o que a IA consegue ler
   const espacos = ' '.repeat(400000);
@@ -260,10 +261,10 @@ test('os hostis: um ZIP que vira gigabytes, marcas sem fim e entidades de fora; 
     'uma pilha de duzentos mil acentos': Buffer.from(`a${'\u0301\u0327'.repeat(100000)}b`),
   };
   for (const [nome, b] of Object.entries(casos)) {
-    const t = Date.now();
+    const t = trabalhado();
     const r = ler(b, 'x');
     assert.ok(r.texto.length > 0 && r.texto.length <= D.LIMITES.letras, nome);
-    assert.ok(Date.now() - t < 5000, `${nome}: ${Date.now() - t} ms`);
+    assert.ok(trabalhado() - t < 5000, `${nome}: ${trabalhado() - t} ms`);
   }
   // (sem a pilha cortada, só trocar "a + acento" por "á" levaria um minuto, e essa conta é feita a cada pergunta)
   assert.equal(ler(casos['uma pilha de duzentos mil acentos']).texto.length, 32);

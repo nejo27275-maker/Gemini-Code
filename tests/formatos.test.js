@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { ReadableStream } = require('node:stream/web');
 const F = require('../src/providers/formatos');
 const { converterTools } = require('../src/providers/llamacpp');
+const { trabalhado } = require('./trabalho');
 
 /** Uma resposta SSE em pedaços de `corte` bytes (o corte cai no meio das linhas e dos acentos, como na rede). */
 function sse(eventos, corte = 7) {
@@ -234,9 +235,9 @@ test('cada recusa tira só o pedaço que o modelo não aceita (com as frases das
   // o que já saiu do pedido não é tirado de novo (senão o laço não terminaria)
   assert.equal(F.ajusteDoPedido({ status: 400, mensagem: 'tools are not supported' }, { ...p, ferramentas: false }), null);
   assert.equal(F.ajusteDoPedido({ status: 400, mensagem: 'use v1/responses' }, { ...p, formato: 'responses', temChat: false, ferramentas: false }), null);
-  const antes = Date.now();
+  const antes = trabalhado();
   F.ajusteDoPedido({ status: 400, mensagem: `not ${'be '.repeat(3000)}${'role '.repeat(3000)}` }, p);
-  assert.ok(Date.now() - antes < 500);
+  assert.ok(trabalhado() - antes < 500);
 });
 
 test('o ajuste aplicado: um pedido novo, o esforço trocado só no valor recusado, e o aviso só do que muda para a pessoa', () => {

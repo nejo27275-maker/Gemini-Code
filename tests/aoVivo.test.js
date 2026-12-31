@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const AV = require('../src/site/publico/aovivo-nucleo');
 const { criarAcesso } = require('../src/live/acesso');
 const { criarServidorSite, CSP } = require('../src/site/servidor');
+const { trabalhado } = require('./trabalho');
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const CHAVE = `AI${'za'}${'Ficticia'.repeat(4)}abc`;
@@ -74,9 +75,9 @@ test('"vira a câmera", dito em voz alta: só quando a fala é esse pedido, e co
   for (const fala of ['Trocar a câmera do meu carro custa caro', 'Não vira a câmera', 'O que você vê na câmera?', 'Usa a câmera', 'A câmera da frente da minha casa quebrou', 'Liga a câmera', 'Virar a página',
     'Troquei a câmera do celular', 'Como faço para virar a câmera no WhatsApp?', 'Vira a câmera do meu irmão de cabeça para baixo na foto', 'câmera', '', null, undefined, {}, { toString: 1 }, 7]) assert.equal(AV.pedidoDeVirar(fala), null, String(fala && typeof fala === 'object' ? 'objeto' : fala));
   // uma fala comprida de propósito não trava a página
-  const antes = performance.now();
+  const antes = trabalhado();
   for (const t of ['agora '.repeat(9000), `vira a camera ${'agora '.repeat(9000)}x`, `${'e '.repeat(20000)}vira a camera`, `${'por favor '.repeat(5000)}x`]) AV.pedidoDeVirar(t);
-  assert.ok(performance.now() - antes < 200);
+  assert.ok(trabalhado() - antes < 200);
   assert.match(AV.INSTRUCAO, /Quem vira a câmera .* é o aplicativo/);
 });
 

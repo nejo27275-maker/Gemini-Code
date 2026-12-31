@@ -214,9 +214,9 @@ test('a câmera que não abre, a que demora, a única do aparelho e a página qu
   assert.deepEqual(await js(nav, 'window.__erros || []'), []);
 });
 
-/** Escolhe um arquivo de verdade, mexe nele no disco e só então o entrega à página. */
-async function escolherEMexer(nav, arquivo, mexer) {
-  await js(nav, `window.__escolheu = false; document.getElementById('arquivo').addEventListener('change', (e) => { e.stopImmediatePropagation(); window.__escolheu = true; }, { capture: true, once: true })`);
+/** Escolhe um arquivo de verdade, mexe nele no disco (`lido`: só depois de o navegador anotar a data dele) e só então o entrega à página. */
+async function escolherEMexer(nav, arquivo, mexer, lido) {
+  await js(nav, `window.__escolheu = false; document.getElementById('arquivo').addEventListener('change', (e) => { e.stopImmediatePropagation(); const f = e.target.files[0]; (${lido} ? f.arrayBuffer() : Promise.resolve()).then(() => { window.__escolheu = true; }); }, { capture: true, once: true })`);
   await escolherArquivos(nav, '#arquivo', arquivo);
   await esperar(nav, 'window.__escolheu');
   mexer(arquivo);
@@ -234,7 +234,7 @@ test('um arquivo que muda ou some depois da escolha: os dois sites dizem isso (e
   await esperar(web, PRONTO);
   const outraData = (f) => fs.utimesSync(f, new Date(), new Date(Date.now() + 120000)); // é o que a galeria do Android faz
   for (const [nav, mexer, aviso] of [[web, outraData, 'mudou depois que você escolheu: escolha de novo'], [(await noSite(t)).nav, fs.unlinkSync, 'está vazio ou saiu do lugar: escolha de novo']]) {
-    await escolherEMexer(nav, praia, mexer);
+    await escolherEMexer(nav, praia, mexer, mexer === outraData);
     await esperar(nav, 'Boolean(document.querySelector(".anexo[data-estado=erro]"))');
     assert.equal(await js(nav, 'document.querySelector(".anexo-estado").textContent'), aviso);
     await js(nav, 'document.querySelector(".anexo-tirar").click()');

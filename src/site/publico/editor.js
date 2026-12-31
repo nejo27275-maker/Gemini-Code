@@ -302,8 +302,11 @@
     $('progresso').value = 0;
     status(`Gravando o trecho (leva ${E.tempoLegivel(t.segundos)})…`);
     try {
+      // v0.116.0: a imagem do começo do trecho, e não a que estava na tela (ela chega um instante depois do "seeked")
+      const quadro = typeof v.requestVideoFrameCallback === 'function' ? new Promise((ok) => { v.requestVideoFrameCallback(() => ok()); }) : null;
       v.currentTime = t.inicio;
       await esperar(v, 'seeked', 10000);
+      if (quadro) await Promise.race([quadro, new Promise((ok) => setTimeout(ok, 300))]);
       if ($('suave').checked) {
         const s = Math.min(0.5, t.segundos / 4);
         volume.gain.setValueAtTime(0, audio.currentTime);

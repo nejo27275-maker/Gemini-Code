@@ -1124,6 +1124,8 @@ function criarServidorSite({
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' }); else res.destroy();
     });
   });
+  // v0.116.0: a conexão parada fica aberta mais do que os 5 s do Node: fechada no mesmo instante de um pedido, ele caía (no Mac do GitHub)
+  servidor.keepAliveTimeout = 65000;
 
   async function atender(req, res) {
     const porta = servidor.address().port;

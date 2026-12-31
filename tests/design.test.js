@@ -21,6 +21,7 @@ const N = require('../src/site/publico/design-nucleo');
 const arquivos = require('../src/design/arquivos');
 const eventos = require('../src/design/eventos');
 const png = require('../src/png');
+const { trabalhado } = require('./trabalho');
 const REPO = path.join(__dirname, '..');
 
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
@@ -142,7 +143,7 @@ test('núcleo: um design hostil vira um design inofensivo (SVG e site sem script
 test('núcleo: limites da cena inteira — traços demais e quadros em ciclo não travam', () => {
   const muitos = [];
   for (let i = 0; i < 80; i++) muitos.push({ tipo: 'caminho', modo: 'lapis', pontos: Array.from({ length: 5000 }, (_, k) => [k, k]) });
-  const t0 = Date.now();
+  const t0 = trabalhado();
   const cena = N.validarCena({ elementos: muitos });
   const pontos = cena.elementos.reduce((s, e) => s + e.pontos.length, 0);
   assert.ok(pontos <= N.LIMITES.pontosTotal, `pontos ${pontos}`);
@@ -150,7 +151,7 @@ test('núcleo: limites da cena inteira — traços demais e quadros em ciclo nã
   const ciclo = Array.from({ length: 2000 }, (_, i) => ({ id: `q${i}`, tipo: 'quadro', pai: `q${(i + 1) % 2000}`, x: 0, y: 0, w: 10, h: 10 }));
   const c2 = N.validarCena({ elementos: ciclo });
   assert.ok(c2.elementos.some((e) => e.pai === null), 'o ciclo foi quebrado');
-  assert.ok(Date.now() - t0 < 5000, 'rápido');
+  assert.ok(trabalhado() - t0 < 5000, 'rápido');
 });
 
 test('núcleo: resumo para a IA com coordenadas relativas ao quadro', () => {
