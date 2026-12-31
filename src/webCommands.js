@@ -580,7 +580,7 @@ const CABECALHOS = () => {
   const bloco = (rota, pares) => [rota, ...pares.map(([k, v]) => `  ${k}: ${v}`), ''];
   const paginas = ENDERECOS_DAS_PAGINAS().flatMap((e) => (e === '/' ? ['/', '/index.html'] : [e, `${e}.html`]));
   return [
-    ...bloco('/*', [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer']]),
+    ...bloco('/*', [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer'], ['Cache-Control', 'no-cache, must-revalidate']]),
     ...paginas.flatMap((rota) => bloco(rota, CABECALHOS_DA_PAGINA(rota === '/index.html' ? '/' : rota.replace(/\.html$/, '')))),
     ...['/previa', '/previa.html'].flatMap((rota) => bloco(rota, [['Content-Security-Policy', CSP_PREVIA]])),
     // a prévia roda numa origem opaca (sandbox sem allow-same-origin): o script dela é "de outra origem" para o navegador
@@ -600,7 +600,7 @@ function configDaVercel() {
     outputDirectory: 'dist',
     cleanUrls: true,
     headers: [
-      { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer'], ['Strict-Transport-Security', 'max-age=31536000; includeSubDomains']]) },
+      { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer'], ['Cache-Control', 'no-cache, must-revalidate'], ['Strict-Transport-Security', 'max-age=31536000; includeSubDomains']]) },
       { source: '/', headers: cab(CABECALHOS_DA_PAGINA('/')) },
       { source: `/:pagina(${nomes.join('|')})`, headers: cab(CABECALHOS_DA_PAGINA()) },
       ...proprias.map((e) => ({ source: e, headers: cab(CABECALHOS_DA_PAGINA(e)) })),
