@@ -71,7 +71,7 @@ test('mandar um documento: o tipo é o de dentro, o cartão diz o que ele é, e 
     const r = await mandar(s, bytes, nome);
     assert.equal(r.status, 200, r.corpo);
     const m = json(r);
-    assert.deepEqual([m.nome, m.midia, m.sobre, m.aviso, m.caminho], [final, 'documento', sobre, undefined, `${site.PASTA_RECEBIDA}/${final}`].map((x) => (typeof x === 'string' && x.includes('/') ? path.join(...x.split('/')) : x)));
+    assert.deepEqual([m.nome, m.midia, m.sobre, m.aviso, m.caminho], [final, 'documento', sobre, undefined, `${site.PASTA_RECEBIDA}/${final}`]);
     assert.deepEqual(fs.readFileSync(path.join(s.recebida, final)), bytes);
     // e volta igual quando a pessoa toca em "Baixar", nunca como uma página que o navegador abre
     const volta = await api(s, '/api/midia', { id: m.id });

@@ -50,11 +50,13 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
   const servidor = wc.criarServidor(site);
   const pedidos = [];
   const falhas = new Set();
+  let portao = null; // segura a conferida da versão até o teste mexer na página: numa máquina lenta, a troca chegava antes do teclado
   const ouvinte = servidor.listeners('request')[0];
   servidor.removeAllListeners('request');
   servidor.on('request', (req, res) => {
     pedidos.push(req.url);
     if (falhas.has(req.url)) { req.socket.destroy(); return; }
+    if (portao && req.url === '/sw.js') { portao.then(() => ouvinte(req, res)); return; }
     ouvinte(req, res);
   });
   await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
@@ -65,6 +67,12 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
   t.after(() => nav.fechar());
   const ses = A.criarSessao(nav);
   await ses.emular(A.TELAS.celular, 'light');
+  /** Abre a página, mexe nela, e só então a versão nova pode chegar. */
+  const mexerAntes = async (url, mexer) => {
+    let soltar;
+    portao = new Promise((ok) => { soltar = ok; });
+    try { await ses.abrir(url); await mexer(); } finally { portao = null; soltar(); }
+  };
   const semSw = () => pedidos.filter((u) => u !== '/sw.js' && u !== '/receber-sw.js'); // o service worker e o que ele carrega: quem confere é o navegador
   const aviso = `(() => { const f = document.querySelector('.aviso-versao'); return f && { papel: f.getAttribute('role'), texto: f.querySelector('span').textContent, botoes: [...f.querySelectorAll('button')].map((b) => b.textContent) }; })()`;
 
@@ -98,9 +106,10 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
   // 4) a rede voltou: a próxima visita baixa só o que faltava; a página aberta avisa e continua inteira na versão A
   falhas.clear();
   pedidos.length = 0;
-  await ses.abrir(`${base}/chat`);
-  await ses.js(`document.getElementById('texto').focus(); true`);
-  await nav.enviar('Input.insertText', { text: 'um texto pela metade' }); // como o teclado do celular: a página está em uso
+  await mexerAntes(`${base}/chat`, async () => {
+    await ses.js(`document.getElementById('texto').focus(); true`);
+    await nav.enviar('Input.insertText', { text: 'um texto pela metade' }); // como o teclado do celular: a página está em uso
+  });
   await ses.esperar('Boolean(document.querySelector(".aviso-versao"))', 60000);
   assert.deepEqual(semSw(), ['/comum.js']);
   assert.deepEqual(await ses.js(aviso), { papel: 'status', texto: 'Uma versão nova do site está pronta.', botoes: ['Atualizar', '✕'] });
@@ -183,9 +192,10 @@ test('a versão web abre da cópia do aparelho; a nova entra inteira e a página
 
   // 10) uma página que não diz quando pode: tocada, nunca troca sozinha; só aberta, troca
   publicar(versao('G'));
-  await ses.abrir(`${base}/xadrez`);
-  await ses.js(passouUmMinuto);
-  await nav.enviar('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+  await mexerAntes(`${base}/xadrez`, async () => {
+    await ses.js(passouUmMinuto);
+    await nav.enviar('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+  });
   await ses.esperar('Boolean(document.querySelector(".aviso-versao"))', 60000);
   assert.equal((await ses.js(DA_PAGINA)).html, 'F');
   await ses.js(FORA);

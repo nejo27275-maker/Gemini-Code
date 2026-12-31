@@ -157,7 +157,13 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
   };
   // Todas as conexões (do navegador e as de saída), para `encerrar` não deixar nenhuma prendendo o processo.
   const conexoes = new Set();
-  const guardar = (s) => { conexoes.add(s); s.once('close', () => conexoes.delete(s)); return s; };
+  let encerrado = false;
+  const guardar = (s) => {
+    // v0.116.0: a conexão que só ficou pronta depois de o proxy fechar ficava aberta para sempre, e o programa não terminava
+    if (encerrado) s.destroy();
+    else { conexoes.add(s); s.once('close', () => conexoes.delete(s)); }
+    return s;
+  };
   const lista = Array.isArray(apenas) ? new Set(apenas.map((d) => String(d).toLowerCase())) : null;
   const conectar = (host, porta) => {
     if (lista && !lista.has(`${String(host).replace(/^\[|\]$/g, '').toLowerCase()}:${porta}`)) {
@@ -172,6 +178,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
     if (alvo.protocol !== 'http:') { res.writeHead(400); return res.end(); }
     const porta = Number(alvo.port || 80);
     conectar(alvo.hostname, porta).then((sock) => {
+      if (res.destroyed || sock.destroyed) { sock.destroy(); return; } // a página já desistiu enquanto a conexão abria
       const cabecalhos = { ...req.headers };
       delete cabecalhos['proxy-connection'];
       delete cabecalhos['proxy-authorization'];
@@ -205,6 +212,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
     const m = /^(\[[^\]]+\]|[^:\s]+):(\d{1,5})$/.exec(req.url || '');
     if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) return cliente.end('HTTP/1.1 400 Bad Request\r\n\r\n');
     conectar(m[1], Number(m[2])).then((destino) => {
+      if (cliente.destroyed || destino.destroyed) { destino.destroy(); return; }
       destino.on('error', () => cliente.destroy());
       cliente.on('error', () => destino.destroy());
       cliente.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -219,7 +227,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
   });
   servidor.keepAliveTimeout = 60000;
   servidor.on('connection', guardar);
-  servidor.encerrar = () => { for (const s of conexoes) s.destroy(); servidor.close(); };
+  servidor.encerrar = () => { encerrado = true; for (const s of conexoes) s.destroy(); servidor.close(); };
   return servidor;
 }
 

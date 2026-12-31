@@ -161,6 +161,35 @@ test('proxy: a página que desiste do pedido (fetch cancelado) cancela o pedido 
   assert.equal(fechouSemResposta, true, 'o destino viu o pedido fechar (antes ficava aberto até ele responder)');
 });
 
+test('v0.116.0: a conexão que fica pronta depois de o navegador fechar, ou de a página desistir, não fica aberta para trás', async (t) => {
+  // o destino aceita e nunca fecha: quem abriu é que tem de fechar
+  const abertas = new Set();
+  let chegaram = 0;
+  const destino = net.createServer((s) => { chegaram++; abertas.add(s); s.on('error', () => {}); s.on('close', () => abertas.delete(s)); s.resume(); });
+  const alvo = `127.0.0.1:${await escutar(destino)}`;
+  t.after(() => { for (const s of abertas) s.destroy(); destino.close(); });
+  const nenhumaAberta = async () => { for (let i = 0; i < 40 && (abertas.size || !chegaram); i++) await new Promise((r) => setTimeout(r, 25)); return abertas.size; };
+  const comProxy = async (pedido, quando, noMeio) => {
+    const proxy = criarProxy({ permitirLocal: true });
+    const porta = await escutar(proxy);
+    const cliente = net.connect(porta, '127.0.0.1', () => cliente.write(pedido));
+    cliente.on('error', () => {});
+    chegaram = 0;
+    // este ouvinte vem depois do nosso: a conexão de saída já foi pedida e ainda não abriu
+    await new Promise((ok) => { proxy.on(quando, (req, dono) => { noMeio(proxy, quando === 'connect' ? dono : req.socket); ok(); }); });
+    const sobrou = await nenhumaAberta();
+    cliente.destroy();
+    proxy.encerrar();
+    return sobrou;
+  };
+  const GET = `GET http://${alvo}/ HTTP/1.1\r\nHost: ${alvo}\r\n\r\n`;
+  const TUNEL = `CONNECT ${alvo} HTTP/1.1\r\nHost: ${alvo}\r\n\r\n`;
+  assert.equal(await comProxy(GET, 'request', (proxy) => proxy.encerrar()), 0, 'o navegador fechou');
+  assert.equal(await comProxy(TUNEL, 'connect', (proxy) => proxy.encerrar()), 0, 'o navegador fechou (https)');
+  assert.equal(await comProxy(GET, 'request', (proxy, dono) => dono.destroy()), 0, 'a página desistiu');
+  assert.equal(await comProxy(TUNEL, 'connect', (proxy, dono) => dono.destroy()), 0, 'a página desistiu (https)');
+});
+
 test('acharNavegador: caminho do config, PATH e "não achei"', () => {
   const pasta = fs.mkdtempSync(path.join(HOME_FALSO, 'bin-'));
   const falso = path.join(pasta, 'chromium');

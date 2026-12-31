@@ -148,30 +148,38 @@ class Leitor {
     const { b, fim } = this;
     let p = this.p + 1;
     let aberto = 1;
-    const s = new Letras();
+    let t = '';
+    let ini = p; // o pedaço sem "\\" vai inteiro de uma vez: letra por letra, um texto de milhões que nunca fecha levava segundos
+    const ate = (q) => { if (q > ini) t += b.toString('latin1', ini, q); };
     while (p < fim) {
-      let c = b[p++];
-      if (c === 92) {
+      let c = b[p];
+      if (c === 40) aberto++;
+      else if (c === 41) { if (--aberto === 0) break; } else if (c === 92) {
+        ate(p);
+        p++;
         c = b[p++];
         if (c === 110) c = 10;
         else if (c === 114) c = 13;
         else if (c === 116) c = 9;
         else if (c === 98) c = 8;
         else if (c === 102) c = 12;
-        else if (c === 13) { if (b[p] === 10) p++; continue; } else if (c === 10) continue;
+        else if (c === 13) { if (b[p] === 10) p++; c = -1; } else if (c === 10) c = -1;
         else if (c >= 48 && c <= 55) {
           c -= 48;
           if (b[p] >= 48 && b[p] <= 55) c = c * 8 + b[p++] - 48;
           if (b[p] >= 48 && b[p] <= 55) c = c * 8 + b[p++] - 48;
           c &= 255;
         }
+        ini = p;
         if (c === undefined) break;
-      } else if (c === 40) aberto++;
-      else if (c === 41 && --aberto === 0) break;
-      s.por(c);
+        if (c >= 0) t += String.fromCharCode(c);
+        continue;
+      }
+      p++;
     }
-    this.p = p;
-    return new Texto(s.tudo());
+    ate(Math.min(p, fim));
+    this.p = p + 1;
+    return new Texto(t);
   }
 
   textoHex() {

@@ -37,7 +37,7 @@
 - **Uma foto mandada junto com uma chave colada,** ou numa resposta que deu erro, não voltava quando você reabria a conversa.
 - **Um toque em "Funções"** bem quando o menu se abria sozinho acabava fechando o que você queria abrir.
 - **A sua mensagem** não estica mais quando vai com um cartão grande embaixo.
-- **O navegador do agente** não segura mais o programa quando um ajudante do Chrome demora a sair.
+- **O navegador do agente** não segura mais o programa quando um ajudante do Chrome demora a sair, nem quando ele é fechado com a página ainda abrindo.
 - **No Mac, "Papel de parede trocado"** só aparece depois que o Mac trocou mesmo.
 
 **Segurança**
